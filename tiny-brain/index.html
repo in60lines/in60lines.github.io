@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A tiny neural network learns a spiral, in Python · in60lines</title>
+<style>
+body{background:#0b0a10;color:#d7dae2;font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:24px}
+h1{font-size:22px;margin:0 0 4px} .alt{color:#8a90a2;margin:0 0 18px}
+img{width:240px;max-width:60%;border-radius:8px;display:block;margin:0 0 18px}
+pre{background:#14131c;padding:16px;border-radius:8px;overflow:auto;font:14px/1.45 "JetBrains Mono",Consolas,monospace}
+button{background:#ffc45c;color:#0b0a10;border:0;border-radius:6px;padding:8px 16px;font-weight:600;cursor:pointer}
+code{color:#c3e88d} a{color:#82aaff}
+</style></head><body>
+<h1>A tiny neural network learns a spiral, in Python</h1>
+<p class="alt">59 lines of Python · <code>tiny_brain.py</code></p>
+<img src="preview.gif" alt="what the code draws">
+<p><button onclick="navigator.clipboard.writeText(document.getElementById('k').innerText);this.textContent='Copied'">Copy code</button></p>
+<pre id="k"># in60lines #25
+from numpy import *
+import matplotlib.pyplot as plt
+r = random.default_rng(25)
+N = 300                         # dots per arm
+s = sqrt(r.random(N)) * 3 * pi  # spiral angle
+A = c_[s * cos(s), s * sin(s)] / 10
+P = r_[A, -A] + r.normal(0, .02, (2*N, 2))
+Y = r_[zeros(N), ones(N)][:, None]  # arm
+def brain():                    # random start
+    g = random.default_rng(7)
+    W = [g.normal(0, 1, (2, 32)), zeros(32),
+         g.normal(0, .2, (32, 32)), zeros(32),
+         g.normal(0, .2, (32, 1)), zeros(1)]
+    return W, [(0, 0)] * 6
+def run(W, X):                  # 2-32-32-1
+    a = tanh(X @ W[0] + W[1])
+    b = tanh(a @ W[2] + W[3])
+    return a, b, 1/(1 + exp(-b @ W[4] - W[5]))
+def learn(W, M, k):             # Adam step
+    a, b, p = run(W, P)
+    e = (p - Y) / len(P)        # how wrong
+    gb = e @ W[4].T * (1 - b*b)
+    ga = gb @ W[2].T * (1 - a*a)
+    G = [P.T @ ga, ga.sum(0), a.T @ gb,
+         gb.sum(0), b.T @ e, e.sum(0)]
+    for i, g in enumerate(G):
+        m = .9 * M[i][0] + .1 * g
+        v = .999 * M[i][1] + .001 * g * g
+        M[i] = m, v
+        W[i] -= .02 * m / (1 - .9**k) / (
+            sqrt(v / (1 - .999**k)) + 1e-8)
+def frame(f):
+    global W, M, steps, acc
+    if f == 45: (W, M), steps = brain(), 0
+    for i in range(2 * (f &gt;= 45)):
+        steps += 1; learn(W, M, steps)
+    acc = ((run(W, P)[2] &gt; .5) == Y).mean()
+    show(f); plt.pause(1 / 30)
+def show(f):
+    p = run(W, GRID)[2].reshape(160, 160, 1)
+    pop = 1 + exp(-((f - 225) / 10)**2)
+    sure = abs(p - .5) * .65 + .07  # dim
+    img.set_data(clip((p*GOLD + (1-p)*BLUE)
+                      * sure * pop, 0, 1))
+GOLD, BLUE = array([[1, .6, .1], [.1, .5, 1]])
+X = linspace(-1.1, 1.1, 160)
+GRID = dstack(meshgrid(X, -X)).reshape(-1, 2)
+W, M = brain()
+for k in range(1, 601): learn(W, M, k)  # end
+steps = 600
+plt.figure(0, (4, 3.8), facecolor=&quot;k&quot;)
+ax = plt.axes((0, 0, 1, 1)); ax.axis(&quot;off&quot;)
+img = ax.imshow(zeros((160, 160, 3)),
+                extent=(-1.1, 1.1, -1.1, 1.1))
+ax.scatter(*P.T, 5, [&quot;#6cf&quot;]*N + [&quot;#fc4&quot;]*N,
+           edgecolors=&quot;w&quot;, lw=.4)
+for f in range(330): frame(f)
+plt.show()
+</pre>
+<p>Run it: install Python 3, then <code>pip install numpy matplotlib</code>, save the code as
+<code>tiny_brain.py</code> and run <code>python tiny_brain.py</code>. A window opens and the
+drawing plays.</p>
+<p class="alt">License: 0BSD (use it for anything). Keeping the first line is a kind request, not a condition.
+More: <a href="../">all programs</a>.</p>
+</body></html>

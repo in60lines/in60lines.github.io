@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quicksort vs bubble sort: same numbers, 44x the work · in60lines</title>
+<style>
+body{background:#0b0a10;color:#d7dae2;font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:24px}
+h1{font-size:22px;margin:0 0 4px} .alt{color:#8a90a2;margin:0 0 18px}
+img{width:240px;max-width:60%;border-radius:8px;display:block;margin:0 0 18px}
+pre{background:#14131c;padding:16px;border-radius:8px;overflow:auto;font:14px/1.45 "JetBrains Mono",Consolas,monospace}
+button{background:#ffc45c;color:#0b0a10;border:0;border-radius:6px;padding:8px 16px;font-weight:600;cursor:pointer}
+code{color:#c3e88d} a{color:#82aaff}
+</style></head><body>
+<h1>Quicksort vs bubble sort: same numbers, 44x the work</h1>
+<p class="alt">60 lines of Python · <code>sort_race.py</code></p>
+<img src="preview.gif" alt="what the code draws">
+<p><button onclick="navigator.clipboard.writeText(document.getElementById('k').innerText);this.textContent='Copied'">Copy code</button></p>
+<pre id="k"># in60lines #12
+from numpy import *
+import matplotlib.pyplot as plt
+from itertools import islice
+T = [0, 4.5, 9.2, 13.1, 17, 19.6, 21.5, 24.4,
+     28, 31.6, 37.3, 39.3, 41.8]  # narration
+N = 1000                        # numbers
+def bubble(a):                  # swap pairs
+    for i in range(N):
+        for j in range(N - 1 - i):
+            if a[j] &gt; a[j + 1]:
+                a[j], a[j+1] = a[j+1], a[j]
+            yield j             # 1 comparison
+def quick(a, lo=0, hi=N - 1):   # split in two
+    if lo &gt;= hi: return
+    p, i = a[hi], lo
+    for j in range(lo, hi):
+        if a[j] &lt; p:
+            a[i], a[j] = a[j], a[i]; i += 1
+        yield j                 # 1 comparison
+    a[i], a[hi] = a[hi], a[i]
+    yield from quick(a, lo, i - 1)
+    yield from quick(a, i + 1, hi)
+data = random.default_rng(12).permutation(N)
+A, B = list(data), list(data)
+Q, Z = len([*quick([*data])]), N*(N-1)//2
+S = 300 + (Q-300) / (T[3]-T[2]) * (T[5]-T[2])
+K = [((0, T[2], T[3]), (0, 300, Q)),
+     ((0, T[2], T[5], T[6]), (0, 300, S, Z))]
+G, n, c = [quick(A), bubble(B)], [0]*2, [0]*2
+def frame(t):                   # same pace
+    for k in 0, 1:              # until T[5]
+        m = int(interp(t, *K[k])) - n[k]
+        for c[k] in islice(G[k], m): n[k] += 1
+    show(t); plt.pause(1 / 30)
+def show(t):
+    for k, a in enumerate((A, B)):
+        v = array(a) / N        # value=colour
+        w = (.3 + .7*v) * E * exp(1j*t / 5)
+        dots[k].set_offsets(c_[w.real + X[k],
+                               .6 * w.imag])
+        dots[k].set_color(plt.cm.hsv(v))
+        dots[k].set_sizes(5+90*(E == E[c[k]]))
+        ok = n[k] == (Q, Z)[k]  # sorted
+        s = f&quot;{NAME[k]}\n{n[k]:,} comparisons&quot;
+        txt[k].set_text(s + &quot; ✓&quot; * ok)
+        txt[k].set_color((&quot;w&quot;, &quot;#5e9&quot;)[ok])
+    top.set_alpha(float(t &gt; T[6]))
+plt.figure(0, (4, 3.8), facecolor=&quot;#0b0a10&quot;)
+ax = plt.axes((0, 0, 1, 1)); ax.axis(&quot;off&quot;)
+ax.axis([-2.2, 2.2, -1.6, 1.6])
+E = exp(2j*pi/N * arange(N)); X = -1.1, 1.1
+NAME = &quot;quicksort&quot;, &quot;bubble sort&quot;
+dots = [ax.scatter([], [], lw=0) for x in X]
+txt = [ax.text(x, -.9, &quot;&quot;, size=8, va=&quot;top&quot;,
+               ha=&quot;center&quot;) for x in X]
+top = ax.text(0, -.8, f&quot;{Z//Q}x the work&quot;,
+              c=&quot;#f66&quot;, size=14, ha=&quot;center&quot;)
+for t in r_[0:T[-1] + .5:1 / 30]: frame(t)
+plt.show()
+</pre>
+<p>Run it: install Python 3, then <code>pip install numpy matplotlib</code>, save the code as
+<code>sort_race.py</code> and run <code>python sort_race.py</code>. A window opens and the
+drawing plays.</p>
+<p class="alt">License: 0BSD (use it for anything). Keeping the first line is a kind request, not a condition.
+More: <a href="../">all programs</a>.</p>
+</body></html>

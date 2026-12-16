@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How long until an attack guesses your password · in60lines</title>
+<style>
+body{background:#0b0a10;color:#d7dae2;font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:24px}
+h1{font-size:22px;margin:0 0 4px} .alt{color:#8a90a2;margin:0 0 18px}
+img{width:240px;max-width:60%;border-radius:8px;display:block;margin:0 0 18px}
+pre{background:#14131c;padding:16px;border-radius:8px;overflow:auto;font:14px/1.45 "JetBrains Mono",Consolas,monospace}
+button{background:#ffc45c;color:#0b0a10;border:0;border-radius:6px;padding:8px 16px;font-weight:600;cursor:pointer}
+code{color:#c3e88d} a{color:#82aaff}
+</style></head><body>
+<h1>How long until an attack guesses your password</h1>
+<p class="alt">60 lines of Python · <code>password_time.py</code></p>
+<img src="preview.gif" alt="what the code draws">
+<p><button onclick="navigator.clipboard.writeText(document.getElementById('k').innerText);this.textContent='Copied'">Copy code</button></p>
+<pre id="k"># in60lines #08
+from numpy import *
+import matplotlib.pyplot as plt
+T = [0, 3.9, 7.6, 11.5, 14.2, 17.1, 20, 22.9,
+     25.8, 29.2, 34.2, 40.3, 45.8, 48]
+RATE = 1e10                     # guesses / s
+SETS = [(26, &quot;a-z&quot;, &quot;#44eeaa&quot;),
+        (94, &quot;a-Z 0-9 #!&quot;, &quot;#ff9933&quot;)]
+PER = (7.5, &quot;years&quot;), (4.94, &quot;days&quot;), (0, &quot;s&quot;)
+MARK = {0: &quot;1 second&quot;, 4.94: &quot;1 day&quot;, 7.5:
+        &quot;1 year&quot;, 17.64: &quot;age of universe&quot;}
+def dec(n, k):         # log10 of the seconds
+    return n * log10(k) - log10(2 * RATE)
+def says(n, j):        # the time, in words
+    K, name, _ = SETS[j]; d = dec(n, K)
+    u, w = next(x for x in PER if x[0] &lt;= d)
+    v = float(f&quot;{10 ** (d - u):.2g}&quot;)
+    return f&quot;{n} {name}: {v:,.{+(v&lt;10)}f} {w}&quot;
+def frame(t):
+    global L, i, d
+    L = grow(2), grow(6)   # both keyboards
+    i = int(t &gt;= T[5]); n = int(L[i])
+    d = dec(L[i], SETS[i][0])  # log10 s
+    show(t, says(n, i)); plt.pause(1 / 30)
+def grow(k):           # each letter: x k
+    return interp(t, T[k:k + 3], (8, 12, 16))
+def at(q, a):          # 3D helix -&gt; screen
+    x, y = cos(a - t / 6), sin(a - t / 6)
+    k = 4 / (4 - y)    # perspective
+    return c_[x * k, (.13*q - .3*y) * k], k
+def show(t, s):
+    g = -6 + (U + t) % 1 * (d + 6)  # guesses
+    for a, q, b in (dots, X, A), (run, g, g):
+        p, k = at(q, 2 * b); a.set_offsets(p)
+        a.set_sizes(k+(q&lt;d)*k*(3+6*(q&gt;17.6)))
+    for j, (K, *_) in enumerate(SETS[:i + 1]):
+        q = dec(r_[4:L[j], L[j]], K)
+        p = at(q, 2 * q)[0]
+        for b in B[j]: b.set_offsets(p)
+    if t &gt; T[10]: s = &quot;dictionary word: &lt;1 ms&quot;
+    if t &gt; T[11]:      # the advice, proven
+        s = says(12, 0) + &quot;\n&quot; + says(8, 1)
+    top.set_text(s); top.set_color(SETS[i][2])
+plt.figure(0, (4, 3.8), facecolor=&quot;#0b0a10&quot;)
+ax = plt.axes((0, 0, 1, 1)); ax.axis(&quot;off&quot;)
+ax.axis([-1.24, 2.22, -2.28, 7.52])
+D = linspace(-6, 23, 4000)       # time axis
+X = r_[D, repeat([*MARK], 400)]  # + dials
+A = r_[D, tile(D[:400], 4) * 1.1]
+U = random.default_rng(8).random(3000)
+dots = ax.scatter(X, X, c=X, cmap=&quot;plasma&quot;)
+run = ax.scatter(U, U, c=&quot;w&quot;, alpha=.3, lw=0)
+B = [[ax.scatter([], [], z, c, alpha=30 / z)
+      for z in (30, 400)] for *_, c in SETS]
+for m, s in MARK.items():
+    ax.text(1.15, .13 * m, s, c=&quot;.7&quot;, size=8)
+top = plt.figtext(.5, .70, &quot;&quot;, size=11,
+                  ha=&quot;center&quot;, va=&quot;top&quot;)
+for t in r_[0:T[-1] + .5:1 / 30]: frame(t)
+plt.show()
+</pre>
+<p>Run it: install Python 3, then <code>pip install numpy matplotlib</code>, save the code as
+<code>password_time.py</code> and run <code>python password_time.py</code>. A window opens and the
+drawing plays.</p>
+<p class="alt">License: 0BSD (use it for anything). Keeping the first line is a kind request, not a condition.
+More: <a href="../">all programs</a>.</p>
+</body></html>

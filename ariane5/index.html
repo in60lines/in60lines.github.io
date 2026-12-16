@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ariane 5: one number too big · in60lines</title>
+<style>
+body{background:#0b0a10;color:#d7dae2;font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:24px}
+h1{font-size:22px;margin:0 0 4px} .alt{color:#8a90a2;margin:0 0 18px}
+img{width:240px;max-width:60%;border-radius:8px;display:block;margin:0 0 18px}
+pre{background:#14131c;padding:16px;border-radius:8px;overflow:auto;font:14px/1.45 "JetBrains Mono",Consolas,monospace}
+button{background:#ffc45c;color:#0b0a10;border:0;border-radius:6px;padding:8px 16px;font-weight:600;cursor:pointer}
+code{color:#c3e88d} a{color:#82aaff}
+</style></head><body>
+<h1>Ariane 5: one number too big</h1>
+<p class="alt">60 lines of Python · <code>ariane5.py</code></p>
+<img src="preview.gif" alt="what the code draws">
+<p><button onclick="navigator.clipboard.writeText(document.getElementById('k').innerText);this.textContent='Copied'">Copy code</button></p>
+<pre id="k"># in60lines #21
+# Ariane 5, 1996: one number too big
+import numpy as np
+import matplotlib.pyplot as plt
+
+T = [0, 4, 7.4, 10, 15, 22, 25.9, 30.5, 34.8,
+     38.9, 42.9, 45.5]  # narration (s)
+LIM = 2**15 - 1              # int16 max
+FAIL, END = 36.7, 39.0       # s after launch
+K = {&quot;Ariane 4&quot;: .2, &quot;Ariane 5&quot;: 1.0}
+def bh(f, k):                # model: grows
+    return LIM * k * (f / FAIL) ** 2
+def int16(v):                # Ada: no wrap
+    return int(v) if v &lt;= LIM else &quot;ERROR&quot;
+def clock(t):                # story -&gt; flight
+    x = [T[i] for i in (1, 5, 7, 9, 9, 10)]
+    y = [0, FAIL, END, END, 0, END]
+    return np.interp(t, x, y, END, END)
+def frame(t):
+    f = clock(t)
+    v = bh(f, K[&quot;Ariane 5&quot;])
+    show(f, v, t)
+    plt.pause(1 / 30)
+def pos(f):                  # swerve at FAIL
+    x = np.maximum(f - FAIL, 0) ** 2
+    return np.c_[x, f / 3]
+def show(f, v, t):
+    bad = int(f &gt;= END)
+    rocket.set_data(*pos(f).T)
+    rocket.set(marker=&quot;^*&quot;[bad], ms=12+18*bad)
+    rocket.set_color(&quot;r&quot; if bad else &quot;#4af&quot;)
+    d = (t - T[7]) % 4       # debris loops
+    bits.set_offsets(pos(END) + V * d
+                     - [0, d * d / 2])
+    bits.set_visible(bad)
+    for b, k in zip(bars, K.values()):
+        b.set_height(min(bh(f, k), LIM * 1.3))
+    out.set_text(f&quot;t+{f:4.1f}s  BH={v:,.0f}\n&quot;
+                 f&quot;int16(BH) -&gt; {int16(v)}&quot;)
+    out.set_color(&quot;#f55&quot; if f &gt; FAIL else &quot;w&quot;)
+plt.style.use(&quot;dark_background&quot;)
+fig = plt.figure(figsize=(4, 3.8))
+fig.set_facecolor(&quot;#0b0a10&quot;)
+sky = fig.add_axes([.08, .2, .42, .52])
+sky.axis(&quot;off&quot;); sky.axis([-2, 6, -2, 14])
+rocket, = sky.plot([], [])
+V = np.random.randn(40, 2) * 2
+bits = sky.scatter(*V.T, s=6, c=&quot;#fb2&quot;)
+gauge = fig.add_axes([.56, .2, .34, .52])
+gauge.axis(&quot;off&quot;); gauge.set_ylim(0, 45000)
+bars = gauge.bar([0, 1], 0, color=&quot;.45&quot;)
+bars[1].set_color(&quot;#fb2&quot;)
+gauge.axhline(LIM, c=&quot;#f55&quot;, lw=2)
+gauge.text(-1.3, LIM, &quot;32,767&quot;, c=&quot;#f55&quot;)
+for i, n in enumerate(K):
+    gauge.text(i - .4, 4.2e4, n, size=8)
+out = fig.text(.5, .04, &quot;&quot;, ha=&quot;center&quot;)
+for i in range(int(30 * T[-1]) + 15):
+    frame(i / 30)
+plt.show()
+</pre>
+<p>Run it: install Python 3, then <code>pip install numpy matplotlib</code>, save the code as
+<code>ariane5.py</code> and run <code>python ariane5.py</code>. A window opens and the
+drawing plays.</p>
+<p class="alt">License: 0BSD (use it for anything). Keeping the first line is a kind request, not a condition.
+More: <a href="../">all programs</a>.</p>
+</body></html>

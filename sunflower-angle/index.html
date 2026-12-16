@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Why sunflowers use the golden angle, in Python · in60lines</title>
+<style>
+body{background:#0b0a10;color:#d7dae2;font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:24px}
+h1{font-size:22px;margin:0 0 4px} .alt{color:#8a90a2;margin:0 0 18px}
+img{width:240px;max-width:60%;border-radius:8px;display:block;margin:0 0 18px}
+pre{background:#14131c;padding:16px;border-radius:8px;overflow:auto;font:14px/1.45 "JetBrains Mono",Consolas,monospace}
+button{background:#ffc45c;color:#0b0a10;border:0;border-radius:6px;padding:8px 16px;font-weight:600;cursor:pointer}
+code{color:#c3e88d} a{color:#82aaff}
+</style></head><body>
+<h1>Why sunflowers use the golden angle, in Python</h1>
+<p class="alt">42 lines of Python · <code>sunflower_angle.py</code></p>
+<img src="preview.gif" alt="what the code draws">
+<p><button onclick="navigator.clipboard.writeText(document.getElementById('k').innerText);this.textContent='Copied'">Copy code</button></p>
+<pre id="k"># in60lines #19
+from numpy import *
+import matplotlib.pyplot as plt
+from matplotlib.collections import *
+N = 1400                      # seeds
+n = arange(N)
+r = sqrt(n + 1) / sqrt(N)     # even spacing
+GOLD = 180 * (3 - sqrt(5))    # 137.508 deg
+F = 0, 40, 100, 150, 200, 245, 330  # frame
+D = GOLD, GOLD, 90, 120, 137, GOLD, GOLD
+def frame(f):
+    global deg
+    deg = interp(f, F, D)     # turn per seed
+    fit = exp(-((deg - GOLD) / .15)**2)
+    show(f, radians(deg) * n + f/400, fit)
+    plt.pause(1 / 30)
+def show(f, a, fit):
+    pop = 1 + exp(-((f - 255) / 12)**2)
+    seeds.set_offsets(c_[r*cos(a), r*sin(a)])
+    band = (n % 34 % 2 * fit)[:, None]
+    c = (SEED + band * GLOW) * pop  # spirals
+    seeds.set_color(clip(c, 0, 1))
+    ring = array([1.03, 1.13 + .3*fit])
+    w = P + f / 400           # petals wilt
+    x = outer(cos(w), ring)
+    y = outer(sin(w), ring)
+    petals.set_segments(dstack([x, y]))
+    petals.set_alpha(.3 + .7 * fit)
+SEED = c_[.3 + .2*r, .15 + .1*r, .05 + 0*r]
+GLOW = array([.55, .4, 0])    # gold seeds
+YEL = &quot;#f5c400&quot;               # petals
+P = arange(55) * 2 * pi / 55  # petal angles
+plt.figure(0, (4, 3.8), facecolor=&quot;#070a06&quot;)
+ax = plt.axes((0, 0, 1, 1)); ax.axis(&quot;off&quot;)
+ax.set(xlim=(-1.68,1.68), ylim=(-1.75,1.45))
+petals = LineCollection([], lw=11, color=YEL,
+                        capstyle=&quot;round&quot;)
+ax.add_collection(petals)
+seeds = ax.scatter(r, r, s=7 + 8*r, lw=0,
+                   zorder=2)
+for f in range(330): frame(f)
+plt.show()
+</pre>
+<p>Run it: install Python 3, then <code>pip install numpy matplotlib</code>, save the code as
+<code>sunflower_angle.py</code> and run <code>python sunflower_angle.py</code>. A window opens and the
+drawing plays.</p>
+<p class="alt">License: 0BSD (use it for anything). Keeping the first line is a kind request, not a condition.
+More: <a href="../">all programs</a>.</p>
+</body></html>

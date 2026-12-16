@@ -29,7 +29,7 @@ r, th = hypot(x, y), arctan2(y, x)
 k = R1**2 / (R2**2 - R1**2)      # Stokes flow
 w = k * (R2**2 / r**2 - 1)  # spin by radius
 turns, STEP = 0, 2 * pi / 9    # per frame
-CAM = [40, 85, 365, 435], [0, 1, 1, 0]
+CAM = [7, 52, 332, 402], [0, 1, 1, 0]
 
 # way 1: stir it, -1: unstir it
 def frame(f, way):
@@ -47,7 +47,7 @@ def cam(p, f):               # 3D -&gt; screen
     return s * k[:, None], k
 def show(f):
     p, k = cam(c_[r*cos(th), r*sin(th), z], f)
-    pop = 1 + 3*exp(-(f-437)**2 / 30)  # back
+    pop = 1 + 3*exp(-(f-404)**2 / 30)  # back
     for a, s in (drop, 4*pop), (glow, 40*pop):
         a.set_offsets(p); a.set_sizes(s * k)
     for g in rim: g.set_data(*cam(J, f)[0].T)
@@ -69,8 +69,8 @@ rod, = ax.plot(0, 0, c=RIM, lw=3)
 glow = ax.scatter(x, y, c=ink, alpha=.04)
 drop = ax.scatter(x, y, c=ink, lw=0)
 
-stir = [0]*45 + [1]*180 + [0]*30
-steps = stir + [-1]*180 + [0]*25
+stir = [0]*12 + [1]*180 + [0]*30
+steps = stir + [-1]*180 + [0]*35
 for f, way in enumerate(steps): frame(f, way)
 plt.show()  # next: #03 snowflake from a name
 </pre>

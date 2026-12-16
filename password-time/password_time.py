@@ -2,7 +2,7 @@
 from numpy import *
 import matplotlib.pyplot as plt
 T = [0, 3.9, 7.6, 11.5, 14.2, 17.1, 20, 22.9,
-     25.8, 29.2, 34.2, 40.3, 45.8, 48]
+     25.8, 29.2, 32.4, 37.9, 40.1]
 RATE = 1e10                     # guesses / s
 SETS = [(26, "a-z", "#44eeaa"),
         (94, "a-Z 0-9 #!", "#ff9933")]
@@ -37,8 +37,8 @@ def show(t, s):
         q = dec(r_[4:L[j], L[j]], K)
         p = at(q, 2 * q)[0]
         for b in B[j]: b.set_offsets(p)
-    if t > T[10]: s = "dictionary word: <1 ms"
-    if t > T[11]:      # the advice, proven
+    if t > T[9]: s = "a real word: <1 ms"
+    if t > T[10]:      # the advice, proven
         s = says(12, 0) + "\n" + says(8, 1)
     top.set_text(s); top.set_color(SETS[i][2])
 plt.figure(0, (4, 3.8), facecolor="#0b0a10")

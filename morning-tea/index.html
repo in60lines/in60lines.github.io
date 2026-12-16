@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Good morning tea in Python: tea that brews itself · in60lines</title>
+<style>
+body{background:#0b0a10;color:#d7dae2;font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:24px}
+h1{font-size:22px;margin:0 0 4px} .alt{color:#8a90a2;margin:0 0 18px}
+img{width:240px;max-width:60%;border-radius:8px;display:block;margin:0 0 18px}
+pre{background:#14131c;padding:16px;border-radius:8px;overflow:auto;font:14px/1.45 "JetBrains Mono",Consolas,monospace}
+button{background:#ffc45c;color:#0b0a10;border:0;border-radius:6px;padding:8px 16px;font-weight:600;cursor:pointer}
+code{color:#c3e88d} a{color:#82aaff}
+</style></head><body>
+<h1>Good morning tea in Python: tea that brews itself</h1>
+<p class="alt">60 lines of Python · <code>morning_tea.py</code></p>
+<img src="preview.gif" alt="what the code draws">
+<p><button onclick="navigator.clipboard.writeText(document.getElementById('k').innerText);this.textContent='Copied'">Copy code</button></p>
+<pre id="k"># in60lines #13
+from numpy import *
+import matplotlib.pyplot as plt
+from matplotlib.textpath import TextPath as TP
+W, H = 200, 190
+y, x = mgrid[1:-1:H * 1j, -1:1:W * 1j]
+half = lambda y: .26 + .05*cos(4.8*(y + .92))
+CUP = (abs(x) &lt; half(y)) &amp; (abs(y+.35) &lt; .57)
+GLASS = abs(abs(x) - half(y) - .05) &lt; .014
+GLASS &amp;= abs(y + .29) &lt; .66
+BAG = (abs(x-.06) &lt; .07) &amp; (abs(y-.12) &lt; .09)
+BAG |= (abs(x-.06) &lt; .005) &amp; (abs(y-.28)&lt;.17)
+r = random.default_rng(13)
+P = r.normal((.06, .12, 0), .02, (22200, 3))
+P[:, 2] = sort(r.random(22200)) * 1.8 - .91
+S = r.random((5000, 2)) * (.5, 1) - (.25, -.2)
+g = TP((0,0), &quot;good morning&quot;, 9, &quot;serif:bold&quot;)
+q = r.random((40000, 2)) * (80, 16) - (0, 4)
+q = q[g.contains_points(q)][:len(S)]
+Q = (q - q.mean(0)) * .022 + (0, .58)
+def brew(f):                # tea sinks
+    X, Y, R = P[:60 * f].T  # R: its rest
+    Y += clip(minimum(R, .22)-Y, -.012, .003)
+    X += .006 * sin(11*Y + 3*X + f/7)
+    X += r.normal(0, .02, len(X)) * (Y&lt;R+.02)
+    X[:] = clip(X, -half(Y)-.02, half(Y)+.02)
+def frame(f):
+    global brewed, done
+    brew(f); steam(f); tea = ink(P[:60*f])
+    brewed = 100 * mean(tea[CUP] &gt; .15)
+    if brewed &gt; 96: done = minimum(done, f)
+    show(f, tea); plt.pause(1 / 30)
+def steam(f):               # rises, writes
+    U, V = S.T
+    V += .008 * (f &lt; done); V[V &gt; 1] -= .78
+    U += .004 * sin(7*V - f/9 + 5*U)
+    if f &gt; done: S[:] += (Q - S) * .06
+def show(f, tea):
+    t = (clip(tea*.8, 0, 1) * CUP)[..., None]
+    w = (1.2 - S[:, 1]) / 4 + .25*(f &gt; done)
+    c = SUN * (1 + .15 * CUP[..., None] - t)
+    c += t * SUN * (1, .3, .13) * 1.4  # amber
+    c[GLASS] += .3; c[BAG] = (.85, .74, .52)
+    c *= 1 + .6 * exp(-(f - done)**2 / 60)
+    c += .5 * ink(S, w)[..., None]   # steam
+    img.set_data(clip(c, 0, 1))
+def ink(A, w=None):         # bits -&gt; pixels
+    a = histogram2d(-A[:, 1], A[:, 0], (H, W),
+        [[-1, 1]] * 2, weights=w)[0]
+    for s in (1, -1) * 3:   # soften
+        a = (a+roll(a, s, 0)+roll(a, s, 1))/3
+    return a
+plt.figure(0, (4, 3.8), facecolor=&quot;#1a0d06&quot;)
+ax = plt.axes((0, 0, 1, 1)); ax.axis(&quot;off&quot;)
+SUN = (.95, .6, .3) * clip(1.1 - hypot(x + 1,
+      y - .9) / 2.4, .15, 1)[..., None]
+img = ax.imshow(SUN); done = 999
+for f in range(40): brew(f)
+for f in range(40, 370): frame(f)
+plt.show()
+</pre>
+<p>Run it: install Python 3, then <code>pip install numpy matplotlib</code>, save the code as
+<code>morning_tea.py</code> and run <code>python morning_tea.py</code>. A window opens and the
+drawing plays.</p>
+<p class="alt">License: 0BSD (use it for anything). Keeping the first line is a kind request, not a condition.
+More: <a href="../">all programs</a>.</p>
+</body></html>

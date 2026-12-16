@@ -37,7 +37,7 @@ def learn():
         W[i] -= LR * M[i] / (V[i]**.5 + 1e-8)
     return p
 def cam(f):                # 3D -> screen
-    t = interp(f, (0,60,280,360), (0,0,.6,.3))
+    t = interp(f, (0,60,180,250), (0,0,.6,.1))
     x, y = X.T; z = .3 * out   # ink rises
     w = (y + 1j * z) * exp(1j * t)   # tilt
     k = 3 / (3 - w.imag)

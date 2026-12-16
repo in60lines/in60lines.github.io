@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nobody paints a fish: Turing patterns in Python · in60lines</title>
+<style>
+body{background:#0b0a10;color:#d7dae2;font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:24px}
+h1{font-size:22px;margin:0 0 4px} .alt{color:#8a90a2;margin:0 0 18px}
+img{width:240px;max-width:60%;border-radius:8px;display:block;margin:0 0 18px}
+pre{background:#14131c;padding:16px;border-radius:8px;overflow:auto;font:14px/1.45 "JetBrains Mono",Consolas,monospace}
+button{background:#ffc45c;color:#0b0a10;border:0;border-radius:6px;padding:8px 16px;font-weight:600;cursor:pointer}
+code{color:#c3e88d} a{color:#82aaff}
+</style></head><body>
+<h1>Nobody paints a fish: Turing patterns in Python</h1>
+<p class="alt">58 lines of Python · <code>fish_skin.py</code></p>
+<img src="preview.gif" alt="what the code draws">
+<p><button onclick="navigator.clipboard.writeText(document.getElementById('k').innerText);this.textContent='Copied'">Copy code</button></p>
+<pre id="k"># in60lines #11
+# nobody paints a fish: two chemicals do
+from numpy import *
+import matplotlib.pyplot as plt
+
+W, H = 240, 228
+y, x = mgrid[1:-1:H * 1j, -1.05:1.05:W * 1j]
+BODY = ((x + .15) / .72)**2 + (y / .42)**2 &lt; 1
+FINS = (abs(y) &lt; x - .42) &amp; (x &lt; .95)  # tail
+FINS |= (y &gt; 0) &amp; (y &lt; .62 - .9 * abs(x + .1))
+EYE = hypot(x + .62, y - .08) &lt; .045
+r = random.default_rng(11)
+U, V = 1 + 0 * x, 0 * x   # two chemicals
+s = (x &lt; -.5) &amp; (r.random((H, W)) &lt; .02)
+V[BODY &amp; s] = .9          # specks at the head
+F = .039 - .008 * (x + .9)  # head: spots
+k = .065 - .005 * (x + .9)   # tail: maze
+def lap(Z):              # spreads out
+    return (roll(Z, 1, 0) + roll(Z, -1, 0)
+            + roll(Z, 1, 1) + roll(Z, -1, 1)
+            - 4 * Z)
+def react(n):
+    global U, V
+    for _ in range(n):
+        uvv = U * V * V            # V eats U
+        U += .16 * lap(U) - uvv + F * (1 - U)
+        V += .08 * lap(V) + uvv - (F + k) * V
+        U[~BODY], V[~BODY] = 1, 0  # skin only
+def frame(f):
+    global ink, done
+    react(27)
+    ink = 100 * mean(V[BODY] &gt; .2)  # painted
+    if ink &gt; 36:             # at the tail
+        done = minimum(done, f)
+    show(f); plt.pause(1 / 30)
+def show(f):
+    p = clip(4 * V, 0, 1)[..., None]  # ink
+    wave = sin(9*x + f/7) * sin(7*y - f/11)
+    c = (1 - p) * GOLD + p * (.04, .07, .2)
+    pop = .5 * exp(-(f - done)**2 / 50)
+    c *= (LIT + .12 * wave + pop)[..., None]
+    c[hypot(x+.62, y-.08) &lt; .07] = 1
+    c[EYE] = 0
+    img.set_data(dstack([clip(c, 0, 1), A]))
+    ax.set_ylim(H + B[f] - 25, B[f] - 25)
+def blur(a):
+    for _ in range(12): a = (a + lap(a) / 5)
+    return a
+plt.figure(0, (4, 3.8), facecolor=&quot;#04121f&quot;)
+ax = plt.axes((0, 0, 1, 1)); ax.axis(&quot;off&quot;)
+GOLD = array((1, .58, .16))
+LIT = .45 + .7 * blur(1. * BODY) ** .5
+A = clip(BODY + .55 * FINS + EYE, 0, 1)
+B = 4 * sin(arange(420) / 25)  # it floats
+img = ax.imshow(0 * dstack([x] * 4))
+react(400); done = 999      # first specks
+for f in range(345): frame(f)
+plt.show()
+</pre>
+<p>Run it: install Python 3, then <code>pip install numpy matplotlib</code>, save the code as
+<code>fish_skin.py</code> and run <code>python fish_skin.py</code>. A window opens and the
+drawing plays.</p>
+<p class="alt">License: 0BSD (use it for anything). Keeping the first line is a kind request, not a condition.
+More: <a href="../">all programs</a>.</p>
+</body></html>

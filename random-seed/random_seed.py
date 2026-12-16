@@ -2,8 +2,8 @@
 from numpy import *
 import random, secrets          # Python's own
 import matplotlib.pyplot as plt
-T = [0, 3.3, 7.6, 12, 15.7, 20.9, 25.2, 28.6,
-     31, 34.3, 41.4, 46.4, 49.5]  # narration
+T = [0, 3.3, 7.1, 10.8, 13.2, 16.5, 20, 23,
+     25.4, 28.5, 35, 38.4, 41.1]  # narration
 def walk(seed, n=4000):         # random steps
     random.seed(seed)
     turn = [random.gauss(0, .5)

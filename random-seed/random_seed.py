@@ -37,7 +37,7 @@ def show(t, n, k):
                    + password(DAY + k))
     guess.set_c("#5e9" if k==FOUND else ".7")
     pw.set_text(SHOW[int(t > T[10])])  # safe?
-KN = (0, T[1], T[1]+.1, T[2], T[3], T[3]+.1,
+KN = (0, .4, .5, T[2], T[3], T[3]+.1,
       T[4], T[5], T[5]+.1, T[6])  # redraws
 VN = (4000, 4000, 0) * 3 + (4000,)  # steps
 KT = ((T[7], T[9], T[10]-2, T[10], T[12]),

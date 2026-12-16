@@ -21,9 +21,9 @@ out, acc, top = 0 * want, 0, 999
 
 def frame(f):
     global out, acc, top
-    out = learn()          # look, then fix
+    out = want if f < 20 else learn()  # end
     acc = 100 * mean((out > .5) == want)
-    if acc > 99.5 and top > f: top = f
+    if acc > 99.5 and top > f > 19: top = f
     show(f); plt.pause(1 / 30)
 def learn():
     h = tanh(F @ W[0] + W[1])

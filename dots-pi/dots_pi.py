@@ -11,14 +11,15 @@ EDGE = (abs(U) < 1) & (V < -1) & (V > -1.12)
 RING = abs(hypot(U, V) - 1) < .015  # circle
 DOTS = random.default_rng(1370).random(
     (2, 2_500_000)) * 2 - 1     # x, y
-KN = (T[0], T[1], T[4], T[4]+1.3, T[5],
+KN = (T[0], .8, T[1], T[4], T[4]+1.3, T[5],
       T[5]+1.6, T[6], T[7], T[-1])
-KV = 0, 1.5, 2, 2, 4, 4, 6, 6, 6.39  # 10^n
+KV = 6.3, 0, 1.5, 2, 2, 4, 4, 6, 6, 6.39
 BOX = [[-1.2, 1.2], [-1.26, 1.26]]  # screen
 hits, inside, total = zeros((H,W,2)), 0, 0
 def frame(t):
-    global est
+    global est, inside, total
     n = int(10 ** interp(t, KN, KV))  # dots
+    if n < total: hits[:] = inside = total = 0
     throw(DOTS[:, total:n])
     est = 4 * inside / total    # pi?
     show(); plt.pause(1 / 30)
@@ -54,7 +55,6 @@ PI, kw = "3.14159", dict(size=20, ha="left",
                          family="monospace")
 grey = ax.text(-.95, -.85, "", c="#777", **kw)
 gold = ax.text(-.95, -.85, "", c="#fc4", **kw)
-num = ax.text(0, -1.1, "", c="#999", size=8,
-              ha="center")
+num = plt.figtext(.4,.04,"",c="#999",size=8)
 for t in r_[0:T[-1] + .5:1 / 30]: frame(t)
 plt.show()

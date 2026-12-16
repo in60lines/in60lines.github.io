@@ -34,7 +34,7 @@ def show(t, d, m, k):
 def ring(day, r):               # calendar
     a = pi/2 - 2*pi * day / 365
     return c_[r * cos(a), r * sin(a) + .34]
-KN = (0, T[1], T[1]+.1, T[2]), (23, 23, 1, 23)
+KN = (0, .4, .5, T[2]), (23, 23, 1, 23)
 KM = sorted([T[3] - .05, T[3], T[7], *T[4:7],
              *add(T[4:7], 1)])  # hold 1 s
 KV = 23, 2, 10, 10, 23, 23, 40, 40, 60

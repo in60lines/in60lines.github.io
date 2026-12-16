@@ -23,10 +23,10 @@ P, E = pen(T), exp(-DRAG * T)[1:]
 n, hearts = 1, 0
 def frame(f):
     global n, hearts
-    n = minimum(len(T), int(4.5*f + f*f/50))
+    k = f if f > 15 else 999   # end first
+    n = minimum(len(T), int(4.5*k + k*k/50))
     hearts = n // 160          # finished
     show(f); plt.pause(1 / 30)
-
 def cam(p, f):             # 3D -> screen
     a = interp(f, (0, 140, 350, 395, 440),
                (0, .35, .55, 1.25, 0))

@@ -3,14 +3,13 @@ from numpy import *
 import matplotlib.pyplot as plt
 T = [0, 3.9, 7.6, 11.5, 14.2, 17.1, 20, 22.9,
      25.8, 29.2, 32.4, 37.9, 40.1]
-RATE = 1e10                     # guesses / s
 SETS = [(26, "a-z", "#44eeaa"),
         (94, "a-Z 0-9 #!", "#ff9933")]
 PER = (7.5, "years"), (4.94, "days"), (0, "s")
 MARK = {0: "1 second", 4.94: "1 day", 7.5:
         "1 year", 17.64: "age of universe"}
 def dec(n, k):         # log10 of the seconds
-    return n * log10(k) - log10(2 * RATE)
+    return n * log10(k) - log10(2e10)  # /s
 def says(n, j):        # the time, in words
     K, name, _ = SETS[j]; d = dec(n, K)
     u, w = next(x for x in PER if x[0] <= d)
@@ -23,6 +22,7 @@ def frame(t):
     d = dec(L[i], SETS[i][0])  # log10 s
     show(t, says(n, i)); plt.pause(1 / 30)
 def grow(k):           # each letter: x k
+    if t < 1.8: return 16 - t / .225 # long
     return interp(t, T[k:k + 3], (8, 12, 16))
 def at(q, a):          # 3D helix -> screen
     x, y = cos(a - t / 6), sin(a - t / 6)

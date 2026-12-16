@@ -1,16 +1,16 @@
 # in60lines #15
 from numpy import *
 import matplotlib.pyplot as plt
-W, H = 240, 228
-Y, X = mgrid[3.9:-1.8:H * 1j, -3:3:W * 1j]
-YARD = abs(Y) < 1.35          # 6 x 6 m yard
-snow = YARD * 1.0             # 10 cm of snow
+Y, X = mgrid[3.9:-1.8:228j, -3:3:240j]
+snow = 1.0*(YARD := abs(Y) < 1.35)  # 10 cm
 CELL = .1 * .025 * .025 / .45  # m3 a pixel
 GOAL = array([.45, .33, .22])  # radius, m
-B = array([[0., 0, 0, .004]] * 3)  # u v z m3
+B0 = array([[0., 0, 0, .004]]*3)   # u v z m3
+B = c_[0*B0[:, :2], (0,.8,1.36), 4.2*GOAL**3]
 C = array([-1.3 - .8j, 1.3 - .6j, 1.4j])
 def frame(f):
-    global litres, done
+    global litres, done, B
+    if f == 0: B, done = B0, 999   # restart
     R = cbrt(B[:, 3] * 3 / 4 / pi)
     for k in where(R < GOAL)[0]: roll(k, f, R)
     if all(R >= GOAL): done = minimum(done, f)
@@ -50,11 +50,11 @@ def show(f, R):
     flakes.set_offsets(F)
 plt.figure(0, (4, 3.8), facecolor="#0b1830")
 ax = plt.axes((0, 0, 1, 1)); ax.axis("off")
-GRASS = array((.12, .16, .1)); done = 999
+GRASS = array((.12, .16, .1)); done = -99
 SKY = (6 - Y[..., None]) * (.03, .04, .06)
 F = random.random((400, 2)) * 6 - (3, 1.8)
 img = ax.imshow(SKY, extent=(-3,3,-1.8,3.9))
 flakes = ax.scatter(*F.T, s=2, c="w", lw=0)
 ax.axis((-2.55, 2.55, -1.4, 3.45))   # zoom
-for f in range(330): frame(f)
+for f in range(-20, 330): frame(f)
 plt.show()

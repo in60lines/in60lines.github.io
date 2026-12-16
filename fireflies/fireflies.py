@@ -8,18 +8,18 @@ N, K = 1500, 1.4                 # bugs, pull
 rnd = random.default_rng(6)
 box = (-4, 0, -4), (4, 2.5, 4)
 p = rnd.uniform(*box, (N, 3))    # in the air
-ph = rnd.uniform(0, 2 * pi, N)   # flash clock
+ph0 = rnd.uniform(0, 2 * pi, N)  # clocks
+ph = 0 * ph0                     # end first
 w = rnd.normal(2 * pi * .8, .3, N)  # own beat
 v, dt, sync = 0 * p, 1 / 30, 0
 X, Z = rnd.uniform(-6, 6, (2, 40))   # trees
 def near(q):               # who sees whom
     d = exp(-hypot.reduce(q[:, None] - q, -1))
     return d / d.sum(1)[:, None]
-
 def frame(f):
     global ph, sync
-    see = near(p)
-    pull = sum(see * sin(ph - ph[:, None]), 1)
+    if f == 12: ph = ph0   # then restart
+    pull = sum(near(p)*sin(ph-ph[:, None]), 1)
     ph += dt * (w + K * pull)
     sync = 100 * abs(exp(1j * ph).mean())
     fly(); show(f); plt.pause(1 / 30)
@@ -28,7 +28,6 @@ def fly():                 # slow wander
     global p, v
     v = .97 * v + rnd.normal(0, .003, (N, 3))
     p = p + v
-
 def cam(q, f):             # 3D -> screen
     x, y, z = (q - (0, 1.3, 0)).T
     u = (x + 1j * z) * exp(-1.6e-3j * f)

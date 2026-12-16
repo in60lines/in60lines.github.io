@@ -5,14 +5,13 @@ NAME = "Mia"                 # try yours
 rng = random.default_rng([*map(ord, NAME)])
 beta = .4 + rng.uniform(-.03, .03)  # humidity
 gamma = 1e-4 + rng.uniform(0, 4e-4)  # vapor
-N = 241                      # hexagonal grid
-i, j = mgrid[:N, :N] - N // 2
+i, j = mgrid[:241, :241] - 120   # hex grid
 X, Y = j + i / 2, i * sqrt(3) / 2
-s = full((N, N), beta)
+s = full(i.shape, beta)
 s[(D := hypot(X, Y)) < 3] = 1  # seed crystal
 HEX = (1,0),(-1,0),(0,1),(0,-1),(1,-1),(-1,1)
 SNOW = rng.uniform(-1, 1, (600, 3)) + (0,0,2)
-size, cells, turn, f = 3, 0, 0, 0
+S0, size, turn, f = s, 122, -.1, 0
 def near(a):                 # 6 neighbours
     return sum([roll(a, d, (0, 1))
                 for d in HEX], 0)
@@ -24,10 +23,10 @@ def freeze():                # Reiter's model
     s = u + where(edge, s + gamma, 0)
     s[[0, -1]] = s[:, [0, -1]] = beta
 def frame(f):
-    global size, cells, turn
-    if size < 122:
-        for _ in range(9): freeze()
-    else: turn += 1 / 90     # catch the sun
+    global size, cells, turn, s
+    if f == 30: s, size, turn = S0, 3, 0
+    for _ in range(9 * (size < 122)): freeze()
+    turn += (size >= 122) / (300-210*(f>29))
     size, cells = show(f); plt.pause(1 / 30)
 def show(f):                 # 3D + sunlight
     m = s >= 1; H = where(m, s - 1, 0)
@@ -56,5 +55,6 @@ ax = plt.axes((0, 0, 1, 1)); ax.axis("off")
 sky = plt.scatter([], [], 9, "w", alpha=.25)
 glow, flake = [plt.scatter([], [], marker="h",
     alpha=a, lw=0) for a in (.06, 1)]
+while D[s >= 1].max() < 100: freeze()
 while turn < 1: frame(f := f + 1)
 plt.show()

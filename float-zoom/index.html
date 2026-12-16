@@ -21,8 +21,8 @@ import matplotlib.pyplot as plt
 T = [0, 4.9, 7.2, 9.9, 11.6, 13.6, 21.2, 24.7,
      30.4, 33.1, 35.6]  # narration (s)
 a, b = D(.1 + .2), D(.3)     # stored values
-ZT = [T[1], T[3], T[4], T[6], T[7]]
-ZK = [0, 15.2, 16, 16, 0]    # zoom 10^k
+ZT = [0, 1.8, T[1], T[3], T[4], T[6], T[7]]
+ZK = [16, 0, 0, 15.2, 16, 16, 0]  # 10^k
 num, den = (.1).as_integer_ratio()  # 2**55
 bits = f&quot;0.{num:055b}&quot;[:30] + &quot;...&quot;
 close = math.isclose(.1 + .2, .3)

@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Patriot missile clock drift (1991), re-run in Python · in60lines</title>
+<style>
+body{background:#0b0a10;color:#d7dae2;font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:24px}
+h1{font-size:22px;margin:0 0 4px} .alt{color:#8a90a2;margin:0 0 18px}
+img{width:240px;max-width:60%;border-radius:8px;display:block;margin:0 0 18px}
+pre{background:#14131c;padding:16px;border-radius:8px;overflow:auto;font:14px/1.45 "JetBrains Mono",Consolas,monospace}
+button{background:#ffc45c;color:#0b0a10;border:0;border-radius:6px;padding:8px 16px;font-weight:600;cursor:pointer}
+code{color:#c3e88d} a{color:#82aaff}
+</style></head><body>
+<h1>Patriot missile clock drift (1991), re-run in Python</h1>
+<p class="alt">58 lines of Python · <code>patriot_clock.py</code></p>
+<img src="preview.gif" alt="what the code draws">
+<p><button onclick="navigator.clipboard.writeText(document.getElementById('k').innerText);this.textContent='Copied'">Copy code</button></p>
+<pre id="k"># in60lines #22
+from numpy import *
+import matplotlib.pyplot as plt
+T = [0, 5.3, 9.5, 15.4, 18.7, 23, 25.9, 29.9,
+     36.4, 40.6, 43.3, 48.4, 51.9]
+TENTH = floor(.1 * 2**23) / 2**23  # 24 bits
+V = 2001     # m/s: GAO 687 m per .3433 s
+GATE = 275   # m: radar window (model)
+def drift(h):                   # error, s
+    ticks = round(h * 36000)    # tenths
+    return ticks * .1 - ticks * TENTH
+def frame(t):
+    global h, err
+    h = interp(t, KT, KH)       # hours on
+    h %= 8 if t &gt; T[9] else 1e9   # restarts
+    err = drift(h)
+    show(h, err * V)            # metres off
+    plt.pause(1 / 30)
+def show(h, off):
+    win.set_x(off - GATE / 2)
+    ok = abs(off) &lt; GATE / 2
+    win.set_color(&quot;#5e9&quot; if ok else &quot;#f55&quot;)
+    clock.set_text(f&quot;running {h:5.1f} h\n&quot;
+                   f&quot;off by  {err:.4f} s&quot;)
+    gap.set_text(f&quot;window off {off:.0f} m &quot;
+                 f&quot;({off / GATE:.0%})&quot;)
+    H = linspace(0, h, 80)
+    line.set_data(H, drift(H))
+    dot.set_data([h], [err])
+KT = (0, 1.2, 1.3, T[1], T[1]+.1, T[4],
+      T[4]+1, T[5], T[5]+1, T[6], T[7],
+      T[7]+.1, T[8]-.5, T[9], T[9]+.1, T[12])
+KH = (100, 100, 0, 100, 0, 8, 8, 20, 20, 100,
+      100, 0, 100, 100, 0, 40)  # hours
+plt.style.use(&quot;dark_background&quot;)
+plt.figure(0, (4, 3.8), facecolor=&quot;#07080c&quot;)
+top = plt.axes((.05, .47, .9, .27))
+top.axis(&quot;off&quot;)
+top.set(xlim=(-300, 900), ylim=(0, 1))
+win = plt.Rectangle((0, .2), GATE, .6)
+win.set_alpha(.4)
+top.add_patch(win)
+top.plot(0, .5, &quot;o&quot;, c=&quot;w&quot;)  # the Scud
+top.text(0, .88, &quot;Scud&quot;, ha=&quot;center&quot;, size=8)
+top.text(-270, .02, &quot;radar window&quot;, size=8,
+         c=&quot;.6&quot;)
+gap = top.text(-270, -.3, &quot;&quot;, size=8)
+clock = plt.figtext(.07, .83, &quot;&quot;, size=9,
+                    va=&quot;top&quot;, family=&quot;mono&quot;)
+low = plt.axes((.2, .18, .7, .18))
+low.set(xlim=(0, 100), ylim=(0, .36),
+        xlabel=&quot;hours running&quot;)
+low.set_ylabel(&quot;clock off (s)&quot;)
+low.set_facecolor(&quot;none&quot;)
+line, = low.plot([], [], c=&quot;#fc4&quot;)
+dot, = low.plot([], [], &quot;o&quot;, c=&quot;#fc4&quot;, ms=4)
+for t in r_[0:T[-1] + .5:1 / 30]: frame(t)
+plt.show()
+</pre>
+<p>Run it: install Python 3, then <code>pip install numpy matplotlib</code>, save the code as
+<code>patriot_clock.py</code> and run <code>python patriot_clock.py</code>. A window opens and the
+drawing plays.</p>
+<p class="alt">License: 0BSD (use it for anything). Keeping the first line is a kind request, not a condition.
+More: <a href="../">all programs</a>.</p>
+</body></html>

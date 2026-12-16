@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Find pi with random dots (Monte Carlo) in Python · in60lines</title>
+<style>
+body{background:#0b0a10;color:#d7dae2;font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:24px}
+h1{font-size:22px;margin:0 0 4px} .alt{color:#8a90a2;margin:0 0 18px}
+img{width:240px;max-width:60%;border-radius:8px;display:block;margin:0 0 18px}
+pre{background:#14131c;padding:16px;border-radius:8px;overflow:auto;font:14px/1.45 "JetBrains Mono",Consolas,monospace}
+button{background:#ffc45c;color:#0b0a10;border:0;border-radius:6px;padding:8px 16px;font-weight:600;cursor:pointer}
+code{color:#c3e88d} a{color:#82aaff}
+</style></head><body>
+<h1>Find pi with random dots (Monte Carlo) in Python</h1>
+<p class="alt">60 lines of Python · <code>dots_pi.py</code></p>
+<img src="preview.gif" alt="what the code draws">
+<p><button onclick="navigator.clipboard.writeText(document.getElementById('k').innerText);this.textContent='Copied'">Copy code</button></p>
+<pre id="k"># in60lines #16
+from numpy import *
+import matplotlib.pyplot as plt
+T = [0, 2.4, 6.3, 9.5, 12.6, 14.8, 17.5, 20.6,
+     24.5, 28.2, 31.7, 34]  # narration
+W, H = 240, 228
+Y, X = mgrid[1.2:-1.2:H*1j, -1.26:1.26:W*1j]
+U, V = X / .9, (Y - .03) / .55  # the board
+BOARD = (abs(U) &lt; 1) &amp; (abs(V) &lt; 1)
+EDGE = (abs(U) &lt; 1) &amp; (V &lt; -1) &amp; (V &gt; -1.12)
+RING = abs(hypot(U, V) - 1) &lt; .015  # circle
+DOTS = random.default_rng(1370).random(
+    (2, 2_500_000)) * 2 - 1     # x, y
+KN = (T[0], T[1], T[4], T[4]+1.3, T[5],
+      T[5]+1.6, T[6], T[7], T[-1])
+KV = 0, 1.5, 2, 2, 4, 4, 6, 6, 6.39  # 10^n
+BOX = [[-1.2, 1.2], [-1.26, 1.26]]  # screen
+hits, inside, total = zeros((H,W,2)), 0, 0
+def frame(t):
+    global est
+    n = int(10 ** interp(t, KN, KV))  # dots
+    throw(DOTS[:, total:n])
+    est = 4 * inside / total    # pi?
+    show(); plt.pause(1 / 30)
+def throw(d):
+    global inside, total
+    x, y = d; i = x*x + y*y &lt; 1  # in circle?
+    inside += i.sum(); total += len(x)
+    for k, s in enumerate((i, ~i)):
+        hits[..., k] += histogram2d(
+            -.03 - .55*y[s], .9*x[s], (H, W),
+            BOX)[0]
+def show():
+    a = 1 - exp(-hits / (1 + total / 1.5e4))
+    c = BG + RING[..., None] * (1, .3, .2)
+    c += a[..., :1] * (1, .35, .2)  # inside
+    c += a[..., 1:] * (.25, .45, 1)  # outside
+    img.set_data(clip(c, 0, 1))
+    x, y = DOTS[:, maximum(total-300,0):total]
+    new.set_offsets(c_[.9*x, .55*y+.03])
+    new.set_color(&quot;w&quot; if total &gt; 2000 else
+        where(x*x+y*y &lt; 1, &quot;#fa6&quot;, &quot;#6af&quot;))
+    s = f&quot;{est:.5f}&quot;            # gold = right
+    ok = argmin([*map(str.__eq__, s, PI), 0])
+    gold.set_text(&quot;π ≈ &quot; + s[:ok])
+    grey.set_text(&quot;π ≈ &quot; + s)
+    num.set_text(f&quot;{total:,} dots&quot;)
+plt.figure(0, (4, 3.8), facecolor=&quot;#07070c&quot;)
+ax = plt.axes((0, 0, 1, 1)); ax.axis(&quot;off&quot;)
+BG = (BOARD * .1 + EDGE * .2)[..., None] + .03
+img = ax.imshow(BG, extent=(*BOX[1], *BOX[0]))
+new = ax.scatter([], [], s=9, c=&quot;w&quot;, lw=0)
+PI, kw = &quot;3.14159&quot;, dict(size=20, ha=&quot;left&quot;,
+                         family=&quot;monospace&quot;)
+grey = ax.text(-.95, -.85, &quot;&quot;, c=&quot;#777&quot;, **kw)
+gold = ax.text(-.95, -.85, &quot;&quot;, c=&quot;#fc4&quot;, **kw)
+num = ax.text(0, -1.1, &quot;&quot;, c=&quot;#999&quot;, size=8,
+              ha=&quot;center&quot;)
+for t in r_[0:T[-1] + .5:1 / 30]: frame(t)
+plt.show()
+</pre>
+<p>Run it: install Python 3, then <code>pip install numpy matplotlib</code>, save the code as
+<code>dots_pi.py</code> and run <code>python dots_pi.py</code>. A window opens and the
+drawing plays.</p>
+<p class="alt">License: 0BSD (use it for anything). Keeping the first line is a kind request, not a condition.
+More: <a href="../">all programs</a>.</p>
+</body></html>

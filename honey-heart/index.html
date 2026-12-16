@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A heart stirred into honey, then unstirred · in60lines</title>
+<style>
+body{background:#0b0a10;color:#d7dae2;font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:24px}
+h1{font-size:22px;margin:0 0 4px} .alt{color:#8a90a2;margin:0 0 18px}
+img{width:240px;max-width:60%;border-radius:8px;display:block;margin:0 0 18px}
+pre{background:#14131c;padding:16px;border-radius:8px;overflow:auto;font:14px/1.45 "JetBrains Mono",Consolas,monospace}
+button{background:#ffc45c;color:#0b0a10;border:0;border-radius:6px;padding:8px 16px;font-weight:600;cursor:pointer}
+code{color:#c3e88d} a{color:#82aaff}
+</style></head><body>
+<h1>A heart stirred into honey, then unstirred</h1>
+<p class="alt">60 lines of Python · <code>honey_heart.py</code></p>
+<img src="preview.gif" alt="what the code draws">
+<p><button onclick="navigator.clipboard.writeText(document.getElementById('k').innerText);this.textContent='Copied'">Copy code</button></p>
+<pre id="k"># in60lines #02
+# stir a 3D heart into honey... then unstir it
+from numpy import *
+import matplotlib.pyplot as plt
+
+R1, R2, N = .5, 3.0, 20000   # rod, jar, drops
+x, y, z = random.rand(3, 9 * N) * 2.6 - 1.3
+a, b = x*x + 2.25*y*y + z*z - 1, x*x + .11*y*y
+h = a**3 &lt; b * z**3              # 3D heart
+x, y, z = c_[x, .8 * y + 1.7, z][h][:N].T
+t = (z - z.min()) / ptp(z)       # dye shade
+ink = c_[t**0, .45*t + .08, .45*t + .25]
+r, th = hypot(x, y), arctan2(y, x)
+k = R1**2 / (R2**2 - R1**2)      # Stokes flow
+w = k * (R2**2 / r**2 - 1)  # spin by radius
+turns, STEP = 0, 2 * pi / 9    # per frame
+CAM = [40, 85, 365, 435], [0, 1, 1, 0]
+
+# way 1: stir it, -1: unstir it
+def frame(f, way):
+    global th, turns
+    th = th + way * STEP * w
+    turns += way / 9
+    show(f); plt.pause(1 / 30)
+
+def cam(p, f):               # 3D -&gt; screen
+    u, a = interp(f, *CAM), .5 * sin(f / 120)
+    x, y, z = (p - (0, 1.7 - 1.7 * u, 0)).T
+    e = (x + 1j * y) * exp(1j * a)
+    k = 5 / (6 + 7*u + .9*e.imag - .44*z)
+    s = c_[e.real, .9 * z + .44 * e.imag]
+    return s * k[:, None], k
+def show(f):
+    p, k = cam(c_[r*cos(th), r*sin(th), z], f)
+    pop = 1 + 3*exp(-(f-437)**2 / 30)  # back
+    for a, s in (drop, 4*pop), (glow, 40*pop):
+        a.set_offsets(p); a.set_sizes(s * k)
+    for g in rim: g.set_data(*cam(J, f)[0].T)
+    e = r_[0, 0, R1 * exp(2j * pi * turns)]
+    o = c_[e.real, e.imag, [-1.5, 1.6, 1.6]]
+    rod.set_data(*cam(o, f)[0].T)
+
+fig = plt.figure(figsize=(4, 3.8))
+fig.set_facecolor(&quot;#0b0a10&quot;)
+ax = plt.axes((0, 0, 1, 1)); ax.axis(&quot;off&quot;)
+ax.axis([-1.35, 1.35, -.725, 1.84])
+q = R2 * exp(1j * r_[0:6.35:.05, nan])
+J = r_[c_[q.real, q.imag, q.real * 0 - 1.5],
+       c_[q.real, q.imag, q.real * 0 + 1.5]]
+RIM = &quot;#c98a3a&quot;                  # amber glass
+rim = [ax.plot(0, 0, c=RIM, lw=w, alpha=a)[0]
+       for w, a in ((7, .08), (1.2, .8))]
+rod, = ax.plot(0, 0, c=RIM, lw=3)
+glow = ax.scatter(x, y, c=ink, alpha=.04)
+drop = ax.scatter(x, y, c=ink, lw=0)
+
+stir = [0]*45 + [1]*180 + [0]*30
+steps = stir + [-1]*180 + [0]*25
+for f, way in enumerate(steps): frame(f, way)
+plt.show()  # next: #03 snowflake from a name
+</pre>
+<p>Run it: install Python 3, then <code>pip install numpy matplotlib</code>, save the code as
+<code>honey_heart.py</code> and run <code>python honey_heart.py</code>. A window opens and the
+drawing plays.</p>
+<p class="alt">License: 0BSD (use it for anything). Keeping the first line is a kind request, not a condition.
+More: <a href="../">all programs</a>.</p>
+</body></html>

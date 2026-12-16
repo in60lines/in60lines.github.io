@@ -1,8 +1,8 @@
 # in60lines #22
 from numpy import *
 import matplotlib.pyplot as plt
-T = [0, 5.3, 9.5, 15.4, 18.7, 23, 25.9, 29.9,
-     36.4, 40.6, 43.3, 48.4, 51.9]
+T = [0, 4.2, 7.5, 11, 14.5, 18.4, 21.3, 24.5,
+     30.6, 34.8, 37, 41.1, 44.6]  # narration
 TENTH = floor(.1 * 2**23) / 2**23  # 24 bits
 V = 2001     # m/s: GAO 687 m per .3433 s
 GATE = 275   # m: radar window (model)

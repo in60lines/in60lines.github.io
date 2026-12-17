@@ -4,79 +4,202 @@
 <style>
 body{background:#0b0a10;color:#d7dae2;font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:24px}
 h1{font-size:22px;margin:0 0 4px} .alt{color:#8a90a2;margin:0 0 18px}
-img{width:240px;max-width:60%;border-radius:8px;display:block;margin:0 0 18px}
-pre{background:#14131c;padding:16px;border-radius:8px;overflow:auto;font:14px/1.45 "JetBrains Mono",Consolas,monospace}
-button{background:#ffc45c;color:#0b0a10;border:0;border-radius:6px;padding:8px 16px;font-weight:600;cursor:pointer}
+iframe{width:100%;max-width:520px;aspect-ratio:4/4.1;border:0;border-radius:10px;display:block;background:#0b0a10}
+textarea{width:100%;box-sizing:border-box;min-height:60vh;background:#14131c;color:#d7dae2;border:0;border-radius:8px;
+padding:16px;font:14px/1.45 "JetBrains Mono",Consolas,monospace;tab-size:2}
+button{background:#ffc45c;color:#0b0a10;border:0;border-radius:6px;padding:8px 16px;font-weight:600;cursor:pointer;
+margin:12px 8px 12px 0}
 code{color:#c3e88d} a{color:#82aaff}
 </style></head><body>
 <h1>A heart drawn by six pendulums</h1>
-<p class="alt">60 lines of Python · <code>pendulum_heart.py</code></p>
-<img src="preview.gif" alt="what the code draws">
-<p><button onclick="navigator.clipboard.writeText(document.getElementById('k').innerText);this.textContent='Copied'">Copy code</button></p>
-<pre id="k"># in60lines #05
-# the heart curve is 6 pendulums in disguise
-from numpy import *
-import matplotlib.pyplot as plt
-import matplotlib.collections as mc
+<p class="alt">174 lines of JavaScript (three.js) · <code>pendulum_heart.js</code> · running live below</p>
+<iframe id="v" title="the program, running"></iframe>
+<p><button onclick="calistir()">▶ Run</button><button onclick="geri()">Reset code</button>
+<button onclick="navigator.clipboard.writeText(document.getElementById('k').value);this.textContent='Copied'">Copy code</button></p>
+<p class="alt">This is the exact program from the reel. Change a number (try the ones in CAPITALS), press Run, and it
+redraws in your browser. Same seed, so the first run is the reel's picture.</p>
+<textarea id="k" spellcheck="false">// in60lines #05
+// a heart is 6 pendulums in disguise
+import * as THREE from &#x27;three&#x27;;
+import { EffectComposer } from
+  &#x27;post/EffectComposer.js&#x27;;
+import { RenderPass } from
+  &#x27;post/RenderPass.js&#x27;;
+import { UnrealBloomPass } from
+  &#x27;post/UnrealBloomPass.js&#x27;;
+import { OutputPass } from
+  &#x27;post/OutputPass.js&#x27;;
+import { Reflector } from
+  &#x27;three/addons/objects/Reflector.js&#x27;;
+const { sin, cos, exp, min, max, PI } =
+  Math;
+const clamp = (x) =&gt; min(1, max(0, x));
 
-# (swing, speed) of each pendulum on the pen
-X = [(12, 1), (-4, 3)]           # left-right
-Y = [(13, 1), (-5, 2), (-2, 3), (-1, 4)]
-DRAG, TUNE = .012, .006          # air, detune
-HEARTS = 25                      # pen stops
-T = linspace(0, 2 * pi * HEARTS, 160 * HEARTS)
+const X = [[12, 1], [-4, 3]];
+const Y = [[13, 1], [-5, 2],
+           [-2, 3], [-1, 4]];
+const DRAG = 0.012, TUNE = 0.006;
+const HEARTS = 25, N = 4000;
+const STARS = 1500;
+export const FRAMES = 440;
 
-def pen(t):                # 6 swings -&gt; 1 dot
-    e = exp(-DRAG * t)
-    x = sum([a * sin(f * t) for a, f in X], 0)
-    y = sum([a * cos(f * (1 + TUNE) * t)
-             for a, f in Y], 0)
-    z = -t / 4             # each one sinks
-    return c_[x, y, z] * e[:, None]
+// 6 pendulums swing one pen
+function pen(t) {
+  let x = 0, y = 0;
+  for (const [a, f] of X)
+    x += a * sin(f * t);
+  for (const [a, f] of Y)
+    y += a * cos(f * (1 + TUNE) * t);
+  const e = exp(-DRAG * t);
+  return new THREE.Vector3(
+    x * e, y * e, -t / 4 * e);
+}
 
-P, E = pen(T), exp(-DRAG * T)[1:]
-n, hearts = 1, 0
-def frame(f):
-    global n, hearts
-    k = f if f &gt; 15 else 999   # end first
-    n = minimum(len(T), int(4.5*k + k*k/50))
-    hearts = n // 160          # finished
-    show(f); plt.pause(1 / 30)
-def cam(p, f):             # 3D -&gt; screen
-    a = interp(f, (0, 140, 350, 395, 440),
-               (0, .35, .55, 1.25, 0))
-    x, y, z = p.T
-    w = (x + 1j * z) * exp(1j * a)
-    k = 70 / (70 - w.imag)
-    return c_[w.real * k, y * k + 2]
+const W = innerWidth, H = innerHeight;
+const gl = new THREE.WebGLRenderer(
+  { antialias: true });
+gl.setSize(W, H);
+document.body.append(gl.domElement);
+const scene = new THREE.Scene();
+const DUSK = new THREE.Color(0x160a22);
+const NIGHT = new THREE.Color(0x040309);
+scene.background = DUSK.clone();
+const camera =
+  new THREE.PerspectiveCamera(
+    40, W / H, 0.1, 600);
 
-def show(f):
-    s = cam(P, f)
-    seg = stack([s[:-1], s[1:]], 1)[:n]
-    pop = 1 + 3 * exp(-(f - 345)**2 / 40)
-    for c, w in (glow, 7), (ink, .9):
-        c.set_segments(seg)
-        c.set_linewidth(w * pop * E[:n])
-    tip.set_offsets(s[n:n + 1])
+const P = [];
+for (let i = 0; i &lt;= N; i++)
+  P.push(pen(i / N * 2 * PI * HEARTS));
+const tube = new THREE.TubeGeometry(
+  new THREE.CatmullRomCurve3(P),
+  N * 3, 0.11, 6);
+const A = [], B = [];
+const c = new THREE.Color();
+const uv = tube.attributes.uv;
+for (let i = 0; i &lt; uv.count; i++) {
+  const u = uv.getX(i), l = .6 - .3*u;
+  A.push(...c.setHSL(.93 - .1*u, 1, l));
+  B.push(...c.setHSL(.1, .9, l * .6));
+}
+tube.setAttribute(&#x27;color&#x27;, new THREE
+  .Float32BufferAttribute(A, 3));
+const ink = new THREE.Mesh(tube,
+  new THREE.MeshBasicMaterial(
+    { vertexColors: true }));
+const ghost = new THREE.Mesh(
+  tube.clone(),
+  new THREE.MeshBasicMaterial({
+    color: 0xff5fa8, transparent: true,
+    opacity: 0.1, depthWrite: false }));
+const tip = new THREE.Mesh(
+  new THREE.SphereGeometry(0.45),
+  new THREE.MeshBasicMaterial());
+const lake = new Reflector(
+  new THREE.PlaneGeometry(900, 900),
+  { color: 0x3c3c4c, textureWidth: W,
+    textureHeight: H });
+lake.rotation.x = -PI / 2;
+lake.position.y = -19;
+scene.add(ink, ghost, tip, lake);
 
-fig = plt.figure(figsize=(4, 3.8))
-fig.set_facecolor(&quot;#0b0a10&quot;)
-ax = plt.axes((0, 0, 1, 1)); ax.axis(&quot;off&quot;)
-ax.axis([-25, 25, -19, 28.5])
-C = plt.cm.spring(linspace(0, 1, len(E)))
-def lines(a):              # 4000 strokes
-    L = mc.LineCollection([], alpha=a)
-    L.set_color(C)
-    return ax.add_collection(L)
-glow, ink = lines(.06), lines(.9)
-tip = ax.scatter([], [], s=30, c=&quot;w&quot;, lw=0)
+const sp = [];
+for (let i = 0; i &lt; STARS; i++)
+  sp.push((Math.random() - .5) * 520,
+    Math.random() * 160 - 10,
+    -150 - Math.random() * 200);
+const sky = new THREE.Points(
+  new THREE.BufferGeometry()
+    .setAttribute(&#x27;position&#x27;, new THREE
+      .Float32BufferAttribute(sp, 3)),
+  new THREE.PointsMaterial({ size: 1.1,
+    transparent: true, opacity: 0 }));
+scene.add(sky);
 
-for f in range(440): frame(f)
-plt.show()
-</pre>
-<p>Run it: install Python 3, then <code>pip install numpy matplotlib</code>, save the code as
-<code>pendulum_heart.py</code> and run <code>python pendulum_heart.py</code>. A window opens and the
-drawing plays.</p>
+function label(s) {
+  const cv =
+    document.createElement(&#x27;canvas&#x27;);
+  cv.width = 1024; cv.height = 192;
+  const g = cv.getContext(&#x27;2d&#x27;);
+  g.font = &#x27;italic 104px Georgia, serif&#x27;;
+  g.textAlign = &#x27;center&#x27;;
+  g.lineWidth = 14;
+  g.strokeStyle = &#x27;#0b0612&#x27;;
+  g.strokeText(s, 512, 128);
+  g.fillStyle = &#x27;#fff1c9&#x27;;
+  g.fillText(s, 512, 128);
+  const m = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: new THREE.CanvasTexture(cv),
+      opacity: 0, depthTest: false }));
+  m.scale.set(16, 3, 1);
+  m.renderOrder = 9;
+  return m;
+}
+const msg = label(&#x27;always back to you&#x27;);
+msg.position.set(0, -7, 8);
+scene.add(msg);
+
+const fx = new EffectComposer(gl);
+fx.addPass(
+  new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(
+  new THREE.Vector2(W, H), .8, .35, .25);
+fx.addPass(bloom);
+fx.addPass(new OutputPass());
+
+// 4000 strokes, each one a light
+function draw(n, f) {
+  tube.setDrawRange(0, n * 3 * 36);
+  tip.position.copy(P[min(n, N)]);
+  tip.visible = n &lt; N;
+  const pop = (f - 345) ** 2 / 40;
+  bloom.strength = .8 + .6 * exp(-pop);
+}
+// at dusk 1500 stars wake up
+function night(f) {
+  const u = clamp((f - 250) / 60);
+  sky.material.opacity =
+    u * (.75 + .25 * sin(f / 5));
+  scene.background.lerpColors(DUSK,
+    NIGHT, u);
+  const col = tube.attributes.color;
+  for (let i = 0; i &lt; A.length; i++)
+    col.array[i] = A[i] + (B[i]-A[i])*u;
+  col.needsUpdate = true;
+  ghost.material.opacity = .1 - .06 * u;
+  bloom.strength *= 1 - .35 * u;
+  msg.material.opacity =
+    clamp((f - 375) / 30);
+}
+// then the camera comes home
+function cam(f) {
+  const s = clamp((f - 340) / 80);
+  const e = s * s * (3 - 2 * s);
+  const a = .45 * sin(f / 60) * (1 - e);
+  const d = 70 - f / 25 - 6 * e;
+  camera.position.set(d * sin(a),
+    3 - 6 * e, d * cos(a));
+  camera.lookAt(0, 3, -5);
+}
+
+export function frame(f) {
+  const k = f &gt; 15 ? f - 15 : 999;
+  const n = min(N,
+    Math.floor(4.5 * k + k * k / 50));
+  const hearts = n / 160 | 0;
+  draw(n, f); night(f); cam(f);
+  fx.render();
+  return { hearts };
+}
+</textarea>
+<script>
+const SABLON = "<!DOCTYPE html><html><head><meta charset=\"utf-8\">\n<style>html,body{margin:0;height:100%;background:#0b0a10;overflow:hidden}canvas{display:block}\n#h{position:fixed;left:8px;bottom:8px;color:#ff8a8a;font:12px monospace;white-space:pre-wrap}<\/style>\n<script type=\"importmap\">{\"imports\": {\"three\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js\", \"three/addons/\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/\", \"post/\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/postprocessing/\"}}<\/script>\n<script>(function(){let s=60>>>0;Math.random=function(){s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);\nt=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}})();<\/script>\n<script type=\"module\">\ntry {\n  const kod = parent.document.getElementById('k').value;\n  const m = await import(URL.createObjectURL(new Blob([kod], {type: 'text/javascript'})));\n  let f = 0, t0 = null;                       // 30 kare/sn: reelle ayn\u0131 h\u0131z\n  const adim = (t) => {\n    if (t0 === null) t0 = t;\n    while (f < m.FRAMES && f <= (t - t0) * 0.03) { m.frame(f); f++; }\n    if (f < m.FRAMES) requestAnimationFrame(adim);\n  };\n  requestAnimationFrame(adim);\n} catch (e) { document.body.insertAdjacentHTML('beforeend', '<div id=h><\/div>'); h.textContent = String(e); }\n<\/script><\/head><body><\/body><\/html>", ILK = "// in60lines #05\n// a heart is 6 pendulums in disguise\nimport * as THREE from 'three';\nimport { EffectComposer } from\n  'post/EffectComposer.js';\nimport { RenderPass } from\n  'post/RenderPass.js';\nimport { UnrealBloomPass } from\n  'post/UnrealBloomPass.js';\nimport { OutputPass } from\n  'post/OutputPass.js';\nimport { Reflector } from\n  'three/addons/objects/Reflector.js';\nconst { sin, cos, exp, min, max, PI } =\n  Math;\nconst clamp = (x) => min(1, max(0, x));\n\nconst X = [[12, 1], [-4, 3]];\nconst Y = [[13, 1], [-5, 2],\n           [-2, 3], [-1, 4]];\nconst DRAG = 0.012, TUNE = 0.006;\nconst HEARTS = 25, N = 4000;\nconst STARS = 1500;\nexport const FRAMES = 440;\n\n// 6 pendulums swing one pen\nfunction pen(t) {\n  let x = 0, y = 0;\n  for (const [a, f] of X)\n    x += a * sin(f * t);\n  for (const [a, f] of Y)\n    y += a * cos(f * (1 + TUNE) * t);\n  const e = exp(-DRAG * t);\n  return new THREE.Vector3(\n    x * e, y * e, -t / 4 * e);\n}\n\nconst W = innerWidth, H = innerHeight;\nconst gl = new THREE.WebGLRenderer(\n  { antialias: true });\ngl.setSize(W, H);\ndocument.body.append(gl.domElement);\nconst scene = new THREE.Scene();\nconst DUSK = new THREE.Color(0x160a22);\nconst NIGHT = new THREE.Color(0x040309);\nscene.background = DUSK.clone();\nconst camera =\n  new THREE.PerspectiveCamera(\n    40, W / H, 0.1, 600);\n\nconst P = [];\nfor (let i = 0; i <= N; i++)\n  P.push(pen(i / N * 2 * PI * HEARTS));\nconst tube = new THREE.TubeGeometry(\n  new THREE.CatmullRomCurve3(P),\n  N * 3, 0.11, 6);\nconst A = [], B = [];\nconst c = new THREE.Color();\nconst uv = tube.attributes.uv;\nfor (let i = 0; i < uv.count; i++) {\n  const u = uv.getX(i), l = .6 - .3*u;\n  A.push(...c.setHSL(.93 - .1*u, 1, l));\n  B.push(...c.setHSL(.1, .9, l * .6));\n}\ntube.setAttribute('color', new THREE\n  .Float32BufferAttribute(A, 3));\nconst ink = new THREE.Mesh(tube,\n  new THREE.MeshBasicMaterial(\n    { vertexColors: true }));\nconst ghost = new THREE.Mesh(\n  tube.clone(),\n  new THREE.MeshBasicMaterial({\n    color: 0xff5fa8, transparent: true,\n    opacity: 0.1, depthWrite: false }));\nconst tip = new THREE.Mesh(\n  new THREE.SphereGeometry(0.45),\n  new THREE.MeshBasicMaterial());\nconst lake = new Reflector(\n  new THREE.PlaneGeometry(900, 900),\n  { color: 0x3c3c4c, textureWidth: W,\n    textureHeight: H });\nlake.rotation.x = -PI / 2;\nlake.position.y = -19;\nscene.add(ink, ghost, tip, lake);\n\nconst sp = [];\nfor (let i = 0; i < STARS; i++)\n  sp.push((Math.random() - .5) * 520,\n    Math.random() * 160 - 10,\n    -150 - Math.random() * 200);\nconst sky = new THREE.Points(\n  new THREE.BufferGeometry()\n    .setAttribute('position', new THREE\n      .Float32BufferAttribute(sp, 3)),\n  new THREE.PointsMaterial({ size: 1.1,\n    transparent: true, opacity: 0 }));\nscene.add(sky);\n\nfunction label(s) {\n  const cv =\n    document.createElement('canvas');\n  cv.width = 1024; cv.height = 192;\n  const g = cv.getContext('2d');\n  g.font = 'italic 104px Georgia, serif';\n  g.textAlign = 'center';\n  g.lineWidth = 14;\n  g.strokeStyle = '#0b0612';\n  g.strokeText(s, 512, 128);\n  g.fillStyle = '#fff1c9';\n  g.fillText(s, 512, 128);\n  const m = new THREE.Sprite(\n    new THREE.SpriteMaterial({\n      map: new THREE.CanvasTexture(cv),\n      opacity: 0, depthTest: false }));\n  m.scale.set(16, 3, 1);\n  m.renderOrder = 9;\n  return m;\n}\nconst msg = label('always back to you');\nmsg.position.set(0, -7, 8);\nscene.add(msg);\n\nconst fx = new EffectComposer(gl);\nfx.addPass(\n  new RenderPass(scene, camera));\nconst bloom = new UnrealBloomPass(\n  new THREE.Vector2(W, H), .8, .35, .25);\nfx.addPass(bloom);\nfx.addPass(new OutputPass());\n\n// 4000 strokes, each one a light\nfunction draw(n, f) {\n  tube.setDrawRange(0, n * 3 * 36);\n  tip.position.copy(P[min(n, N)]);\n  tip.visible = n < N;\n  const pop = (f - 345) ** 2 / 40;\n  bloom.strength = .8 + .6 * exp(-pop);\n}\n// at dusk 1500 stars wake up\nfunction night(f) {\n  const u = clamp((f - 250) / 60);\n  sky.material.opacity =\n    u * (.75 + .25 * sin(f / 5));\n  scene.background.lerpColors(DUSK,\n    NIGHT, u);\n  const col = tube.attributes.color;\n  for (let i = 0; i < A.length; i++)\n    col.array[i] = A[i] + (B[i]-A[i])*u;\n  col.needsUpdate = true;\n  ghost.material.opacity = .1 - .06 * u;\n  bloom.strength *= 1 - .35 * u;\n  msg.material.opacity =\n    clamp((f - 375) / 30);\n}\n// then the camera comes home\nfunction cam(f) {\n  const s = clamp((f - 340) / 80);\n  const e = s * s * (3 - 2 * s);\n  const a = .45 * sin(f / 60) * (1 - e);\n  const d = 70 - f / 25 - 6 * e;\n  camera.position.set(d * sin(a),\n    3 - 6 * e, d * cos(a));\n  camera.lookAt(0, 3, -5);\n}\n\nexport function frame(f) {\n  const k = f > 15 ? f - 15 : 999;\n  const n = min(N,\n    Math.floor(4.5 * k + k * k / 50));\n  const hearts = n / 160 | 0;\n  draw(n, f); night(f); cam(f);\n  fx.render();\n  return { hearts };\n}\n";
+let n = 0;
+function calistir() { document.getElementById('v').srcdoc = SABLON + '<!-- ' + (n++) + ' -->'; }
+function geri() { document.getElementById('k').value = ILK; calistir(); }
+calistir();
+</script>
 <p class="alt">License: 0BSD (use it for anything). Keeping the first line is a kind request, not a condition.
 More: <a href="../">all programs</a>.</p>
 </body></html>

@@ -17,18 +17,17 @@ const gauss = () => sqrt(-2 * log(
   1 - Math.random())) * cos(2 * PI *
   Math.random());
 // 1500 fireflies, no leader
-const N = 1500, K = 1.4; // pull
+const N = 1500, K = 1.9; // pull
 const GRASS = 20000, TREES = 40;
-export const FRAMES = 437; // a flash
+export const FRAMES = 316; // 10.5 s
 const p = [], v = [], ph = [], w = [];
 for (let i = 0; i < N; i++) {
   p.push(new THREE.Vector3(rnd(-4, 4),
     rnd(0.2, 2.6), rnd(-4, 4)));
   v.push(new THREE.Vector3());
-  ph.push(0);              // end first
+  ph.push(rnd(0, 2 * PI)); // own clock
   w.push(2 * PI * (.8 + .05 * gauss()));
 }
-const ph0 = ph.map(() => rnd(0, 2*PI));
 
 // each one only watches its neighbours
 function pull(i) {
@@ -41,7 +40,6 @@ function pull(i) {
   return s / n;
 }
 function listen(f, dt = 1 / 30) {
-  if (f < 12) return 100;  // end first
   const d = ph.map((x, i) =>
     dt * (w[i] + K * pull(i)));
   let X = 0, Y = 0;
@@ -200,12 +198,13 @@ function show() {
   at.color.needsUpdate = true;
   return L;
 }
-// then the camera rises over the forest
+// down into the clearing, then back up
+const ease = (x) => { x = Math.min(1,
+  Math.max(0, x)); return x*x*(3-2*x); };
 function cam(f) {
-  const u = Math.min(1, Math.max(0,
-    (f - 240) / 160));
-  const e = u * u * (3 - 2 * u);
-  const a = 0.6 + f / 400;
+  const e = 1 - ease(f / 75) +
+    ease((f - 250) / 60);
+  const a = .6 + .4 * sin(2*PI*f/FRAMES);
   const d = 6.5 + e;
   camera.position.set(d * sin(a),
     1.1 + 5 * e, d * cos(a));
@@ -213,8 +212,6 @@ function cam(f) {
 }
 
 export function frame(f) {
-  if (f === 12) ph0.forEach(
-    (x, i) => { ph[i] = x; });
   const sync = listen(f);
   fly(); const L = show(); cam(f);
   fx.render();

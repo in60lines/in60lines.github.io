@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A heart, detuned into a butterfly · in60lines</title>
+<style>
+body{background:#0b0a10;color:#d7dae2;font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:24px}
+h1{font-size:22px;margin:0 0 4px} .alt{color:#8a90a2;margin:0 0 18px}
+iframe{width:100%;max-width:520px;aspect-ratio:4/4.1;border:0;border-radius:10px;display:block;background:#0b0a10}
+textarea{width:100%;box-sizing:border-box;min-height:60vh;background:#14131c;color:#d7dae2;border:0;border-radius:8px;
+padding:16px;font:14px/1.45 "JetBrains Mono",Consolas,monospace;tab-size:2}
+button{background:#ffc45c;color:#0b0a10;border:0;border-radius:6px;padding:8px 16px;font-weight:600;cursor:pointer;
+margin:12px 8px 12px 0}
+code{color:#c3e88d} a{color:#82aaff}
+</style></head><body>
+<h1>A heart, detuned into a butterfly</h1>
+<p class="alt">158 lines of JavaScript (three.js) · <code>pendulum_knobs.js</code> · running live below</p>
+<iframe id="v" title="the program, running"></iframe>
+<p><button onclick="calistir()">▶ Run</button><button onclick="geri()">Reset code</button>
+<button onclick="navigator.clipboard.writeText(document.getElementById('k').value);this.textContent='Copied'">Copy code</button></p>
+<style>.s{display:flex;gap:10px;align-items:center;max-width:520px;margin:6px 0}.s input{flex:1;accent-color:#ffc45c}.s b{width:52px}</style>
+<label class="s"><b>DRAG</b> <input type="range" min="0" max="0.05" step="0.001" value="0.012" oninput="surgu()"> <code>0.012</code></label>
+<label class="s"><b>TUNE</b> <input type="range" min="0" max="1" step="0.001" value="0" oninput="surgu()"> <code>0</code></label>
+<p class="alt">The sliders call <code>knob()</code> at the bottom of the program: the same knobs the reel turns.</p>
+<p class="alt">This is the exact program from the reel. Change a number (try the ones in CAPITALS), press Run, and it
+redraws in your browser. Same seed, so the first run is the reel's picture.</p>
+<textarea id="k" spellcheck="false">// in60lines #07
+// same 6 pendulums, two knobs turned
+import * as THREE from &#x27;three&#x27;;
+import { EffectComposer } from
+  &#x27;post/EffectComposer.js&#x27;;
+import { RenderPass } from
+  &#x27;post/RenderPass.js&#x27;;
+import { UnrealBloomPass } from
+  &#x27;post/UnrealBloomPass.js&#x27;;
+import { OutputPass } from
+  &#x27;post/OutputPass.js&#x27;;
+import { Reflector } from
+  &#x27;three/addons/objects/Reflector.js&#x27;;
+const { sin, cos, exp, min, max, PI } =
+  Math;
+const clamp = (x) =&gt; min(1, max(0, x));
+const mix = (p, q, s) =&gt; p + (q - p) * s;
+
+const X = [[12, 1], [-4, 3]];
+const Y = [[13, 1], [-5, 2],
+           [-2, 3], [-1, 4]];
+const HEARTS = 25, N = 60000;
+const STARS = 1500;
+export const FRAMES = 440;
+
+// DRAG: friction. TUNE: phase drift
+// [frame, DRAG, TUNE], turned by hand
+const KNOBS = [
+  [0, .012, 0], [24, .012, 0],
+  [70, .002, 0], [110, .04, 0],
+  [140, .012, 0], [230, .012, .5],
+  [300, .012, .5], [390, .012, 0],
+  [440, .012, 0]];
+let DRAG = .012, TUNE = 0;
+
+// 6 pendulums swing one pen
+function pen(t, out, i) {
+  let x = 0, y = 0;
+  for (const [a, f] of X)
+    x += a * sin(f * t);
+  for (const [a, f] of Y)
+    y += a * cos(f * (1 + TUNE) * t);
+  const e = exp(-DRAG * t);
+  out[i] = x * e; out[i + 1] = y * e;
+  out[i + 2] = -t / 4 * e;
+}
+
+const W = innerWidth, H = innerHeight;
+const gl = new THREE.WebGLRenderer(
+  { antialias: true });
+gl.setSize(W, H);
+document.body.append(gl.domElement);
+const scene = new THREE.Scene();
+scene.background =
+  new THREE.Color(0x05040b);
+const camera =
+  new THREE.PerspectiveCamera(
+    40, W / H, 0.1, 600);
+
+const pos = new Float32Array(N * 3);
+const col = new Float32Array(N * 3);
+const geo = new THREE.BufferGeometry();
+geo.setAttribute(&#x27;position&#x27;,
+  new THREE.BufferAttribute(pos, 3));
+geo.setAttribute(&#x27;color&#x27;,
+  new THREE.BufferAttribute(col, 3));
+const dot = (size, opacity) =&gt;
+  new THREE.Points(geo,
+    new THREE.PointsMaterial({ size,
+      vertexColors: true, opacity,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false }));
+const ink = dot(0.12, 0.35);
+const halo = dot(0.7, 0.004);
+const lake = new Reflector(
+  new THREE.PlaneGeometry(900, 900),
+  { color: 0x3c3c4c, textureWidth: W,
+    textureHeight: H });
+lake.rotation.x = -PI / 2;
+lake.position.y = -19;
+scene.add(ink, halo, lake);
+
+const sp = [];
+for (let i = 0; i &lt; STARS; i++)
+  sp.push((Math.random() - .5) * 520,
+    Math.random() * 160 - 10,
+    -150 - Math.random() * 200);
+const sky = new THREE.Points(
+  new THREE.BufferGeometry()
+    .setAttribute(&#x27;position&#x27;, new THREE
+      .Float32BufferAttribute(sp, 3)),
+  new THREE.PointsMaterial({ size: 1.1,
+    transparent: true, opacity: .8 }));
+scene.add(sky);
+
+const fx = new EffectComposer(gl);
+fx.addPass(
+  new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(
+  new THREE.Vector2(W, H), .5, .2, .6);
+fx.addPass(bloom);
+fx.addPass(new OutputPass());
+
+// where the hand is between two keys
+function ease(f) {
+  let k = 0;
+  while (KNOBS[k + 1][0] &lt; f) k++;
+  const a = KNOBS[k], b = KNOBS[k + 1];
+  const s = clamp((f - a[0]) / (b[0] - a[0]));
+  return [a, b, s * s * (3 - 2 * s)];
+}
+// the hand on the two knobs
+function turn(f) {
+  const [a, b, s] = ease(f);
+  DRAG = mix(a[1], b[1], s);
+  TUNE = mix(a[2], b[2], s);
+}
+// 60000 dots, redrawn every frame
+const c = new THREE.Color();
+function draw(f) {
+  const wing = clamp(TUNE / .5);
+  for (let i = 0; i &lt; N; i++) {
+    const u = i / N;
+    pen(u * 2 * PI * HEARTS, pos, i * 3);
+    c.setHSL(.93 - .37 * wing - .08 * u,
+      1, .6 - .42 * u);
+    c.toArray(col, i * 3);
+  }
+  geo.attributes.position
+    .needsUpdate = true;
+  geo.attributes.color
+    .needsUpdate = true;
+  const pop = (f - 240) ** 2 / 60;
+  bloom.strength = .5 + .6 * exp(-pop);
+}
+// the camera steps back for the wings
+function cam(f) {
+  const a = .4 * sin(f / 440 * 2 * PI);
+  const d = 60 + 12 * clamp(TUNE / .5);
+  camera.position.set(d * sin(a), 5,
+    d * cos(a));
+  camera.lookAt(0, 6, -5);
+}
+
+export function frame(f) {
+  turn(f); draw(f); cam(f);
+  fx.render();
+  const d = DRAG.toFixed(3);
+  const t = TUNE.toFixed(3);
+  return { DRAG: d, TUNE: t,
+    knobs: `DRAG ${d} · TUNE ${t}` };
+}
+// the sliders on the code page turn them
+export function knob(d, t) {
+  KNOBS.splice(0, KNOBS.length,
+    [0, d, t], [1e9, d, t]);
+}
+</textarea>
+<script>
+const SABLON = "<!DOCTYPE html><html><head><meta charset=\"utf-8\">\n<style>html,body{margin:0;height:100%;background:#0b0a10;overflow:hidden}canvas{display:block}\n#h{position:fixed;left:8px;bottom:8px;color:#ff8a8a;font:12px monospace;white-space:pre-wrap}<\/style>\n<script type=\"importmap\">{\"imports\": {\"three\": \"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js\", \"three/addons/\": \"https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/\", \"post/\": \"https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/postprocessing/\"}}<\/script>\n<script>(function(){let s=60>>>0;Math.random=function(){s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);\nt=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}})();<\/script>\n<script type=\"module\">\ntry {\n  const kod = parent.document.getElementById('k').value;\n  const m = await import(URL.createObjectURL(new Blob([kod], {type: 'text/javascript'})));\n  let f = 0, t0 = null;                       // 30 kare/sn: reelle ayn\u0131 h\u0131z\n  const adim = (t) => {\n    if (t0 === null) t0 = t;\n    while (f < m.FRAMES && f <= (t - t0) * 0.03) { m.frame(f); f++; }\n    if (f < m.FRAMES) requestAnimationFrame(adim);\n  };\n  requestAnimationFrame(adim);\n  // kod sayfas\u0131n\u0131n s\u00fcrg\u00fcleri (reel.json `surgu`): program\u0131n d\u0131\u015fa a\u00e7t\u0131\u011f\u0131 i\u015flevi \u00e7a\u011f\u0131r\u0131r, son kareyi yeniden \u00e7izer\n  addEventListener('message', (e) => {\n    const d = e.data;\n    if (!d || typeof m[d.islev] !== 'function') return;\n    m[d.islev](...d.args);\n    if (f >= m.FRAMES) m.frame(m.FRAMES - 1);\n  });\n} catch (e) { document.body.insertAdjacentHTML('beforeend', '<div id=h><\/div>'); h.textContent = String(e); }\n<\/script><\/head><body><\/body><\/html>", ILK = "// in60lines #07\n// same 6 pendulums, two knobs turned\nimport * as THREE from 'three';\nimport { EffectComposer } from\n  'post/EffectComposer.js';\nimport { RenderPass } from\n  'post/RenderPass.js';\nimport { UnrealBloomPass } from\n  'post/UnrealBloomPass.js';\nimport { OutputPass } from\n  'post/OutputPass.js';\nimport { Reflector } from\n  'three/addons/objects/Reflector.js';\nconst { sin, cos, exp, min, max, PI } =\n  Math;\nconst clamp = (x) => min(1, max(0, x));\nconst mix = (p, q, s) => p + (q - p) * s;\n\nconst X = [[12, 1], [-4, 3]];\nconst Y = [[13, 1], [-5, 2],\n           [-2, 3], [-1, 4]];\nconst HEARTS = 25, N = 60000;\nconst STARS = 1500;\nexport const FRAMES = 440;\n\n// DRAG: friction. TUNE: phase drift\n// [frame, DRAG, TUNE], turned by hand\nconst KNOBS = [\n  [0, .012, 0], [24, .012, 0],\n  [70, .002, 0], [110, .04, 0],\n  [140, .012, 0], [230, .012, .5],\n  [300, .012, .5], [390, .012, 0],\n  [440, .012, 0]];\nlet DRAG = .012, TUNE = 0;\n\n// 6 pendulums swing one pen\nfunction pen(t, out, i) {\n  let x = 0, y = 0;\n  for (const [a, f] of X)\n    x += a * sin(f * t);\n  for (const [a, f] of Y)\n    y += a * cos(f * (1 + TUNE) * t);\n  const e = exp(-DRAG * t);\n  out[i] = x * e; out[i + 1] = y * e;\n  out[i + 2] = -t / 4 * e;\n}\n\nconst W = innerWidth, H = innerHeight;\nconst gl = new THREE.WebGLRenderer(\n  { antialias: true });\ngl.setSize(W, H);\ndocument.body.append(gl.domElement);\nconst scene = new THREE.Scene();\nscene.background =\n  new THREE.Color(0x05040b);\nconst camera =\n  new THREE.PerspectiveCamera(\n    40, W / H, 0.1, 600);\n\nconst pos = new Float32Array(N * 3);\nconst col = new Float32Array(N * 3);\nconst geo = new THREE.BufferGeometry();\ngeo.setAttribute('position',\n  new THREE.BufferAttribute(pos, 3));\ngeo.setAttribute('color',\n  new THREE.BufferAttribute(col, 3));\nconst dot = (size, opacity) =>\n  new THREE.Points(geo,\n    new THREE.PointsMaterial({ size,\n      vertexColors: true, opacity,\n      transparent: true,\n      blending: THREE.AdditiveBlending,\n      depthWrite: false }));\nconst ink = dot(0.12, 0.35);\nconst halo = dot(0.7, 0.004);\nconst lake = new Reflector(\n  new THREE.PlaneGeometry(900, 900),\n  { color: 0x3c3c4c, textureWidth: W,\n    textureHeight: H });\nlake.rotation.x = -PI / 2;\nlake.position.y = -19;\nscene.add(ink, halo, lake);\n\nconst sp = [];\nfor (let i = 0; i < STARS; i++)\n  sp.push((Math.random() - .5) * 520,\n    Math.random() * 160 - 10,\n    -150 - Math.random() * 200);\nconst sky = new THREE.Points(\n  new THREE.BufferGeometry()\n    .setAttribute('position', new THREE\n      .Float32BufferAttribute(sp, 3)),\n  new THREE.PointsMaterial({ size: 1.1,\n    transparent: true, opacity: .8 }));\nscene.add(sky);\n\nconst fx = new EffectComposer(gl);\nfx.addPass(\n  new RenderPass(scene, camera));\nconst bloom = new UnrealBloomPass(\n  new THREE.Vector2(W, H), .5, .2, .6);\nfx.addPass(bloom);\nfx.addPass(new OutputPass());\n\n// where the hand is between two keys\nfunction ease(f) {\n  let k = 0;\n  while (KNOBS[k + 1][0] < f) k++;\n  const a = KNOBS[k], b = KNOBS[k + 1];\n  const s = clamp((f - a[0]) / (b[0] - a[0]));\n  return [a, b, s * s * (3 - 2 * s)];\n}\n// the hand on the two knobs\nfunction turn(f) {\n  const [a, b, s] = ease(f);\n  DRAG = mix(a[1], b[1], s);\n  TUNE = mix(a[2], b[2], s);\n}\n// 60000 dots, redrawn every frame\nconst c = new THREE.Color();\nfunction draw(f) {\n  const wing = clamp(TUNE / .5);\n  for (let i = 0; i < N; i++) {\n    const u = i / N;\n    pen(u * 2 * PI * HEARTS, pos, i * 3);\n    c.setHSL(.93 - .37 * wing - .08 * u,\n      1, .6 - .42 * u);\n    c.toArray(col, i * 3);\n  }\n  geo.attributes.position\n    .needsUpdate = true;\n  geo.attributes.color\n    .needsUpdate = true;\n  const pop = (f - 240) ** 2 / 60;\n  bloom.strength = .5 + .6 * exp(-pop);\n}\n// the camera steps back for the wings\nfunction cam(f) {\n  const a = .4 * sin(f / 440 * 2 * PI);\n  const d = 60 + 12 * clamp(TUNE / .5);\n  camera.position.set(d * sin(a), 5,\n    d * cos(a));\n  camera.lookAt(0, 6, -5);\n}\n\nexport function frame(f) {\n  turn(f); draw(f); cam(f);\n  fx.render();\n  const d = DRAG.toFixed(3);\n  const t = TUNE.toFixed(3);\n  return { DRAG: d, TUNE: t,\n    knobs: `DRAG ${d} \u00b7 TUNE ${t}` };\n}\n// the sliders on the code page turn them\nexport function knob(d, t) {\n  KNOBS.splice(0, KNOBS.length,\n    [0, d, t], [1e9, d, t]);\n}\n";
+let n = 0;
+function calistir() { document.getElementById('v').srcdoc = SABLON + '<!-- ' + (n++) + ' -->'; }
+function surgu() { const g = [...document.querySelectorAll('.s input')].map(i => {
+  i.nextElementSibling.textContent = i.value; return Number(i.value); });
+  document.getElementById('v').contentWindow.postMessage({ islev: "knob", args: g }, '*'); }
+function geri() { document.getElementById('k').value = ILK; calistir(); }
+calistir();
+</script>
+<p class="alt">License: 0BSD (use it for anything). Keeping the first line is a kind request, not a condition.
+More: <a href="../">all programs</a>.</p>
+</body></html>

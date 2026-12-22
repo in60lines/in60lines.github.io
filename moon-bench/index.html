@@ -1,0 +1,1126 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The moon came over · in60lines</title>
+<style>
+body{background:#0b0a10;color:#d7dae2;font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:24px}
+h1{font-size:22px;margin:0 0 4px} .alt{color:#8a90a2;margin:0 0 18px}
+iframe{width:100%;max-width:520px;aspect-ratio:4/4.3;border:0;border-radius:10px;display:block;background:#0b0a10}
+textarea{width:100%;box-sizing:border-box;min-height:60vh;background:#14131c;color:#d7dae2;border:0;border-radius:8px;
+padding:16px;font:14px/1.45 "JetBrains Mono",Consolas,monospace;tab-size:2}
+button{background:#ffc45c;color:#0b0a10;border:0;border-radius:6px;padding:8px 16px;font-weight:600;cursor:pointer;
+margin:12px 8px 12px 0}
+code{color:#c3e88d} a{color:#82aaff}
+</style></head><body>
+<h1>The moon came over</h1>
+<p class="alt">1089 lines of JavaScript (three.js) · <code>moon_bench.js</code> · running live below</p>
+<iframe id="v" title="the program, running"></iframe>
+<form class="n" onsubmit="adYaz(event)"><input id="ad" maxlength="14" autocomplete="off" placeholder="who is too far?" aria-label="Type a name"> <button>Save them the seat</button></form>
+<style>.n{display:flex;gap:8px;align-items:center;max-width:520px}.n input{flex:1;min-width:0;background:#14131c;color:#d7dae2;border:1px solid #3a3850;border-radius:6px;padding:9px 12px;font-size:16px}</style>
+<p><button onclick="calistir()">▶ Run</button><button onclick="geri()">Reset code</button>
+<button onclick="navigator.clipboard.writeText(document.getElementById('k').value);this.textContent='Copied'">Copy code</button></p>
+<p><b>Type a name: it keeps the empty seat until the moon sits down.</b></p>
+<p class="alt">This is the exact program from the reel. Change a number (try the ones in CAPITALS), press Run, and it
+redraws in your browser. Same seed, so the first run is the reel's picture.</p>
+<textarea id="k" spellcheck="false">// in60lines #09
+// It&#x27;s too far, you said. The moon heard.
+import * as THREE from &#x27;three&#x27;;
+import { EffectComposer } from
+  &#x27;post/EffectComposer.js&#x27;;
+import { RenderPass } from
+  &#x27;post/RenderPass.js&#x27;;
+import { UnrealBloomPass } from
+  &#x27;post/UnrealBloomPass.js&#x27;;
+import { OutputPass } from
+  &#x27;post/OutputPass.js&#x27;;
+const { sin, cos, exp, sqrt, abs, max, min,
+  hypot, floor, random, PI } = Math;
+const V = (x, y, z) =&gt;
+  new THREE.Vector3(x, y, z);
+const lerp = (a, b, u) =&gt; a + (b - a) * u;
+const ease = (x) =&gt; { x = min(1,
+  max(0, x)); return x * x * (3 - 2*x); };
+const part = (f, a, b) =&gt;
+  ease((f - a) / (b - a));
+const wide = (s) =&gt; 2 * random() * s - s;
+
+// Earth to moon in km, at every full moon
+// from May 31 to Dec 24, 2026 (JPL DE421)
+const KM = [
+  406135, 405254, 399617, 390397,
+  379435, 368872, 360765, 356738];
+const MONTHS = [&#x27;MAY&#x27;, &#x27;JUN&#x27;, &#x27;JUL&#x27;,
+  &#x27;AUG&#x27;, &#x27;SEP&#x27;, &#x27;OCT&#x27;, &#x27;NOV&#x27;, &#x27;DEC&#x27;];
+const NEAR = 356738;
+
+export const FRAMES = 216; // 7.2 s
+const HOP = 15, FALL = 57, OMW = 63;
+const HILL = 84, GRASS = 97, SIT = 111;
+const LOOK = 121, CROSS = 135, LEAN = 150;
+
+// still waiting
+function wait(f) {
+  bench.right = null;
+  km = KM[n];
+  month = MONTHS[n];
+  moon.r = BIG * NEAR / km;
+  moon.at.copy(SKY);
+  moon.roll = 0;
+  fidget(f);
+}
+
+// omw
+function fall(f) {
+  const [a, b, u] = leg(f);
+  moon.at.lerpVectors(a, b, u);
+  moon.at.y += b.up * arc(u);
+  const w = u ** .42;
+  moon.r = lerp(a.r, b.r, w);
+  moon.roll = lerp(
+    a.roll, b.roll, u);
+  moon.squash = splat(f);
+}
+
+// at least someone showed up
+function sit(f) {
+  bench.right = moon;
+  moon.at.copy(SEAT);
+  const near = .2 * scoot(f);
+  moon.at.x -= near;
+  moon.at.y += hop(f) - give(f);
+  moon.r = .42;
+  moon.roll = near + wiggle(f);
+  moon.squash = splat(f);
+}
+
+const W = innerWidth, H = innerHeight;
+const gl = new THREE.WebGLRenderer(
+  { antialias: true });
+gl.setSize(W, H);
+gl.shadowMap.enabled = true;
+gl.toneMapping =
+  THREE.ACESFilmicToneMapping;
+document.body.append(gl.domElement);
+const scene = new THREE.Scene();
+const EYE = V(0, .32, 8);
+const camera = new THREE.PerspectiveCamera(
+  28.7, W / H, .1, 200);
+camera.position.copy(EYE);
+camera.lookAt(0, 1.6, 0);
+camera.updateMatrixWorld();
+
+// the ground: a knoll, a hill on the right
+const HX = 3.1, HZ = -13.6;
+function land(x, z) {
+  const far = max(0, -z - 2.4);
+  const hill = 3.35 * exp(
+    -(((x - HX - .9) / 4.2) ** 2) -
+    ((z - HZ) / 5) ** 2);
+  return hill - .012 * x * x *
+    exp(-far) - 2.4 * (1 - exp(-far / 4));
+}
+
+const bench = { left: &#x27;you&#x27;, right: null };
+// who are you keeping the seat for?
+const WHO = &#x27;&#x27;;
+const moon = { at: V(0, 0, 0), r: 1,
+  squash: 0, roll: 0 };
+let n = 0, km = KM[0], month = &#x27;&#x27;;
+
+// a spot on the screen, d metres away
+function aim(x, y, d) {
+  const p = V(x / 540 - 1, 1 - y / 581, 0);
+  return p.unproject(camera).sub(EYE)
+    .normalize().multiplyScalar(d)
+    .add(EYE);
+}
+const SKY = aim(556, 768, 68);
+const BIG = 8.2; // how big it looks in Dec
+const SEAT = V(.45, .47 + .42, -.17);
+const stop = (p, f, r, up, roll) =&gt;
+  Object.assign(p, { f, r, up, roll });
+const WAY = [ // sky, hill, grass, bench
+  stop(SKY.clone(), OMW - 3, BIG, 0, 0),
+  stop(V(HX, land(HX, HZ) + 1.3, HZ),
+    HILL, 1.42, 3.9, -2.4),
+  stop(V(1.6, .56, -2.3),
+    GRASS, .62, 1, -3.3),
+  stop(SEAT, SIT, .42, .55, 0)];
+const REST = 3; // it lands, it presses
+function leg(f) {
+  let i = 0;
+  while (i &lt; 2 &amp;&amp; f &gt;= WAY[i + 1].f) i++;
+  const a = WAY[i], b = WAY[i + 1];
+  const u = (f - a.f - REST) /
+    (b.f - a.f - REST);
+  return [a, b, max(0, u)];
+}
+const arc = (u) =&gt; 4 * u * (1 - u);
+
+// which full moon are we at
+const hops = (f) =&gt; max(0, min(7,
+  floor((f - HOP) / 6) + 1));
+function fidget(f) {
+  const p = (f - HOP) / 6 % 1;
+  moon.squash = 0;
+  if (f &gt;= HOP &amp;&amp; f &lt; HOP + 42) {
+    const was = BIG * NEAR / KM[n - 1];
+    moon.r = lerp(was, moon.r, ease(p * 2));
+    moon.at.y += .32 * sin(PI * p);
+  }
+  const t = f - FALL; // working up to it
+  if (t &gt; 0) {
+    moon.at.x += .02 * t * sin(t * 2.6);
+    moon.squash = .014 * t;
+  }
+}
+const ring = (t, a, b) =&gt; t &lt; 0 ? 0 :
+  exp(-t / a) * cos(t * b);
+function splat(f) { // flat, tall, round
+  const last = f &lt; HILL ? 1e3 :
+    f &lt; GRASS ? HILL : f &lt; SIT ? GRASS : SIT;
+  const t = f - last;
+  return f &lt; HILL ? -.06 *
+    part(f, OMW, OMW + 4) :
+    (f &lt; GRASS ? .11 : .16) *
+      ring(t, 4, .6);
+}
+const hop = (f) =&gt; { const t = f - SIT;
+  return t &gt; 3 &amp;&amp; t &lt; 11 ? .085 *
+    sin(PI * (t - 3) / 8) : 0; };
+// the bench gives under it, then settles
+function give(f) {
+  const t = f - SIT;
+  if (!bench.right) return 0;
+  const dip = (a, w) =&gt;
+    exp(-(((t - a) / w) ** 2));
+  return .035 * part(t, -1, 2) +
+    .06 * dip(1.5, 1.6) + .03 * dip(12, 2)
+    - .012 * ring(t - 14, 5, .8);
+}
+const scoot = (f) =&gt; .5 * (
+  part(f, LEAN, 157) + part(f, 159, 167));
+const wiggle = (f) =&gt; .07 * (
+  sin(PI * part(f, LEAN, 157)) +
+  sin(PI * part(f, 159, 167)));
+
+// moonlight
+const night = new THREE.Color(0x05070f);
+scene.background = night;
+scene.fog = new THREE.FogExp2(
+  0x0a1024, .022);
+scene.add(new THREE.HemisphereLight(
+  0x3a4a86, 0x14131c, .95));
+const beam = new THREE.DirectionalLight(
+  0xffe2b8, 1);
+beam.position.copy(SKY);
+const glow = new THREE.PointLight(
+  0xffdfae, 0, 0, 2);
+glow.castShadow = true;
+glow.shadow.mapSize.set(1024, 1024);
+glow.shadow.camera.near = .03;
+glow.shadow.normalBias = .012;
+glow.shadow.radius = 3;
+const bounce = new THREE.PointLight(
+  0xffc98a, 0, 0, 2); // off the grass
+scene.add(beam, glow, bounce);
+
+const NOISE = `
+float hash(vec3 p) {
+  p = fract(p * .3183099 + .1); p *= 17.;
+  return fract(p.x * p.y * p.z *
+    (p.x + p.y + p.z)); }
+float noise(vec3 x) {
+  vec3 i = floor(x), f = fract(x);
+  f = f * f * (3. - 2. * f);
+  #define N(a,b,c) hash(i + vec3(a,b,c))
+  return mix(mix(mix(N(0,0,0), N(1,0,0),
+    f.x), mix(N(0,1,0), N(1,1,0), f.x),
+    f.y), mix(mix(N(0,0,1), N(1,0,1), f.x),
+    mix(N(0,1,1), N(1,1,1), f.x), f.y),
+    f.z); }
+float fbm(vec3 p) { float s = 0., a = .5;
+  for (int i = 0; i &lt; 6; i++) {
+    s += a * noise(p); p = p * 2.03 + 7.1;
+    a *= .5; } return s; }`;
+
+// the face of the moon: real seas and rays
+// (longitude, latitude, size in degrees)
+const SEAS = [[-16, 33, 19], [18, 28, 11.5],
+  [31, 8, 14], [59, 17, 7.5], [51, -5, 10],
+  [34, -15, 6], [-57, 20, 21], [-46, 2, 15],
+  [-16, -20, 12], [-39, -24, 7.5],
+  [-23, -9, 9], [-25, 57, 6], [-8, 58, 6],
+  [9, 57, 6], [26, 55, 5], [4, 13, 5.5],
+  [-30, 8, 9], [-38, 42, 10]];
+const RAYS = [[-11, -43, 34], [-20, 10, 13],
+  [-38, 8, 8], [-47, 24, 7], [47, 16, 6],
+  [61, -9, 8], [3, -70, 5]];
+const list = (name, a) =&gt; `const vec3 ${
+  name}[${a.length}] = vec3[](${a.map((p) =&gt;
+  `vec3(${p.map((x) =&gt; x.toFixed(2))})`)
+  .join()});`;
+const skin = new THREE.WebGLRenderTarget(
+  2048, 1024, { depthBuffer: false,
+    type: THREE.HalfFloatType,
+    wrapS: THREE.RepeatWrapping,
+    generateMipmaps: true, minFilter:
+      THREE.LinearMipmapLinearFilter });
+const paint = new THREE.ShaderMaterial({
+  glslVersion: THREE.GLSL3,
+  vertexShader: `out vec2 u; void main() {
+    u = uv; gl_Position =
+      vec4(position.xy, 0., 1.); }`,
+  fragmentShader: `in vec2 u; out vec4 c;
+  ${NOISE} ${list(&#x27;SEA&#x27;, SEAS)}
+  ${list(&#x27;RAY&#x27;, RAYS)}
+  vec3 dir(vec2 a) { a = radians(a);
+    return vec3(cos(a.y) * sin(a.x),
+      sin(a.y), cos(a.y) * cos(a.x)); }
+  vec2 pits(vec3 p, float s, float cut) {
+    vec3 i = floor(p * s), f = fract(p * s);
+    vec2 o = vec2(0.);
+    for (int x = -1; x &lt; 2; x++)
+    for (int y = -1; y &lt; 2; y++)
+    for (int z = -1; z &lt; 2; z++) {
+      vec3 g = vec3(x, y, z), q = i + g;
+      if (hash(q + 3.7) &lt; cut) continue;
+      vec3 r = g + vec3(hash(q),
+        hash(q + 9.1), hash(q + 5.3)) - f;
+      float d = length(r) /
+        (.18 + .34 * hash(q + 1.9));
+      o.x += d &lt; 1. ? .9 * d * d - .55 :
+        .35 * exp(-(d - 1.) * 5.);
+      o.y += exp(-d * d * 3.); }
+    return o; }
+  void main() {
+    vec3 p = dir((u - .5) * vec2(360., 180.));
+    float n = fbm(p * 3.2), m = 0.;
+    float fine = fbm(p * 14.);
+    for (int i = 0; i &lt; SEA.length(); i++) {
+      float a = degrees(acos(clamp(dot(p,
+        dir(SEA[i].xy)), -1., 1.)));
+      m = max(m, smoothstep(1.22, .72,
+        a / SEA[i].z + 1.1 * (n - .5) +
+        .5 * (fine - .5))); }
+    float back = smoothstep(.1, -.3, p.z);
+    m *= 1. - back;
+    vec2 a = pits(p, 5., .45);
+    vec2 b = pits(p, 11., .4);
+    vec2 d = pits(p, 26., .35);
+    float rough = mix(1., .25, m);
+    float h = rough * (a.x + .5 * b.x +
+      .25 * d.x) + .5 * fine;
+    float y = mix(.80, .40, m) +
+      .3 * (fine - .5) + .22 * (n - .5) +
+      rough * .07 * (b.y + d.y - a.y);
+    for (int i = 0; i &lt; RAY.length(); i++) {
+      vec3 q = dir(RAY[i].xy);
+      float t = degrees(acos(clamp(dot(p,
+        q), -1., 1.)));
+      vec3 e = normalize(cross(vec3(0., 1.,
+        0.), q)), g = cross(q, e);
+      vec2 w = normalize(vec2(dot(p, e),
+        dot(p, g)) + 1e-5);
+      float s = noise(vec3(w * 5., RAY[i].x))
+        * noise(vec3(w * 13., 2.));
+      float k = t / RAY[i].z;
+      y += smoothstep(.16, .5, s) * .5 *
+        exp(-k * 1.6) * (.6 + .8 * fine);
+      y += .35 * exp(-k * k * 40.);
+      h += .6 * exp(-pow((k - .09) / .03,
+        2.)); }
+    c = vec4(clamp(y, .05, 1.2), h, m, 1.);
+  }` });
+const page = new THREE.Mesh(
+  new THREE.PlaneGeometry(2, 2), paint);
+page.frustumCulled = false;
+gl.setRenderTarget(skin);
+gl.render(new THREE.Scene().add(page),
+  camera);
+gl.setRenderTarget(null);
+
+const face = { skin: { value: skin.texture },
+  near: { value: 0 }, lit: { value: 1 } };
+const ball = new THREE.Mesh(
+  new THREE.SphereGeometry(1, 96, 64),
+  new THREE.ShaderMaterial({
+  uniforms: face,
+  vertexShader: `varying vec3 p, n, v;
+  void main() { p = position;
+    n = normalMatrix * normal;
+    vec4 q = modelViewMatrix *
+      vec4(position, 1.); v = -q.xyz;
+    gl_Position = projectionMatrix * q; }`,
+  fragmentShader: `varying vec3 p, n, v;
+  uniform sampler2D skin;
+  uniform float near, lit;
+  vec4 at(vec3 d) { d = normalize(d);
+    return texture2D(skin, vec2(
+      atan(d.x, d.z) / 6.283185 + .5,
+      asin(d.y) / 3.141593 + .5)); }
+  void main() {
+    vec3 d = normalize(p);
+    vec4 a = at(d);
+    float slope = a.y - at(d +
+      vec3(-.007, .007, 0.)).y;
+    float rim = max(0., dot(normalize(n),
+      normalize(v)));
+    float y = pow(a.x, 1.35) *
+      (1. + slope * mix(.35, .75, near));
+    y *= mix(.72, 1., pow(rim, .55));
+    vec3 c = mix(vec3(1., .90, .74),
+      vec3(1., .82, .54), near);
+    c = mix(c * vec3(.86, .92, 1.06), c,
+      smoothstep(.2, .75, a.x));
+    gl_FragColor = vec4(c * y * lit, 1.);
+  }` }));
+const body = new THREE.Group().add(ball);
+scene.add(body);
+
+// the sky it leaves behind
+const air = { from: { value: V(0, 0, 0) },
+  glow: { value: 1 }, f: { value: 0 } };
+const dome = new THREE.Mesh(
+  new THREE.SphereGeometry(150, 32, 24),
+  new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false,
+  uniforms: air,
+  vertexShader: `varying vec3 d;
+  void main() { d = position;
+    gl_Position = projectionMatrix *
+      modelViewMatrix * vec4(d, 1.); }`,
+  fragmentShader: `varying vec3 d;
+  uniform vec3 from; uniform float glow, f;
+  ${NOISE}
+  void main() {
+    vec3 e = normalize(d);
+    float a = acos(clamp(dot(e,
+      normalize(from)), -1., 1.));
+    vec3 c = mix(vec3(.010, .020, .058),
+      vec3(.003, .0035, .009),
+      smoothstep(.0, .42, e.y));
+    c += glow * (vec3(.030, .055, .13) *
+      exp(-a * 5.) + vec3(.13, .10, .07) *
+      exp(-a * 15.));
+    float w = fbm(vec3(e.x * 5. + f * .0012,
+      e.y * 26., 2.));
+    w = smoothstep(.46, .78, w) *
+      smoothstep(.5, .1, e.y);
+    c += w * (vec3(.004, .006, .014) +
+      glow * vec3(.12, .10, .11) *
+      exp(-a * 7.));
+    gl_FragColor = vec4(c, 1.); }` }));
+dome.position.copy(EYE);
+scene.add(dome);
+
+// far ridges, one behind the other
+for (const [z, y, tone, q] of [
+  [-60, 1.35, 0x0d1631, 2],
+  [-44, .72, 0x080e20, 7]]) {
+  const g = new THREE.PlaneGeometry(
+    90, 9, 900, 1), p = g.attributes.position;
+  for (let i = 0; i &lt;= 900; i++) {
+    const x = p.getX(i);
+    p.setY(i, y + .55 * sin(x * .21 + q) +
+      .22 * sin(x * .53 + q * 3) + .09 *
+      sin(x * 1.7) + .16 * random() ** 3 *
+      (q === 7 ? 1.6 : .5)); }
+  const m = new THREE.Mesh(g, new
+    THREE.MeshBasicMaterial({ color: tone,
+    fog: false }));
+  m.position.z = z; scene.add(m);
+}
+
+const STARS = 1100;
+const spark = new THREE.BufferGeometry();
+spark.setAttribute(&#x27;position&#x27;,
+  new THREE.BufferAttribute(new Float32Array(
+  Array.from({ length: STARS }, () =&gt; {
+    const a = wide(.32), b = random() * .45;
+    return [140 * sin(a), 140 * sin(b) - 3,
+      -140 * cos(a) * cos(b)];
+  }).flat()), 3));
+spark.setAttribute(&#x27;s&#x27;,
+  new THREE.BufferAttribute(new Float32Array(
+  Array.from({ length: STARS }, () =&gt;
+    .35 + 2.4 * random() ** 8)), 1));
+const stars = new THREE.Points(spark,
+  new THREE.ShaderMaterial({
+  uniforms: air, transparent: true,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  vertexShader: `attribute float s;
+  uniform vec3 from; uniform float glow, f;
+  varying float b;
+  void main() {
+    float a = acos(clamp(dot(normalize(
+      position), normalize(from)), -1., 1.));
+    b = 1. - glow * exp(-a * 1.6);
+    b *= .7 + .3 * sin(f * .13 * s +
+      position.x * 9.);
+    b *= min(1., s) * (1. - .45 * glow);
+    gl_Position = projectionMatrix *
+      modelViewMatrix * vec4(position, 1.);
+    gl_PointSize = max(2.6, s * 3.4) *
+      ${(H / 1162).toFixed(3)}; }`,
+  fragmentShader: `varying float b;
+  void main() {
+    float d = length(gl_PointCoord - .5) * 2.;
+    gl_FragColor = vec4(vec3(.8, .88, 1.) *
+      b * exp(-d * d * 3.), 1.); }` }));
+scene.add(stars);
+
+// where it hits, the grass bows
+const HITS = [[HILL, HX, HZ, 1.5, .34],
+  [GRASS, 1.6, -2.3, .62, .10]];
+const dent = { hit: { value: HITS.map((h) =&gt;
+  new THREE.Vector4(h[1], h[2], h[3], 0)) },
+  age: { value: [-1, -1] } };
+const bows = (tip) =&gt; (s) =&gt; {
+  Object.assign(s.uniforms, dent);
+  s.vertexShader = `uniform vec4 hit[2];
+  uniform float age[2];
+  attribute vec3 root;\n` +
+  s.vertexShader.replace(
+    &#x27;#include &lt;begin_vertex&gt;&#x27;, `
+  vec3 transformed = position;
+  for (int i = 0; i &lt; 2; i++) {
+    vec2 d = ${tip ? &#x27;root.xy&#x27; :
+      &#x27;position.xz&#x27;} - hit[i].xy;
+    float l = length(d) / hit[i].z;
+    transformed.y -= hit[i].w * exp(-l * l);
+    ${tip ? `if (age[i] &gt;= 0.) {
+    float w = exp(-pow((l - .5 - age[i] *
+      .42) / .8, 2.)) * exp(-age[i] / 9.) +
+      .9 * exp(-l * l * .7) *
+      exp(-age[i] / 30.);
+    transformed.xz += normalize(d) * w *
+      root.z * 1.1;
+    transformed.y -= w * root.z * .75; }`
+    : &#x27;&#x27;}
+  }`);
+  if (tip) s.fragmentShader =
+    s.fragmentShader.replace( // lit through
+    &#x27;#include &lt;normal_fragment_begin&gt;&#x27;,
+    `vec3 normal = normalize(vNormal);
+    vec3 nonPerturbedNormal = normal;`);
+};
+const G = 220, floorGeo =
+  new THREE.PlaneGeometry(1, 1, G, G);
+const P = floorGeo.attributes.position;
+const tint = [];
+for (let i = 0; i &lt; P.count; i++) {
+  const u = P.getX(i) * 2, v = .5 - P.getY(i);
+  const z = 8 - 78 * v ** 1.9;
+  const x = u * (6 + 40 * v);
+  P.setXYZ(i, x, land(x, z), z);
+  const k = .8 + .4 * random();
+  tint.push(.030 * k, .046 * k, .034 * k);
+}
+floorGeo.setAttribute(&#x27;color&#x27;,
+  new THREE.Float32BufferAttribute(tint, 3));
+floorGeo.computeVertexNormals();
+const soil = new THREE.MeshLambertMaterial(
+  { vertexColors: true });
+soil.onBeforeCompile = bows(false);
+const ground =
+  new THREE.Mesh(floorGeo, soil);
+ground.receiveShadow = true;
+scene.add(ground);
+
+// 90000 blades of grass
+const BLADES = 90000;
+const pos = [], nor = [], col = [], rt = [];
+for (let i = 0; i &lt; BLADES; i++) {
+  const up = i &gt; BLADES * .72; // the hill
+  const z = up ? HZ + wide(5) :
+    5.6 - 9.2 * random();
+  const x = up ? HX + wide(7) :
+    wide(1.1 + .30 * (8 - z));
+  const path = !up &amp;&amp; hypot(x / 1.25,
+    (z - .1) / .8) &lt; 1 ? .45 : 1;
+  const h = (up ? .16 + .2 * random() :
+    .07 + .11 * random() ** 2) * path;
+  const w = up ? .02 : .0065;
+  const a = random() * PI, y = land(x, z);
+  const bx = wide(.5) * h, bz = wide(.4) * h;
+  const c = cos(a) * w, s = sin(a) * w;
+  const k = .7 + .6 * random();
+  const v = [[-c, 0, -s, 0], [c, 0, s, 0],
+    [bx * .4 + c * .7, h * .6, bz * .4, .6],
+    [-c, 0, -s, 0],
+    [bx * .4 + c * .7, h * .6, bz * .4, .6],
+    [bx * .4 - c * .7, h * .6, bz * .4, .6],
+    [bx * .4 - c * .7, h * .6, bz * .4, .6],
+    [bx * .4 + c * .7, h * .6, bz * .4, .6],
+    [bx, h, bz, 1]];
+  for (const [px, py, pz, t] of v) {
+    pos.push(x + px, y + py, z + pz);
+    nor.push(bx / h, .75, bz / h - .35);
+    const g = k * (.25 + .75 * t);
+    col.push(.085 * g, .15 * g, .075 * g);
+    rt.push(x, z, t * h);
+  }
+}
+const lawnGeo = new THREE.BufferGeometry();
+const put = (name, a) =&gt;
+  lawnGeo.setAttribute(name,
+    new THREE.Float32BufferAttribute(a, 3));
+put(&#x27;position&#x27;, pos); put(&#x27;normal&#x27;, nor);
+put(&#x27;color&#x27;, col); put(&#x27;root&#x27;, rt);
+const blade = new THREE.MeshLambertMaterial(
+  { vertexColors: true,
+    side: THREE.DoubleSide });
+blade.onBeforeCompile = bows(true);
+const lawn = new THREE.Mesh(lawnGeo, blade);
+lawn.receiveShadow = true;
+lawn.frustumCulled = false;
+scene.add(lawn);
+
+// a bench for two
+const grain = document.createElement(
+  &#x27;canvas&#x27;);
+grain.width = 512; grain.height = 64;
+const g2 = grain.getContext(&#x27;2d&#x27;);
+g2.fillStyle = &#x27;#9a6a42&#x27;;
+g2.fillRect(0, 0, 512, 64);
+for (let i = 0; i &lt; 260; i++) {
+  g2.fillStyle = `rgba(${random() &lt; .5 ?
+    &#x27;50,28,14&#x27; : &#x27;214,160,110&#x27;},${
+    .05 + .13 * random()})`;
+  g2.fillRect(random() * 512 - 90,
+    random() * 64, 60 + 240 * random(),
+    .6 + 1.6 * random());
+}
+const oak = new THREE.CanvasTexture(grain);
+oak.colorSpace = THREE.SRGBColorSpace;
+const wood = new THREE.MeshStandardMaterial(
+  { map: oak, roughness: .62 });
+const iron = new THREE.MeshStandardMaterial(
+  { color: 0x23262f, roughness: .5,
+    metalness: .4 });
+const slats = [];
+const slat = (y, z, h, d, tilt) =&gt; {
+  const g = new THREE.BoxGeometry(
+    1.84, h, d, 46, 1, 1);
+  g.rotateX(tilt); g.translate(0, y, z);
+  const m = new THREE.Mesh(g, wood);
+  m.castShadow = true;
+  m.receiveShadow = y &gt; .5;
+  scene.add(m);
+  slats.push([g.attributes.position,
+    g.attributes.position.array.slice()]);
+};
+for (let i = 0; i &lt; 4; i++)
+  slat(.445, -.23 + i * .125, .032, .1, 0);
+for (let i = 0; i &lt; 3; i++)
+  slat(.585 + i * .125, .265 + i * .022,
+    .088, .028, .17);
+const bar = (pts, r) =&gt; {
+  const m = new THREE.Mesh(
+    new THREE.TubeGeometry(
+    new THREE.CatmullRomCurve3(pts.map(
+    (p) =&gt; V(...p)), false, &#x27;catmullrom&#x27;,
+    .3), 40, r, 10), iron);
+  m.castShadow = true; scene.add(m);
+};
+for (const x of [-.8, .8]) {
+  bar([[x, -.05, .33], [x, .2, .25],
+    [x, .43, .245], [x, .9, .335]], .021);
+  bar([[x, -.05, -.31], [x, .2, -.25],
+    [x, .42, -.25], [x, .62, -.27],
+    [x, .68, -.18], [x, .68, .27]], .019);
+  bar([[x, .415, -.26], [x, .4, 0],
+    [x, .415, .25]], .019);
+}
+function flex(f) {
+  for (const [p, was] of slats) {
+    for (let i = 0; i &lt; p.count; i++) {
+      const x = was[3 * i];
+      const y = was[3 * i + 1];
+      const d = (x - moon.at.x) / .62;
+      p.setY(i, y - give(f) * exp(-d * d) *
+        max(0, 1 - (x / .95) ** 2) *
+        (y &lt; .5 ? 1 : .35));
+    }
+    p.needsUpdate = true;
+  }
+}
+
+// you: soft shapes melted into one skin
+const melt = (a, b, k) =&gt; {
+  const h = max(k - abs(a - b), 0) / k;
+  return min(a, b) - h * h * k / 4; };
+// [from, to, r, r2, colour, melt]
+function shape(parts, x, y, z) {
+  let d = 9, best = 9, c = 0;
+  for (const [a, b, r, q, tone, k] of parts) {
+    const ux = b[0] - a[0], uy = b[1] - a[1];
+    const uz = b[2] - a[2];
+    const t = max(0, min(1, ((x - a[0]) * ux
+      + (y - a[1]) * uy + (z - a[2]) * uz) /
+      (ux * ux + uy * uy + uz * uz + 1e-9)));
+    const e = hypot(x - a[0] - t * ux,
+      y - a[1] - t * uy, z - a[2] - t * uz)
+      - lerp(r, q, t);
+    if (e &lt; best) { best = e; c = tone; }
+    d = melt(d, e, k);
+  }
+  return [d, c];
+}
+const COAT = 0x3f6f78, JEANS = 0x27304a,
+  SCARF = 0xd9a441, HAT = 0xc4452f,
+  SKIN = 0xe0a680, HAIR = 0x3b2418,
+  BOOT = 0x3a2a22;
+function flesh(parts, lo, n, step, knit) {
+  const [nx, ny, nz] = n, at = (i, j, k) =&gt;
+    (k * ny + j) * nx + i;
+  const D = new Float32Array(nx * ny * nz);
+  const spot = (i, j, k) =&gt; [lo[0] + i*step,
+    lo[1] + j * step, lo[2] + k * step];
+  for (let k = 0; k &lt; nz; k++)
+    for (let j = 0; j &lt; ny; j++)
+      for (let i = 0; i &lt; nx; i++)
+        D[at(i, j, k)] = shape(parts,
+          ...spot(i, j, k))[0];
+  const id = new Int32Array(D.length)
+    .fill(-1);
+  const p = [], q = [], c = [], tri = [];
+  const tone = new THREE.Color();
+  for (let k = 0; k &lt; nz - 1; k++)
+  for (let j = 0; j &lt; ny - 1; j++)
+  for (let i = 0; i &lt; nx - 1; i++) {
+    let m = 0, sx = 0, sy = 0, sz = 0;
+    const v = (e) =&gt; D[at(i + (e &amp; 1),
+      j + (e &gt;&gt; 1 &amp; 1), k + (e &gt;&gt; 2))];
+    for (let e = 0; e &lt; 8; e++)
+      for (const b of [1, 2, 4]) {
+        if (e &amp; b) continue;
+        const s = v(e), t = v(e | b);
+        if (s &lt; 0 === t &lt; 0) continue;
+        const u = s / (s - t); m++;
+        sx += (e &amp; 1) + (b === 1 ? u : 0);
+        sy += (e &gt;&gt; 1 &amp; 1) +
+          (b === 2 ? u : 0);
+        sz += (e &gt;&gt; 2) + (b === 4 ? u : 0);
+      }
+    if (!m) continue;
+    const [x, y, z] = spot(i + sx / m,
+      j + sy / m, k + sz / m);
+    const s = (a, b, g) =&gt; shape(parts,
+      x + a, y + b, z + g)[0], h = 2e-3;
+    const w = V(s(h, 0, 0) - s(-h, 0, 0),
+      s(0, h, 0) - s(0, -h, 0),
+      s(0, 0, h) - s(0, 0, -h)).normalize();
+    const hue = shape(parts, x, y, z)[1];
+    tone.set(hue);
+    if (hue === HAT || hue === SCARF)
+      tone.multiplyScalar(.8 + .3 * abs(
+        sin(knit * (hue === HAT ?
+        Math.atan2(x, z) * .1 : y + x))));
+    id[at(i, j, k)] = p.length / 3;
+    p.push(x, y, z); q.push(w.x, w.y, w.z);
+    c.push(tone.r, tone.g, tone.b);
+  }
+  const quad = (a, b, g, d, turn) =&gt; {
+    if (turn) tri.push(a, g, b, b, g, d);
+    else tri.push(a, b, g, b, d, g); };
+  for (let k = 1; k &lt; nz - 1; k++)
+  for (let j = 1; j &lt; ny - 1; j++)
+  for (let i = 1; i &lt; nx - 1; i++) {
+    const s = D[at(i, j, k)] &lt; 0;
+    if (s !== D[at(i + 1, j, k)] &lt; 0) quad(
+      id[at(i, j - 1, k - 1)],
+      id[at(i, j, k - 1)],
+      id[at(i, j - 1, k)],
+      id[at(i, j, k)], !s);
+    if (s !== D[at(i, j + 1, k)] &lt; 0) quad(
+      id[at(i - 1, j, k - 1)],
+      id[at(i, j, k - 1)],
+      id[at(i - 1, j, k)],
+      id[at(i, j, k)], s);
+    if (s !== D[at(i, j, k + 1)] &lt; 0) quad(
+      id[at(i - 1, j - 1, k)],
+      id[at(i, j - 1, k)],
+      id[at(i - 1, j, k)],
+      id[at(i, j, k)], !s);
+  }
+  const g = new THREE.BufferGeometry();
+  const set = (name, a) =&gt; g.setAttribute(
+    name, new THREE.Float32BufferAttribute(
+    a, 3));
+  set(&#x27;position&#x27;, p); set(&#x27;normal&#x27;, q);
+  set(&#x27;color&#x27;, c); g.setIndex(tri);
+  const mesh = new THREE.Mesh(g,
+    new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: .85 }));
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+const two = (a, b, ...rest) =&gt; [1, -1].map(
+  (s) =&gt; [[s * a[0], a[1], a[2]],
+    [s * b[0], b[1], b[2]], ...rest]);
+const torso = flesh([
+  [[0, .1, .02], [0, .40, .04], .155, .135,
+    COAT, .06],
+  ...two([.07, .455, .04], [.135, .435, .03],
+    .075, .07, COAT, .07),
+  ...two([.17, .42, .03], [.225, .2, -.02],
+    .062, .055, COAT, .05),
+  ...two([.225, .2, -.02], [.09, .13, -.23],
+    .054, .045, COAT, .04),
+  ...two([.08, .125, -.24], [.05, .12, -.27],
+    .036, .034, SKIN, .02),
+  [[-.05, .53, .045], [.05, .53, .045],
+    .068, .068, SCARF, .03],
+  [[-.045, .535, -.03], [.045, .535, -.03],
+    .062, .062, SCARF, .03],
+  [[-.06, .50, .10], [-.075, .27, .185],
+    .032, .04, SCARF, .012],
+], [-.36, -.1, -.34], [73, 74, 62],
+  .01, 220);
+const legs = flesh([
+  ...two([.085, .06, 0], [.1, .07, -.40],
+    .085, .068, JEANS, .03),
+  ...two([.1, .06, -.41], [.105, -.34, -.38],
+    .062, .046, JEANS, .03),
+  ...two([.105, -.40, -.38], [.11, -.415,
+    -.48], .05, .042, BOOT, .03),
+], [-.22, -.49, -.56], [45, 64, 70],
+  .01, 220);
+const mind = flesh([
+  [[0, .165, .012], [0, .185, .01], .1, .102,
+    HAIR, .02],
+  [[0, .13, -.028], [0, .175, -.022],
+    .082, .092, SKIN, .015],
+  [[0, .085, -.05], [0, .09, -.06],
+    .052, .048, SKIN, .05],
+  [[0, .165, -.108], [0, .135, -.132],
+    .011, .016, SKIN, .022], // nose
+  ...two([.050, .138, -.096], [.050, .147,
+    -.096], .0095, .0095, 0x1a1012, .001),
+  [[0, .098, -.108], [0, .092, -.11],
+    .012, .012, SKIN, .02],
+  ...two([.098, .145, .0], [.1, .125, .004],
+    .017, .012, SKIN, .012),
+  [[0, .02, .01], [0, .1, .0], .05, .05,
+    SKIN, .03],
+  [[0, .205, -.004], [0, .245, .008],
+    .117, .092, HAT, .02],
+  ...Array.from({ length: 30 }, (_, i) =&gt; {
+    const a = (t) =&gt; [.092 * sin(t), .195 +
+      .012 * cos(t), .004 + .1 * cos(t)];
+    const t = i / 30 * 2 * PI;
+    return [a(t), a(t + .25), .027, .027,
+      HAT, .02]; }), // the fold
+  [[0, .352, .02], [0, .356, .02],
+    .038, .038, SCARF, .008],
+], [-.17, -.05, -.18], [69, 90, 70],
+  .005, 220);
+const you = new THREE.Group();
+const head = new THREE.Group().add(mind);
+head.position.set(0, .54, .015);
+you.add(torso, head);
+scene.add(you, legs);
+function feel(f) {
+  const t = f - SIT;
+  const lean = part(f, 154, 171);
+  const pop = t &gt; 1 &amp;&amp; t &lt; 11 ?
+    .055 * sin(PI * (t - 1) / 10) : 0;
+  you.position.set(-.42, .475 + pop, 0);
+  legs.position.copy(you.position);
+  you.rotation.z = .045 * ring(t - 1, 5, .5)
+    * (t &gt; 1 ? 1 : 0) - .27 * lean;
+  torso.scale.setScalar(1 + .006 *
+    sin(f * .11));
+  const see = part(f, LOOK, LOOK + 11);
+  head.rotation.order = &#x27;ZYX&#x27;;
+  head.rotation.y = -1.36 * see +
+    .95 * lean;
+  head.rotation.x = .10 * (1 - see) -
+    .05 * ring(t, 4, .6);
+  head.rotation.z = -.50 * lean;
+}
+
+// moondust, shed all the way down
+const DUST = 5200, born = [], at0 = [];
+const vel = [], big = [];
+for (let i = 0; i &lt; DUST; i++) {
+  let b, p, v, s;
+  if (i &lt; 3000) {
+    b = OMW + (SIT - OMW) * random();
+    fall(b);
+    const n = V(wide(1), wide(1), wide(1))
+      .normalize();
+    p = moon.at.clone().addScaledVector(n,
+      moon.r * (.6 + .5 * random()));
+    v = n.multiplyScalar(moon.r * .012);
+    s = moon.r * (.012 + .03 * random() ** 3);
+  } else if (i &lt; 4700) { // where it lands
+    const k = floor(random() * 3);
+    b = [HILL, GRASS, SIT][k];
+    const q = WAY[k + 1], a = random() * 7;
+    const z = q.r * (.02 + .10 * random());
+    p = V(q.x + cos(a) * q.r * .6, q.y -
+      q.r * (.95 - .5 * random()),
+      q.z + sin(a) * q.r * .6);
+    v = V(cos(a) * z, z * random() * 1.5,
+      sin(a) * z);
+    s = q.r * (.012 + .03 * random() ** 3);
+  } else { // and some of it stays
+    b = SIT + random() * 60;
+    p = V(.3 + wide(1.5), .1 + random() * 1.5,
+      -.1 + wide(.9));
+    v = V(wide(.0015), .001, wide(.001));
+    s = .003 + .006 * random() ** 2;
+  }
+  born.push(b); at0.push(p.x, p.y, p.z);
+  vel.push(v.x, v.y, v.z); big.push(s);
+}
+const dustGeo = new THREE.BufferGeometry();
+for (const [name, a, n] of [
+  [&#x27;position&#x27;, at0, 3], [&#x27;vel&#x27;, vel, 3],
+  [&#x27;born&#x27;, born, 1], [&#x27;big&#x27;, big, 1]])
+  dustGeo.setAttribute(name,
+    new THREE.Float32BufferAttribute(a, n));
+const dust = new THREE.Points(dustGeo,
+  new THREE.ShaderMaterial({
+  uniforms: air, transparent: true,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  vertexShader: `attribute vec3 vel;
+  attribute float born, big;
+  uniform float f; varying float b;
+  void main() {
+    float t = f - born, k = big * 60.;
+    float calm = born &gt; ${SIT}.5 ? 1. : 0.;
+    vec3 p = position + vel * 9. *
+      (1. - exp(-max(t, 0.) / 9.));
+    p.y -= (1. - calm) * .00035 * k *
+      t * t * .5;
+    p.x += calm * .02 * sin(t * .05 + big *
+      9e3);
+    b = t &lt; 0. ? 0. : calm &gt; 0. ?
+      smoothstep(0., 20., t) * (.5 + .5 *
+      sin(t * .12 + big * 5e3)) :
+      exp(-t / 16.);
+    vec4 q = viewMatrix * vec4(p, 1.);
+    gl_Position = projectionMatrix * q;
+    gl_PointSize = b &gt; .01 ? max(1.5, big *
+      ${(H * 1.954).toFixed(1)} / -q.z) : 0.;
+  }`,
+  fragmentShader: `varying float b;
+  void main() {
+    float d = length(gl_PointCoord - .5) * 2.;
+    float a = exp(-d * d * 4.) * b;
+    if (a &lt; .01) discard;
+    gl_FragColor = vec4(vec3(1.3, .98, .6)
+      * a, 1.); }` }));
+dust.frustumCulled = false;
+scene.add(dust);
+
+const fx = new EffectComposer(gl,
+  new THREE.WebGLRenderTarget(W, H, {
+  type: THREE.HalfFloatType, samples: 4 }));
+fx.addPass(new RenderPass(scene, camera));
+const halo = new UnrealBloomPass(
+  new THREE.Vector2(W, H), .2, .6, .5);
+fx.addPass(halo);
+fx.addPass(new OutputPass());
+
+// the name on the empty seat, if any:
+// dark against the moon, pale once it left
+const tags = WHO ? [saveSeat(WHO, false),
+  saveSeat(WHO, true)] : [];
+function saveSeat(name, pale) {
+  const c = document.createElement(&#x27;canvas&#x27;);
+  c.width = 1024; c.height = 384;
+  const pen = c.getContext(&#x27;2d&#x27;);
+  const font = (px) =&gt;
+    &#x27;700 &#x27; + px + &#x27;px Inter, sans-serif&#x27;;
+  pen.font = font(300);
+  const wide = pen.measureText(name).width;
+  const px = min(300, 300 * 960 / wide);
+  pen.font = font(px);
+  pen.textAlign = &#x27;center&#x27;;
+  pen.lineJoin = &#x27;round&#x27;;
+  pen.lineWidth = px * .1;
+  pen.strokeStyle = &#x27;#04050a&#x27;;
+  if (pale) pen.strokeText(name, 512, 300);
+  pen.fillStyle = pale ?
+    &#x27;#c3c8dc&#x27; : &#x27;#04050a&#x27;;
+  pen.fillText(name, 512, 300);
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  const paper = new THREE.Mesh(
+    new THREE.PlaneGeometry(1, .375),
+    new THREE.MeshBasicMaterial({ map,
+      transparent: true, depthWrite: false,
+      toneMapped: false }));
+  paper.position.set(.44, .98, .33);
+  scene.add(paper);
+  return paper;
+}
+function keep(f) {
+  const left = part(f, OMW + 3, OMW + 11);
+  const taken = part(f, SIT - 5, SIT);
+  tags.forEach((t, i) =&gt; {
+    const o = i ? left - taken : 1 - left;
+    t.material.opacity = o;
+    t.visible = o &gt; 0;
+  });
+}
+
+// what they say
+const sheet = document.createElement(
+  &#x27;canvas&#x27;);
+sheet.width = W; sheet.height = H;
+const ink = sheet.getContext(&#x27;2d&#x27;);
+const words = new THREE.CanvasTexture(sheet);
+words.colorSpace = THREE.SRGBColorSpace;
+const glass = new THREE.Scene().add(
+  new THREE.Mesh(new THREE.PlaneGeometry(
+  2, 2), new THREE.MeshBasicMaterial({
+  map: words, transparent: true,
+  toneMapped: false, depthTest: false })));
+const flat = new THREE.OrthographicCamera(
+  -1, 1, 1, -1, -1, 1);
+let last = &#x27;&#x27;;
+function talk(f) {
+  const cut = part(f, CROSS, CROSS + 9);
+  const reply = f &lt; OMW ?
+    km.toLocaleString(&#x27;en-US&#x27;) + &#x27; km&#x27; :
+    f &lt; SIT ? &#x27;omw&#x27; : &#x27;here.&#x27;;
+  const when = f &lt; OMW ? month +
+    &#x27; full moon, 2026&#x27; : &#x27;&#x27;;
+  if (last === reply + when + cut) return;
+  last = reply + when + cut;
+  ink.setTransform(W / 1080, 0, 0,
+    W / 1080, 0, 0);
+  ink.clearRect(0, 0, 1080, 1200);
+  ink.shadowColor = &#x27;rgba(4,5,12,.9)&#x27;;
+  ink.shadowBlur = 14 * W / 1080;
+  const dim = ink.createRadialGradient(
+    0, 0, 0, 0, 0, 1);
+  dim.addColorStop(0, &#x27;rgba(4,6,16,.5)&#x27;);
+  dim.addColorStop(1, &#x27;rgba(4,6,16,0)&#x27;);
+  ink.save();
+  ink.translate(340, 350);
+  ink.scale(470, 170);
+  ink.fillStyle = dim;
+  ink.fillRect(-1, -1, 2, 2);
+  ink.restore();
+  const say = (who, what, y, tone) =&gt; {
+    ink.font = &#x27;600 64px Inter, sans-serif&#x27;;
+    ink.fillStyle = &#x27;#8f96b3&#x27;;
+    ink.fillText(who, 76, y);
+    const x = 76 + ink.measureText(
+      who + &#x27; &#x27;).width;
+    ink.fillStyle = tone;
+    ink.fillText(what, x, y);
+    return [x, ink.measureText(what).width];
+  };
+  const [x, w] = say(&#x27;you:&#x27;,
+    &#x27;&quot;it\&#x27;s too far&quot;&#x27;, 324, cut &gt; .5 ?
+    &#x27;#8f96b3&#x27; : &#x27;#f3f1ea&#x27;);
+  say(&#x27;the moon:&#x27;, reply, 408, &#x27;#ffd98a&#x27;);
+  ink.font = &#x27;600 36px Inter, sans-serif&#x27;;
+  ink.fillStyle = &#x27;#c3c8dc&#x27;;
+  ink.fillText(when, 78, 460);
+  if (cut &gt; 0) {
+    ink.fillStyle = &#x27;#ffd98a&#x27;;
+    ink.fillRect(x - 3, 299, (w + 9) * cut,
+      7);
+  }
+  words.needsUpdate = true;
+}
+
+function shake(f) {
+  let x = 0, y = 0;
+  for (const [t, k] of [[HILL, .012],
+    [GRASS, .03], [SIT, .022]]) {
+    y += k * ring(f - t, 3, 1.5);
+    x += .5 * k * ring(f - t - .5, 3, 1.2);
+  }
+  return [x, y];
+}
+function film(f) {
+  const u = part(f, 95, 131);
+  const v = part(f, 131, FRAMES + 60);
+  const [x, y] = shake(f);
+  const z = lerp(8, 4.95, u) - .28 * v;
+  camera.position.set(x, .32 + .27 * u + y,
+    z);
+  camera.lookAt(x * .5 - .03 * u,
+    lerp(1.6, 1.17, u) + y - .03 * v, 0);
+}
+function light(f) {
+  const down = part(f, OMW + 2, HILL);
+  const by = part(f, OMW + 6, SIT);
+  air.f.value = f;
+  air.from.value.copy(moon.at).sub(EYE);
+  air.glow.value = 1 - .9 * down;
+  beam.intensity = 1.5 * (1 - down);
+  const warm = 1 + .22 * part(f, 165, 178);
+  glow.position.copy(moon.at);
+  const reach = 1 + 2.2 * (1 -
+    part(f, GRASS, SIT + 4));
+  glow.intensity = by * 20 * warm *
+    reach * moon.r ** 2;
+  bounce.position.copy(moon.at)
+    .add(V(-.1, .25, 1.3));
+  bounce.intensity = .85 * warm *
+    part(f, GRASS, SIT + 6);
+  face.near.value = by;
+  face.lit.value = lerp(.95, 1.02, by) *
+    warm ** .5;
+  halo.strength = lerp(.13, .3, by);
+}
+function draw(f) {
+  const { r, squash: s } = moon;
+  body.position.copy(moon.at);
+  body.position.y -= r * s;
+  body.scale.set(r * (1 + s * .55),
+    r * (1 - s), r * (1 + s * .55));
+  ball.rotation.z = moon.roll;
+  ball.rotation.x = -.12;
+  HITS.forEach(([t], i) =&gt; {
+    const a = f - t;
+    dent.age.value[i] = a;
+    dent.hit.value[i].w = a &lt; 0 ? 0 :
+      HITS[i][4] * (a &lt; 4 ? part(a, -1, 2) :
+      .25 + .75 * exp(-(a - 4) / 6));
+  });
+  flex(f); feel(f); film(f); light(f);
+  keep(f);
+  talk(f);
+  fx.render();
+  gl.autoClear = false;
+  gl.render(glass, flat);
+  gl.autoClear = true;
+}
+
+export function frame(f) {
+  n = hops(f);
+  if (f &lt; OMW) wait(f);
+  else if (f &lt; SIT) fall(f);
+  else sit(f);
+  draw(f);
+  return { km, month };
+}
+</textarea>
+<script>
+const SABLON = "<!DOCTYPE html><html><head><meta charset=\"utf-8\">\n<style>html,body{margin:0;height:100%;background:#0b0a10;overflow:hidden}canvas{display:block}\n#h{position:fixed;left:8px;bottom:8px;color:#ff8a8a;font:12px monospace;white-space:pre-wrap}\n#b{position:fixed;inset:0;display:grid;place-items:center;color:#8a90a2;font:15px system-ui,sans-serif}<\/style>\n<style>@font-face{font-family:Inter;font-weight:100 900;src:url('https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5/files/inter-latin-wght-normal.woff2')}<\/style>\n<script type=\"importmap\">{\"imports\": {\"three\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js\", \"three/addons/\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/\", \"post/\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/postprocessing/\"}}<\/script>\n<script>(function(){let s=60>>>0;Math.random=function(){s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);\nt=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}})();<\/script>\n<script type=\"module\">\ntry {\n  const kod = parent.document.getElementById('k').value;\n  if (kod.includes('px Inter')) await Promise.race([document.fonts.load('900 100px Inter'), new Promise((r) => setTimeout(r, 3000))]).catch(() => 0);\n  const m = await import(URL.createObjectURL(new Blob([kod], {type: 'text/javascript'})));\n  let f = 0, t0 = null;                       // 30 kare/sn: reelle ayn\u0131 h\u0131z\n  const adim = (t) => {\n    if (t0 === null) t0 = t;\n    let n = 0;                                // yava\u015f telefonda yeti\u015fmeye \u00e7al\u0131\u015f\u0131p donmas\u0131n: yava\u015f ama ak\u0131c\u0131\n    while (f < m.FRAMES && f <= (t - t0) * 0.03 && n++ < 2) { m.frame(f); f++; }\n    if (f <= (t - t0) * 0.03) t0 = t - f / 0.03;\n    if (f < m.FRAMES) requestAnimationFrame(adim);\n    document.getElementById('b')?.remove();   // ilk kare \u00e7izildi (a\u011f\u0131r sahne telefonda saniyelerce kurulur)\n  };\n  requestAnimationFrame(adim);\n  // kod sayfas\u0131n\u0131n s\u00fcrg\u00fcleri (reel.json `surgu`): program\u0131n d\u0131\u015fa a\u00e7t\u0131\u011f\u0131 i\u015flevi \u00e7a\u011f\u0131r\u0131r, son kareyi yeniden \u00e7izer\n  addEventListener('message', (e) => {\n    const d = e.data;\n    if (!d || typeof m[d.islev] !== 'function') return;\n    m[d.islev](...d.args);\n    if (f >= m.FRAMES) m.frame(m.FRAMES - 1);\n  });\n} catch (e) { document.getElementById('b')?.remove();\n  document.body.insertAdjacentHTML('beforeend', '<div id=h><\/div>'); h.textContent = String(e); }\n<\/script><\/head><body><div id=\"b\">building the scene\u2026<\/div><\/body><\/html>", ILK = "// in60lines #09\n// It's too far, you said. The moon heard.\nimport * as THREE from 'three';\nimport { EffectComposer } from\n  'post/EffectComposer.js';\nimport { RenderPass } from\n  'post/RenderPass.js';\nimport { UnrealBloomPass } from\n  'post/UnrealBloomPass.js';\nimport { OutputPass } from\n  'post/OutputPass.js';\nconst { sin, cos, exp, sqrt, abs, max, min,\n  hypot, floor, random, PI } = Math;\nconst V = (x, y, z) =>\n  new THREE.Vector3(x, y, z);\nconst lerp = (a, b, u) => a + (b - a) * u;\nconst ease = (x) => { x = min(1,\n  max(0, x)); return x * x * (3 - 2*x); };\nconst part = (f, a, b) =>\n  ease((f - a) / (b - a));\nconst wide = (s) => 2 * random() * s - s;\n\n// Earth to moon in km, at every full moon\n// from May 31 to Dec 24, 2026 (JPL DE421)\nconst KM = [\n  406135, 405254, 399617, 390397,\n  379435, 368872, 360765, 356738];\nconst MONTHS = ['MAY', 'JUN', 'JUL',\n  'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];\nconst NEAR = 356738;\n\nexport const FRAMES = 216; // 7.2 s\nconst HOP = 15, FALL = 57, OMW = 63;\nconst HILL = 84, GRASS = 97, SIT = 111;\nconst LOOK = 121, CROSS = 135, LEAN = 150;\n\n// still waiting\nfunction wait(f) {\n  bench.right = null;\n  km = KM[n];\n  month = MONTHS[n];\n  moon.r = BIG * NEAR / km;\n  moon.at.copy(SKY);\n  moon.roll = 0;\n  fidget(f);\n}\n\n// omw\nfunction fall(f) {\n  const [a, b, u] = leg(f);\n  moon.at.lerpVectors(a, b, u);\n  moon.at.y += b.up * arc(u);\n  const w = u ** .42;\n  moon.r = lerp(a.r, b.r, w);\n  moon.roll = lerp(\n    a.roll, b.roll, u);\n  moon.squash = splat(f);\n}\n\n// at least someone showed up\nfunction sit(f) {\n  bench.right = moon;\n  moon.at.copy(SEAT);\n  const near = .2 * scoot(f);\n  moon.at.x -= near;\n  moon.at.y += hop(f) - give(f);\n  moon.r = .42;\n  moon.roll = near + wiggle(f);\n  moon.squash = splat(f);\n}\n\nconst W = innerWidth, H = innerHeight;\nconst gl = new THREE.WebGLRenderer(\n  { antialias: true });\ngl.setSize(W, H);\ngl.shadowMap.enabled = true;\ngl.toneMapping =\n  THREE.ACESFilmicToneMapping;\ndocument.body.append(gl.domElement);\nconst scene = new THREE.Scene();\nconst EYE = V(0, .32, 8);\nconst camera = new THREE.PerspectiveCamera(\n  28.7, W / H, .1, 200);\ncamera.position.copy(EYE);\ncamera.lookAt(0, 1.6, 0);\ncamera.updateMatrixWorld();\n\n// the ground: a knoll, a hill on the right\nconst HX = 3.1, HZ = -13.6;\nfunction land(x, z) {\n  const far = max(0, -z - 2.4);\n  const hill = 3.35 * exp(\n    -(((x - HX - .9) / 4.2) ** 2) -\n    ((z - HZ) / 5) ** 2);\n  return hill - .012 * x * x *\n    exp(-far) - 2.4 * (1 - exp(-far / 4));\n}\n\nconst bench = { left: 'you', right: null };\n// who are you keeping the seat for?\nconst WHO = '';\nconst moon = { at: V(0, 0, 0), r: 1,\n  squash: 0, roll: 0 };\nlet n = 0, km = KM[0], month = '';\n\n// a spot on the screen, d metres away\nfunction aim(x, y, d) {\n  const p = V(x / 540 - 1, 1 - y / 581, 0);\n  return p.unproject(camera).sub(EYE)\n    .normalize().multiplyScalar(d)\n    .add(EYE);\n}\nconst SKY = aim(556, 768, 68);\nconst BIG = 8.2; // how big it looks in Dec\nconst SEAT = V(.45, .47 + .42, -.17);\nconst stop = (p, f, r, up, roll) =>\n  Object.assign(p, { f, r, up, roll });\nconst WAY = [ // sky, hill, grass, bench\n  stop(SKY.clone(), OMW - 3, BIG, 0, 0),\n  stop(V(HX, land(HX, HZ) + 1.3, HZ),\n    HILL, 1.42, 3.9, -2.4),\n  stop(V(1.6, .56, -2.3),\n    GRASS, .62, 1, -3.3),\n  stop(SEAT, SIT, .42, .55, 0)];\nconst REST = 3; // it lands, it presses\nfunction leg(f) {\n  let i = 0;\n  while (i < 2 && f >= WAY[i + 1].f) i++;\n  const a = WAY[i], b = WAY[i + 1];\n  const u = (f - a.f - REST) /\n    (b.f - a.f - REST);\n  return [a, b, max(0, u)];\n}\nconst arc = (u) => 4 * u * (1 - u);\n\n// which full moon are we at\nconst hops = (f) => max(0, min(7,\n  floor((f - HOP) / 6) + 1));\nfunction fidget(f) {\n  const p = (f - HOP) / 6 % 1;\n  moon.squash = 0;\n  if (f >= HOP && f < HOP + 42) {\n    const was = BIG * NEAR / KM[n - 1];\n    moon.r = lerp(was, moon.r, ease(p * 2));\n    moon.at.y += .32 * sin(PI * p);\n  }\n  const t = f - FALL; // working up to it\n  if (t > 0) {\n    moon.at.x += .02 * t * sin(t * 2.6);\n    moon.squash = .014 * t;\n  }\n}\nconst ring = (t, a, b) => t < 0 ? 0 :\n  exp(-t / a) * cos(t * b);\nfunction splat(f) { // flat, tall, round\n  const last = f < HILL ? 1e3 :\n    f < GRASS ? HILL : f < SIT ? GRASS : SIT;\n  const t = f - last;\n  return f < HILL ? -.06 *\n    part(f, OMW, OMW + 4) :\n    (f < GRASS ? .11 : .16) *\n      ring(t, 4, .6);\n}\nconst hop = (f) => { const t = f - SIT;\n  return t > 3 && t < 11 ? .085 *\n    sin(PI * (t - 3) / 8) : 0; };\n// the bench gives under it, then settles\nfunction give(f) {\n  const t = f - SIT;\n  if (!bench.right) return 0;\n  const dip = (a, w) =>\n    exp(-(((t - a) / w) ** 2));\n  return .035 * part(t, -1, 2) +\n    .06 * dip(1.5, 1.6) + .03 * dip(12, 2)\n    - .012 * ring(t - 14, 5, .8);\n}\nconst scoot = (f) => .5 * (\n  part(f, LEAN, 157) + part(f, 159, 167));\nconst wiggle = (f) => .07 * (\n  sin(PI * part(f, LEAN, 157)) +\n  sin(PI * part(f, 159, 167)));\n\n// moonlight\nconst night = new THREE.Color(0x05070f);\nscene.background = night;\nscene.fog = new THREE.FogExp2(\n  0x0a1024, .022);\nscene.add(new THREE.HemisphereLight(\n  0x3a4a86, 0x14131c, .95));\nconst beam = new THREE.DirectionalLight(\n  0xffe2b8, 1);\nbeam.position.copy(SKY);\nconst glow = new THREE.PointLight(\n  0xffdfae, 0, 0, 2);\nglow.castShadow = true;\nglow.shadow.mapSize.set(1024, 1024);\nglow.shadow.camera.near = .03;\nglow.shadow.normalBias = .012;\nglow.shadow.radius = 3;\nconst bounce = new THREE.PointLight(\n  0xffc98a, 0, 0, 2); // off the grass\nscene.add(beam, glow, bounce);\n\nconst NOISE = `\nfloat hash(vec3 p) {\n  p = fract(p * .3183099 + .1); p *= 17.;\n  return fract(p.x * p.y * p.z *\n    (p.x + p.y + p.z)); }\nfloat noise(vec3 x) {\n  vec3 i = floor(x), f = fract(x);\n  f = f * f * (3. - 2. * f);\n  #define N(a,b,c) hash(i + vec3(a,b,c))\n  return mix(mix(mix(N(0,0,0), N(1,0,0),\n    f.x), mix(N(0,1,0), N(1,1,0), f.x),\n    f.y), mix(mix(N(0,0,1), N(1,0,1), f.x),\n    mix(N(0,1,1), N(1,1,1), f.x), f.y),\n    f.z); }\nfloat fbm(vec3 p) { float s = 0., a = .5;\n  for (int i = 0; i < 6; i++) {\n    s += a * noise(p); p = p * 2.03 + 7.1;\n    a *= .5; } return s; }`;\n\n// the face of the moon: real seas and rays\n// (longitude, latitude, size in degrees)\nconst SEAS = [[-16, 33, 19], [18, 28, 11.5],\n  [31, 8, 14], [59, 17, 7.5], [51, -5, 10],\n  [34, -15, 6], [-57, 20, 21], [-46, 2, 15],\n  [-16, -20, 12], [-39, -24, 7.5],\n  [-23, -9, 9], [-25, 57, 6], [-8, 58, 6],\n  [9, 57, 6], [26, 55, 5], [4, 13, 5.5],\n  [-30, 8, 9], [-38, 42, 10]];\nconst RAYS = [[-11, -43, 34], [-20, 10, 13],\n  [-38, 8, 8], [-47, 24, 7], [47, 16, 6],\n  [61, -9, 8], [3, -70, 5]];\nconst list = (name, a) => `const vec3 ${\n  name}[${a.length}] = vec3[](${a.map((p) =>\n  `vec3(${p.map((x) => x.toFixed(2))})`)\n  .join()});`;\nconst skin = new THREE.WebGLRenderTarget(\n  2048, 1024, { depthBuffer: false,\n    type: THREE.HalfFloatType,\n    wrapS: THREE.RepeatWrapping,\n    generateMipmaps: true, minFilter:\n      THREE.LinearMipmapLinearFilter });\nconst paint = new THREE.ShaderMaterial({\n  glslVersion: THREE.GLSL3,\n  vertexShader: `out vec2 u; void main() {\n    u = uv; gl_Position =\n      vec4(position.xy, 0., 1.); }`,\n  fragmentShader: `in vec2 u; out vec4 c;\n  ${NOISE} ${list('SEA', SEAS)}\n  ${list('RAY', RAYS)}\n  vec3 dir(vec2 a) { a = radians(a);\n    return vec3(cos(a.y) * sin(a.x),\n      sin(a.y), cos(a.y) * cos(a.x)); }\n  vec2 pits(vec3 p, float s, float cut) {\n    vec3 i = floor(p * s), f = fract(p * s);\n    vec2 o = vec2(0.);\n    for (int x = -1; x < 2; x++)\n    for (int y = -1; y < 2; y++)\n    for (int z = -1; z < 2; z++) {\n      vec3 g = vec3(x, y, z), q = i + g;\n      if (hash(q + 3.7) < cut) continue;\n      vec3 r = g + vec3(hash(q),\n        hash(q + 9.1), hash(q + 5.3)) - f;\n      float d = length(r) /\n        (.18 + .34 * hash(q + 1.9));\n      o.x += d < 1. ? .9 * d * d - .55 :\n        .35 * exp(-(d - 1.) * 5.);\n      o.y += exp(-d * d * 3.); }\n    return o; }\n  void main() {\n    vec3 p = dir((u - .5) * vec2(360., 180.));\n    float n = fbm(p * 3.2), m = 0.;\n    float fine = fbm(p * 14.);\n    for (int i = 0; i < SEA.length(); i++) {\n      float a = degrees(acos(clamp(dot(p,\n        dir(SEA[i].xy)), -1., 1.)));\n      m = max(m, smoothstep(1.22, .72,\n        a / SEA[i].z + 1.1 * (n - .5) +\n        .5 * (fine - .5))); }\n    float back = smoothstep(.1, -.3, p.z);\n    m *= 1. - back;\n    vec2 a = pits(p, 5., .45);\n    vec2 b = pits(p, 11., .4);\n    vec2 d = pits(p, 26., .35);\n    float rough = mix(1., .25, m);\n    float h = rough * (a.x + .5 * b.x +\n      .25 * d.x) + .5 * fine;\n    float y = mix(.80, .40, m) +\n      .3 * (fine - .5) + .22 * (n - .5) +\n      rough * .07 * (b.y + d.y - a.y);\n    for (int i = 0; i < RAY.length(); i++) {\n      vec3 q = dir(RAY[i].xy);\n      float t = degrees(acos(clamp(dot(p,\n        q), -1., 1.)));\n      vec3 e = normalize(cross(vec3(0., 1.,\n        0.), q)), g = cross(q, e);\n      vec2 w = normalize(vec2(dot(p, e),\n        dot(p, g)) + 1e-5);\n      float s = noise(vec3(w * 5., RAY[i].x))\n        * noise(vec3(w * 13., 2.));\n      float k = t / RAY[i].z;\n      y += smoothstep(.16, .5, s) * .5 *\n        exp(-k * 1.6) * (.6 + .8 * fine);\n      y += .35 * exp(-k * k * 40.);\n      h += .6 * exp(-pow((k - .09) / .03,\n        2.)); }\n    c = vec4(clamp(y, .05, 1.2), h, m, 1.);\n  }` });\nconst page = new THREE.Mesh(\n  new THREE.PlaneGeometry(2, 2), paint);\npage.frustumCulled = false;\ngl.setRenderTarget(skin);\ngl.render(new THREE.Scene().add(page),\n  camera);\ngl.setRenderTarget(null);\n\nconst face = { skin: { value: skin.texture },\n  near: { value: 0 }, lit: { value: 1 } };\nconst ball = new THREE.Mesh(\n  new THREE.SphereGeometry(1, 96, 64),\n  new THREE.ShaderMaterial({\n  uniforms: face,\n  vertexShader: `varying vec3 p, n, v;\n  void main() { p = position;\n    n = normalMatrix * normal;\n    vec4 q = modelViewMatrix *\n      vec4(position, 1.); v = -q.xyz;\n    gl_Position = projectionMatrix * q; }`,\n  fragmentShader: `varying vec3 p, n, v;\n  uniform sampler2D skin;\n  uniform float near, lit;\n  vec4 at(vec3 d) { d = normalize(d);\n    return texture2D(skin, vec2(\n      atan(d.x, d.z) / 6.283185 + .5,\n      asin(d.y) / 3.141593 + .5)); }\n  void main() {\n    vec3 d = normalize(p);\n    vec4 a = at(d);\n    float slope = a.y - at(d +\n      vec3(-.007, .007, 0.)).y;\n    float rim = max(0., dot(normalize(n),\n      normalize(v)));\n    float y = pow(a.x, 1.35) *\n      (1. + slope * mix(.35, .75, near));\n    y *= mix(.72, 1., pow(rim, .55));\n    vec3 c = mix(vec3(1., .90, .74),\n      vec3(1., .82, .54), near);\n    c = mix(c * vec3(.86, .92, 1.06), c,\n      smoothstep(.2, .75, a.x));\n    gl_FragColor = vec4(c * y * lit, 1.);\n  }` }));\nconst body = new THREE.Group().add(ball);\nscene.add(body);\n\n// the sky it leaves behind\nconst air = { from: { value: V(0, 0, 0) },\n  glow: { value: 1 }, f: { value: 0 } };\nconst dome = new THREE.Mesh(\n  new THREE.SphereGeometry(150, 32, 24),\n  new THREE.ShaderMaterial({\n  side: THREE.BackSide, depthWrite: false,\n  uniforms: air,\n  vertexShader: `varying vec3 d;\n  void main() { d = position;\n    gl_Position = projectionMatrix *\n      modelViewMatrix * vec4(d, 1.); }`,\n  fragmentShader: `varying vec3 d;\n  uniform vec3 from; uniform float glow, f;\n  ${NOISE}\n  void main() {\n    vec3 e = normalize(d);\n    float a = acos(clamp(dot(e,\n      normalize(from)), -1., 1.));\n    vec3 c = mix(vec3(.010, .020, .058),\n      vec3(.003, .0035, .009),\n      smoothstep(.0, .42, e.y));\n    c += glow * (vec3(.030, .055, .13) *\n      exp(-a * 5.) + vec3(.13, .10, .07) *\n      exp(-a * 15.));\n    float w = fbm(vec3(e.x * 5. + f * .0012,\n      e.y * 26., 2.));\n    w = smoothstep(.46, .78, w) *\n      smoothstep(.5, .1, e.y);\n    c += w * (vec3(.004, .006, .014) +\n      glow * vec3(.12, .10, .11) *\n      exp(-a * 7.));\n    gl_FragColor = vec4(c, 1.); }` }));\ndome.position.copy(EYE);\nscene.add(dome);\n\n// far ridges, one behind the other\nfor (const [z, y, tone, q] of [\n  [-60, 1.35, 0x0d1631, 2],\n  [-44, .72, 0x080e20, 7]]) {\n  const g = new THREE.PlaneGeometry(\n    90, 9, 900, 1), p = g.attributes.position;\n  for (let i = 0; i <= 900; i++) {\n    const x = p.getX(i);\n    p.setY(i, y + .55 * sin(x * .21 + q) +\n      .22 * sin(x * .53 + q * 3) + .09 *\n      sin(x * 1.7) + .16 * random() ** 3 *\n      (q === 7 ? 1.6 : .5)); }\n  const m = new THREE.Mesh(g, new\n    THREE.MeshBasicMaterial({ color: tone,\n    fog: false }));\n  m.position.z = z; scene.add(m);\n}\n\nconst STARS = 1100;\nconst spark = new THREE.BufferGeometry();\nspark.setAttribute('position',\n  new THREE.BufferAttribute(new Float32Array(\n  Array.from({ length: STARS }, () => {\n    const a = wide(.32), b = random() * .45;\n    return [140 * sin(a), 140 * sin(b) - 3,\n      -140 * cos(a) * cos(b)];\n  }).flat()), 3));\nspark.setAttribute('s',\n  new THREE.BufferAttribute(new Float32Array(\n  Array.from({ length: STARS }, () =>\n    .35 + 2.4 * random() ** 8)), 1));\nconst stars = new THREE.Points(spark,\n  new THREE.ShaderMaterial({\n  uniforms: air, transparent: true,\n  depthWrite: false,\n  blending: THREE.AdditiveBlending,\n  vertexShader: `attribute float s;\n  uniform vec3 from; uniform float glow, f;\n  varying float b;\n  void main() {\n    float a = acos(clamp(dot(normalize(\n      position), normalize(from)), -1., 1.));\n    b = 1. - glow * exp(-a * 1.6);\n    b *= .7 + .3 * sin(f * .13 * s +\n      position.x * 9.);\n    b *= min(1., s) * (1. - .45 * glow);\n    gl_Position = projectionMatrix *\n      modelViewMatrix * vec4(position, 1.);\n    gl_PointSize = max(2.6, s * 3.4) *\n      ${(H / 1162).toFixed(3)}; }`,\n  fragmentShader: `varying float b;\n  void main() {\n    float d = length(gl_PointCoord - .5) * 2.;\n    gl_FragColor = vec4(vec3(.8, .88, 1.) *\n      b * exp(-d * d * 3.), 1.); }` }));\nscene.add(stars);\n\n// where it hits, the grass bows\nconst HITS = [[HILL, HX, HZ, 1.5, .34],\n  [GRASS, 1.6, -2.3, .62, .10]];\nconst dent = { hit: { value: HITS.map((h) =>\n  new THREE.Vector4(h[1], h[2], h[3], 0)) },\n  age: { value: [-1, -1] } };\nconst bows = (tip) => (s) => {\n  Object.assign(s.uniforms, dent);\n  s.vertexShader = `uniform vec4 hit[2];\n  uniform float age[2];\n  attribute vec3 root;\\n` +\n  s.vertexShader.replace(\n    '#include <begin_vertex>', `\n  vec3 transformed = position;\n  for (int i = 0; i < 2; i++) {\n    vec2 d = ${tip ? 'root.xy' :\n      'position.xz'} - hit[i].xy;\n    float l = length(d) / hit[i].z;\n    transformed.y -= hit[i].w * exp(-l * l);\n    ${tip ? `if (age[i] >= 0.) {\n    float w = exp(-pow((l - .5 - age[i] *\n      .42) / .8, 2.)) * exp(-age[i] / 9.) +\n      .9 * exp(-l * l * .7) *\n      exp(-age[i] / 30.);\n    transformed.xz += normalize(d) * w *\n      root.z * 1.1;\n    transformed.y -= w * root.z * .75; }`\n    : ''}\n  }`);\n  if (tip) s.fragmentShader =\n    s.fragmentShader.replace( // lit through\n    '#include <normal_fragment_begin>',\n    `vec3 normal = normalize(vNormal);\n    vec3 nonPerturbedNormal = normal;`);\n};\nconst G = 220, floorGeo =\n  new THREE.PlaneGeometry(1, 1, G, G);\nconst P = floorGeo.attributes.position;\nconst tint = [];\nfor (let i = 0; i < P.count; i++) {\n  const u = P.getX(i) * 2, v = .5 - P.getY(i);\n  const z = 8 - 78 * v ** 1.9;\n  const x = u * (6 + 40 * v);\n  P.setXYZ(i, x, land(x, z), z);\n  const k = .8 + .4 * random();\n  tint.push(.030 * k, .046 * k, .034 * k);\n}\nfloorGeo.setAttribute('color',\n  new THREE.Float32BufferAttribute(tint, 3));\nfloorGeo.computeVertexNormals();\nconst soil = new THREE.MeshLambertMaterial(\n  { vertexColors: true });\nsoil.onBeforeCompile = bows(false);\nconst ground =\n  new THREE.Mesh(floorGeo, soil);\nground.receiveShadow = true;\nscene.add(ground);\n\n// 90000 blades of grass\nconst BLADES = 90000;\nconst pos = [], nor = [], col = [], rt = [];\nfor (let i = 0; i < BLADES; i++) {\n  const up = i > BLADES * .72; // the hill\n  const z = up ? HZ + wide(5) :\n    5.6 - 9.2 * random();\n  const x = up ? HX + wide(7) :\n    wide(1.1 + .30 * (8 - z));\n  const path = !up && hypot(x / 1.25,\n    (z - .1) / .8) < 1 ? .45 : 1;\n  const h = (up ? .16 + .2 * random() :\n    .07 + .11 * random() ** 2) * path;\n  const w = up ? .02 : .0065;\n  const a = random() * PI, y = land(x, z);\n  const bx = wide(.5) * h, bz = wide(.4) * h;\n  const c = cos(a) * w, s = sin(a) * w;\n  const k = .7 + .6 * random();\n  const v = [[-c, 0, -s, 0], [c, 0, s, 0],\n    [bx * .4 + c * .7, h * .6, bz * .4, .6],\n    [-c, 0, -s, 0],\n    [bx * .4 + c * .7, h * .6, bz * .4, .6],\n    [bx * .4 - c * .7, h * .6, bz * .4, .6],\n    [bx * .4 - c * .7, h * .6, bz * .4, .6],\n    [bx * .4 + c * .7, h * .6, bz * .4, .6],\n    [bx, h, bz, 1]];\n  for (const [px, py, pz, t] of v) {\n    pos.push(x + px, y + py, z + pz);\n    nor.push(bx / h, .75, bz / h - .35);\n    const g = k * (.25 + .75 * t);\n    col.push(.085 * g, .15 * g, .075 * g);\n    rt.push(x, z, t * h);\n  }\n}\nconst lawnGeo = new THREE.BufferGeometry();\nconst put = (name, a) =>\n  lawnGeo.setAttribute(name,\n    new THREE.Float32BufferAttribute(a, 3));\nput('position', pos); put('normal', nor);\nput('color', col); put('root', rt);\nconst blade = new THREE.MeshLambertMaterial(\n  { vertexColors: true,\n    side: THREE.DoubleSide });\nblade.onBeforeCompile = bows(true);\nconst lawn = new THREE.Mesh(lawnGeo, blade);\nlawn.receiveShadow = true;\nlawn.frustumCulled = false;\nscene.add(lawn);\n\n// a bench for two\nconst grain = document.createElement(\n  'canvas');\ngrain.width = 512; grain.height = 64;\nconst g2 = grain.getContext('2d');\ng2.fillStyle = '#9a6a42';\ng2.fillRect(0, 0, 512, 64);\nfor (let i = 0; i < 260; i++) {\n  g2.fillStyle = `rgba(${random() < .5 ?\n    '50,28,14' : '214,160,110'},${\n    .05 + .13 * random()})`;\n  g2.fillRect(random() * 512 - 90,\n    random() * 64, 60 + 240 * random(),\n    .6 + 1.6 * random());\n}\nconst oak = new THREE.CanvasTexture(grain);\noak.colorSpace = THREE.SRGBColorSpace;\nconst wood = new THREE.MeshStandardMaterial(\n  { map: oak, roughness: .62 });\nconst iron = new THREE.MeshStandardMaterial(\n  { color: 0x23262f, roughness: .5,\n    metalness: .4 });\nconst slats = [];\nconst slat = (y, z, h, d, tilt) => {\n  const g = new THREE.BoxGeometry(\n    1.84, h, d, 46, 1, 1);\n  g.rotateX(tilt); g.translate(0, y, z);\n  const m = new THREE.Mesh(g, wood);\n  m.castShadow = true;\n  m.receiveShadow = y > .5;\n  scene.add(m);\n  slats.push([g.attributes.position,\n    g.attributes.position.array.slice()]);\n};\nfor (let i = 0; i < 4; i++)\n  slat(.445, -.23 + i * .125, .032, .1, 0);\nfor (let i = 0; i < 3; i++)\n  slat(.585 + i * .125, .265 + i * .022,\n    .088, .028, .17);\nconst bar = (pts, r) => {\n  const m = new THREE.Mesh(\n    new THREE.TubeGeometry(\n    new THREE.CatmullRomCurve3(pts.map(\n    (p) => V(...p)), false, 'catmullrom',\n    .3), 40, r, 10), iron);\n  m.castShadow = true; scene.add(m);\n};\nfor (const x of [-.8, .8]) {\n  bar([[x, -.05, .33], [x, .2, .25],\n    [x, .43, .245], [x, .9, .335]], .021);\n  bar([[x, -.05, -.31], [x, .2, -.25],\n    [x, .42, -.25], [x, .62, -.27],\n    [x, .68, -.18], [x, .68, .27]], .019);\n  bar([[x, .415, -.26], [x, .4, 0],\n    [x, .415, .25]], .019);\n}\nfunction flex(f) {\n  for (const [p, was] of slats) {\n    for (let i = 0; i < p.count; i++) {\n      const x = was[3 * i];\n      const y = was[3 * i + 1];\n      const d = (x - moon.at.x) / .62;\n      p.setY(i, y - give(f) * exp(-d * d) *\n        max(0, 1 - (x / .95) ** 2) *\n        (y < .5 ? 1 : .35));\n    }\n    p.needsUpdate = true;\n  }\n}\n\n// you: soft shapes melted into one skin\nconst melt = (a, b, k) => {\n  const h = max(k - abs(a - b), 0) / k;\n  return min(a, b) - h * h * k / 4; };\n// [from, to, r, r2, colour, melt]\nfunction shape(parts, x, y, z) {\n  let d = 9, best = 9, c = 0;\n  for (const [a, b, r, q, tone, k] of parts) {\n    const ux = b[0] - a[0], uy = b[1] - a[1];\n    const uz = b[2] - a[2];\n    const t = max(0, min(1, ((x - a[0]) * ux\n      + (y - a[1]) * uy + (z - a[2]) * uz) /\n      (ux * ux + uy * uy + uz * uz + 1e-9)));\n    const e = hypot(x - a[0] - t * ux,\n      y - a[1] - t * uy, z - a[2] - t * uz)\n      - lerp(r, q, t);\n    if (e < best) { best = e; c = tone; }\n    d = melt(d, e, k);\n  }\n  return [d, c];\n}\nconst COAT = 0x3f6f78, JEANS = 0x27304a,\n  SCARF = 0xd9a441, HAT = 0xc4452f,\n  SKIN = 0xe0a680, HAIR = 0x3b2418,\n  BOOT = 0x3a2a22;\nfunction flesh(parts, lo, n, step, knit) {\n  const [nx, ny, nz] = n, at = (i, j, k) =>\n    (k * ny + j) * nx + i;\n  const D = new Float32Array(nx * ny * nz);\n  const spot = (i, j, k) => [lo[0] + i*step,\n    lo[1] + j * step, lo[2] + k * step];\n  for (let k = 0; k < nz; k++)\n    for (let j = 0; j < ny; j++)\n      for (let i = 0; i < nx; i++)\n        D[at(i, j, k)] = shape(parts,\n          ...spot(i, j, k))[0];\n  const id = new Int32Array(D.length)\n    .fill(-1);\n  const p = [], q = [], c = [], tri = [];\n  const tone = new THREE.Color();\n  for (let k = 0; k < nz - 1; k++)\n  for (let j = 0; j < ny - 1; j++)\n  for (let i = 0; i < nx - 1; i++) {\n    let m = 0, sx = 0, sy = 0, sz = 0;\n    const v = (e) => D[at(i + (e & 1),\n      j + (e >> 1 & 1), k + (e >> 2))];\n    for (let e = 0; e < 8; e++)\n      for (const b of [1, 2, 4]) {\n        if (e & b) continue;\n        const s = v(e), t = v(e | b);\n        if (s < 0 === t < 0) continue;\n        const u = s / (s - t); m++;\n        sx += (e & 1) + (b === 1 ? u : 0);\n        sy += (e >> 1 & 1) +\n          (b === 2 ? u : 0);\n        sz += (e >> 2) + (b === 4 ? u : 0);\n      }\n    if (!m) continue;\n    const [x, y, z] = spot(i + sx / m,\n      j + sy / m, k + sz / m);\n    const s = (a, b, g) => shape(parts,\n      x + a, y + b, z + g)[0], h = 2e-3;\n    const w = V(s(h, 0, 0) - s(-h, 0, 0),\n      s(0, h, 0) - s(0, -h, 0),\n      s(0, 0, h) - s(0, 0, -h)).normalize();\n    const hue = shape(parts, x, y, z)[1];\n    tone.set(hue);\n    if (hue === HAT || hue === SCARF)\n      tone.multiplyScalar(.8 + .3 * abs(\n        sin(knit * (hue === HAT ?\n        Math.atan2(x, z) * .1 : y + x))));\n    id[at(i, j, k)] = p.length / 3;\n    p.push(x, y, z); q.push(w.x, w.y, w.z);\n    c.push(tone.r, tone.g, tone.b);\n  }\n  const quad = (a, b, g, d, turn) => {\n    if (turn) tri.push(a, g, b, b, g, d);\n    else tri.push(a, b, g, b, d, g); };\n  for (let k = 1; k < nz - 1; k++)\n  for (let j = 1; j < ny - 1; j++)\n  for (let i = 1; i < nx - 1; i++) {\n    const s = D[at(i, j, k)] < 0;\n    if (s !== D[at(i + 1, j, k)] < 0) quad(\n      id[at(i, j - 1, k - 1)],\n      id[at(i, j, k - 1)],\n      id[at(i, j - 1, k)],\n      id[at(i, j, k)], !s);\n    if (s !== D[at(i, j + 1, k)] < 0) quad(\n      id[at(i - 1, j, k - 1)],\n      id[at(i, j, k - 1)],\n      id[at(i - 1, j, k)],\n      id[at(i, j, k)], s);\n    if (s !== D[at(i, j, k + 1)] < 0) quad(\n      id[at(i - 1, j - 1, k)],\n      id[at(i, j - 1, k)],\n      id[at(i - 1, j, k)],\n      id[at(i, j, k)], !s);\n  }\n  const g = new THREE.BufferGeometry();\n  const set = (name, a) => g.setAttribute(\n    name, new THREE.Float32BufferAttribute(\n    a, 3));\n  set('position', p); set('normal', q);\n  set('color', c); g.setIndex(tri);\n  const mesh = new THREE.Mesh(g,\n    new THREE.MeshStandardMaterial({\n    vertexColors: true, roughness: .85 }));\n  mesh.castShadow = true;\n  mesh.receiveShadow = true;\n  return mesh;\n}\nconst two = (a, b, ...rest) => [1, -1].map(\n  (s) => [[s * a[0], a[1], a[2]],\n    [s * b[0], b[1], b[2]], ...rest]);\nconst torso = flesh([\n  [[0, .1, .02], [0, .40, .04], .155, .135,\n    COAT, .06],\n  ...two([.07, .455, .04], [.135, .435, .03],\n    .075, .07, COAT, .07),\n  ...two([.17, .42, .03], [.225, .2, -.02],\n    .062, .055, COAT, .05),\n  ...two([.225, .2, -.02], [.09, .13, -.23],\n    .054, .045, COAT, .04),\n  ...two([.08, .125, -.24], [.05, .12, -.27],\n    .036, .034, SKIN, .02),\n  [[-.05, .53, .045], [.05, .53, .045],\n    .068, .068, SCARF, .03],\n  [[-.045, .535, -.03], [.045, .535, -.03],\n    .062, .062, SCARF, .03],\n  [[-.06, .50, .10], [-.075, .27, .185],\n    .032, .04, SCARF, .012],\n], [-.36, -.1, -.34], [73, 74, 62],\n  .01, 220);\nconst legs = flesh([\n  ...two([.085, .06, 0], [.1, .07, -.40],\n    .085, .068, JEANS, .03),\n  ...two([.1, .06, -.41], [.105, -.34, -.38],\n    .062, .046, JEANS, .03),\n  ...two([.105, -.40, -.38], [.11, -.415,\n    -.48], .05, .042, BOOT, .03),\n], [-.22, -.49, -.56], [45, 64, 70],\n  .01, 220);\nconst mind = flesh([\n  [[0, .165, .012], [0, .185, .01], .1, .102,\n    HAIR, .02],\n  [[0, .13, -.028], [0, .175, -.022],\n    .082, .092, SKIN, .015],\n  [[0, .085, -.05], [0, .09, -.06],\n    .052, .048, SKIN, .05],\n  [[0, .165, -.108], [0, .135, -.132],\n    .011, .016, SKIN, .022], // nose\n  ...two([.050, .138, -.096], [.050, .147,\n    -.096], .0095, .0095, 0x1a1012, .001),\n  [[0, .098, -.108], [0, .092, -.11],\n    .012, .012, SKIN, .02],\n  ...two([.098, .145, .0], [.1, .125, .004],\n    .017, .012, SKIN, .012),\n  [[0, .02, .01], [0, .1, .0], .05, .05,\n    SKIN, .03],\n  [[0, .205, -.004], [0, .245, .008],\n    .117, .092, HAT, .02],\n  ...Array.from({ length: 30 }, (_, i) => {\n    const a = (t) => [.092 * sin(t), .195 +\n      .012 * cos(t), .004 + .1 * cos(t)];\n    const t = i / 30 * 2 * PI;\n    return [a(t), a(t + .25), .027, .027,\n      HAT, .02]; }), // the fold\n  [[0, .352, .02], [0, .356, .02],\n    .038, .038, SCARF, .008],\n], [-.17, -.05, -.18], [69, 90, 70],\n  .005, 220);\nconst you = new THREE.Group();\nconst head = new THREE.Group().add(mind);\nhead.position.set(0, .54, .015);\nyou.add(torso, head);\nscene.add(you, legs);\nfunction feel(f) {\n  const t = f - SIT;\n  const lean = part(f, 154, 171);\n  const pop = t > 1 && t < 11 ?\n    .055 * sin(PI * (t - 1) / 10) : 0;\n  you.position.set(-.42, .475 + pop, 0);\n  legs.position.copy(you.position);\n  you.rotation.z = .045 * ring(t - 1, 5, .5)\n    * (t > 1 ? 1 : 0) - .27 * lean;\n  torso.scale.setScalar(1 + .006 *\n    sin(f * .11));\n  const see = part(f, LOOK, LOOK + 11);\n  head.rotation.order = 'ZYX';\n  head.rotation.y = -1.36 * see +\n    .95 * lean;\n  head.rotation.x = .10 * (1 - see) -\n    .05 * ring(t, 4, .6);\n  head.rotation.z = -.50 * lean;\n}\n\n// moondust, shed all the way down\nconst DUST = 5200, born = [], at0 = [];\nconst vel = [], big = [];\nfor (let i = 0; i < DUST; i++) {\n  let b, p, v, s;\n  if (i < 3000) {\n    b = OMW + (SIT - OMW) * random();\n    fall(b);\n    const n = V(wide(1), wide(1), wide(1))\n      .normalize();\n    p = moon.at.clone().addScaledVector(n,\n      moon.r * (.6 + .5 * random()));\n    v = n.multiplyScalar(moon.r * .012);\n    s = moon.r * (.012 + .03 * random() ** 3);\n  } else if (i < 4700) { // where it lands\n    const k = floor(random() * 3);\n    b = [HILL, GRASS, SIT][k];\n    const q = WAY[k + 1], a = random() * 7;\n    const z = q.r * (.02 + .10 * random());\n    p = V(q.x + cos(a) * q.r * .6, q.y -\n      q.r * (.95 - .5 * random()),\n      q.z + sin(a) * q.r * .6);\n    v = V(cos(a) * z, z * random() * 1.5,\n      sin(a) * z);\n    s = q.r * (.012 + .03 * random() ** 3);\n  } else { // and some of it stays\n    b = SIT + random() * 60;\n    p = V(.3 + wide(1.5), .1 + random() * 1.5,\n      -.1 + wide(.9));\n    v = V(wide(.0015), .001, wide(.001));\n    s = .003 + .006 * random() ** 2;\n  }\n  born.push(b); at0.push(p.x, p.y, p.z);\n  vel.push(v.x, v.y, v.z); big.push(s);\n}\nconst dustGeo = new THREE.BufferGeometry();\nfor (const [name, a, n] of [\n  ['position', at0, 3], ['vel', vel, 3],\n  ['born', born, 1], ['big', big, 1]])\n  dustGeo.setAttribute(name,\n    new THREE.Float32BufferAttribute(a, n));\nconst dust = new THREE.Points(dustGeo,\n  new THREE.ShaderMaterial({\n  uniforms: air, transparent: true,\n  depthWrite: false,\n  blending: THREE.AdditiveBlending,\n  vertexShader: `attribute vec3 vel;\n  attribute float born, big;\n  uniform float f; varying float b;\n  void main() {\n    float t = f - born, k = big * 60.;\n    float calm = born > ${SIT}.5 ? 1. : 0.;\n    vec3 p = position + vel * 9. *\n      (1. - exp(-max(t, 0.) / 9.));\n    p.y -= (1. - calm) * .00035 * k *\n      t * t * .5;\n    p.x += calm * .02 * sin(t * .05 + big *\n      9e3);\n    b = t < 0. ? 0. : calm > 0. ?\n      smoothstep(0., 20., t) * (.5 + .5 *\n      sin(t * .12 + big * 5e3)) :\n      exp(-t / 16.);\n    vec4 q = viewMatrix * vec4(p, 1.);\n    gl_Position = projectionMatrix * q;\n    gl_PointSize = b > .01 ? max(1.5, big *\n      ${(H * 1.954).toFixed(1)} / -q.z) : 0.;\n  }`,\n  fragmentShader: `varying float b;\n  void main() {\n    float d = length(gl_PointCoord - .5) * 2.;\n    float a = exp(-d * d * 4.) * b;\n    if (a < .01) discard;\n    gl_FragColor = vec4(vec3(1.3, .98, .6)\n      * a, 1.); }` }));\ndust.frustumCulled = false;\nscene.add(dust);\n\nconst fx = new EffectComposer(gl,\n  new THREE.WebGLRenderTarget(W, H, {\n  type: THREE.HalfFloatType, samples: 4 }));\nfx.addPass(new RenderPass(scene, camera));\nconst halo = new UnrealBloomPass(\n  new THREE.Vector2(W, H), .2, .6, .5);\nfx.addPass(halo);\nfx.addPass(new OutputPass());\n\n// the name on the empty seat, if any:\n// dark against the moon, pale once it left\nconst tags = WHO ? [saveSeat(WHO, false),\n  saveSeat(WHO, true)] : [];\nfunction saveSeat(name, pale) {\n  const c = document.createElement('canvas');\n  c.width = 1024; c.height = 384;\n  const pen = c.getContext('2d');\n  const font = (px) =>\n    '700 ' + px + 'px Inter, sans-serif';\n  pen.font = font(300);\n  const wide = pen.measureText(name).width;\n  const px = min(300, 300 * 960 / wide);\n  pen.font = font(px);\n  pen.textAlign = 'center';\n  pen.lineJoin = 'round';\n  pen.lineWidth = px * .1;\n  pen.strokeStyle = '#04050a';\n  if (pale) pen.strokeText(name, 512, 300);\n  pen.fillStyle = pale ?\n    '#c3c8dc' : '#04050a';\n  pen.fillText(name, 512, 300);\n  const map = new THREE.CanvasTexture(c);\n  map.colorSpace = THREE.SRGBColorSpace;\n  map.anisotropy = 8;\n  const paper = new THREE.Mesh(\n    new THREE.PlaneGeometry(1, .375),\n    new THREE.MeshBasicMaterial({ map,\n      transparent: true, depthWrite: false,\n      toneMapped: false }));\n  paper.position.set(.44, .98, .33);\n  scene.add(paper);\n  return paper;\n}\nfunction keep(f) {\n  const left = part(f, OMW + 3, OMW + 11);\n  const taken = part(f, SIT - 5, SIT);\n  tags.forEach((t, i) => {\n    const o = i ? left - taken : 1 - left;\n    t.material.opacity = o;\n    t.visible = o > 0;\n  });\n}\n\n// what they say\nconst sheet = document.createElement(\n  'canvas');\nsheet.width = W; sheet.height = H;\nconst ink = sheet.getContext('2d');\nconst words = new THREE.CanvasTexture(sheet);\nwords.colorSpace = THREE.SRGBColorSpace;\nconst glass = new THREE.Scene().add(\n  new THREE.Mesh(new THREE.PlaneGeometry(\n  2, 2), new THREE.MeshBasicMaterial({\n  map: words, transparent: true,\n  toneMapped: false, depthTest: false })));\nconst flat = new THREE.OrthographicCamera(\n  -1, 1, 1, -1, -1, 1);\nlet last = '';\nfunction talk(f) {\n  const cut = part(f, CROSS, CROSS + 9);\n  const reply = f < OMW ?\n    km.toLocaleString('en-US') + ' km' :\n    f < SIT ? 'omw' : 'here.';\n  const when = f < OMW ? month +\n    ' full moon, 2026' : '';\n  if (last === reply + when + cut) return;\n  last = reply + when + cut;\n  ink.setTransform(W / 1080, 0, 0,\n    W / 1080, 0, 0);\n  ink.clearRect(0, 0, 1080, 1200);\n  ink.shadowColor = 'rgba(4,5,12,.9)';\n  ink.shadowBlur = 14 * W / 1080;\n  const dim = ink.createRadialGradient(\n    0, 0, 0, 0, 0, 1);\n  dim.addColorStop(0, 'rgba(4,6,16,.5)');\n  dim.addColorStop(1, 'rgba(4,6,16,0)');\n  ink.save();\n  ink.translate(340, 350);\n  ink.scale(470, 170);\n  ink.fillStyle = dim;\n  ink.fillRect(-1, -1, 2, 2);\n  ink.restore();\n  const say = (who, what, y, tone) => {\n    ink.font = '600 64px Inter, sans-serif';\n    ink.fillStyle = '#8f96b3';\n    ink.fillText(who, 76, y);\n    const x = 76 + ink.measureText(\n      who + ' ').width;\n    ink.fillStyle = tone;\n    ink.fillText(what, x, y);\n    return [x, ink.measureText(what).width];\n  };\n  const [x, w] = say('you:',\n    '\"it\\'s too far\"', 324, cut > .5 ?\n    '#8f96b3' : '#f3f1ea');\n  say('the moon:', reply, 408, '#ffd98a');\n  ink.font = '600 36px Inter, sans-serif';\n  ink.fillStyle = '#c3c8dc';\n  ink.fillText(when, 78, 460);\n  if (cut > 0) {\n    ink.fillStyle = '#ffd98a';\n    ink.fillRect(x - 3, 299, (w + 9) * cut,\n      7);\n  }\n  words.needsUpdate = true;\n}\n\nfunction shake(f) {\n  let x = 0, y = 0;\n  for (const [t, k] of [[HILL, .012],\n    [GRASS, .03], [SIT, .022]]) {\n    y += k * ring(f - t, 3, 1.5);\n    x += .5 * k * ring(f - t - .5, 3, 1.2);\n  }\n  return [x, y];\n}\nfunction film(f) {\n  const u = part(f, 95, 131);\n  const v = part(f, 131, FRAMES + 60);\n  const [x, y] = shake(f);\n  const z = lerp(8, 4.95, u) - .28 * v;\n  camera.position.set(x, .32 + .27 * u + y,\n    z);\n  camera.lookAt(x * .5 - .03 * u,\n    lerp(1.6, 1.17, u) + y - .03 * v, 0);\n}\nfunction light(f) {\n  const down = part(f, OMW + 2, HILL);\n  const by = part(f, OMW + 6, SIT);\n  air.f.value = f;\n  air.from.value.copy(moon.at).sub(EYE);\n  air.glow.value = 1 - .9 * down;\n  beam.intensity = 1.5 * (1 - down);\n  const warm = 1 + .22 * part(f, 165, 178);\n  glow.position.copy(moon.at);\n  const reach = 1 + 2.2 * (1 -\n    part(f, GRASS, SIT + 4));\n  glow.intensity = by * 20 * warm *\n    reach * moon.r ** 2;\n  bounce.position.copy(moon.at)\n    .add(V(-.1, .25, 1.3));\n  bounce.intensity = .85 * warm *\n    part(f, GRASS, SIT + 6);\n  face.near.value = by;\n  face.lit.value = lerp(.95, 1.02, by) *\n    warm ** .5;\n  halo.strength = lerp(.13, .3, by);\n}\nfunction draw(f) {\n  const { r, squash: s } = moon;\n  body.position.copy(moon.at);\n  body.position.y -= r * s;\n  body.scale.set(r * (1 + s * .55),\n    r * (1 - s), r * (1 + s * .55));\n  ball.rotation.z = moon.roll;\n  ball.rotation.x = -.12;\n  HITS.forEach(([t], i) => {\n    const a = f - t;\n    dent.age.value[i] = a;\n    dent.hit.value[i].w = a < 0 ? 0 :\n      HITS[i][4] * (a < 4 ? part(a, -1, 2) :\n      .25 + .75 * exp(-(a - 4) / 6));\n  });\n  flex(f); feel(f); film(f); light(f);\n  keep(f);\n  talk(f);\n  fx.render();\n  gl.autoClear = false;\n  gl.render(glass, flat);\n  gl.autoClear = true;\n}\n\nexport function frame(f) {\n  n = hops(f);\n  if (f < OMW) wait(f);\n  else if (f < SIT) fall(f);\n  else sit(f);\n  draw(f);\n  return { km, month };\n}\n";
+let n = 0;
+function calistir() { document.getElementById('v').srcdoc = SABLON + '<!-- ' + (n++) + ' -->'; }
+function adYaz(e) { e.preventDefault(); const k = document.getElementById('k');
+  const ad = document.getElementById('ad').value.replace(/['"`\\<>$]/g, '').trim(); if (!ad) return;
+  k.value = k.value.replace(/const WHO = '[^']*'/, () => "const WHO = '" + ad + "'"); calistir(); }
+function geri() { document.getElementById('k').value = ILK; calistir(); }
+calistir();
+</script>
+<p class="alt">License: 0BSD (use it for anything). Keeping the first line is a kind request, not a condition.
+More: <a href="../">all programs</a>.</p>
+</body></html>

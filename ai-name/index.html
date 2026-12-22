@@ -1,82 +1,451 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>A tiny AI learns to write a name · in60lines</title>
+<title>A tiny AI that only learns one name · in60lines</title>
 <style>
 body{background:#0b0a10;color:#d7dae2;font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:24px}
 h1{font-size:22px;margin:0 0 4px} .alt{color:#8a90a2;margin:0 0 18px}
-img{width:240px;max-width:60%;border-radius:8px;display:block;margin:0 0 18px}
-pre{background:#14131c;padding:16px;border-radius:8px;overflow:auto;font:14px/1.45 "JetBrains Mono",Consolas,monospace}
-button{background:#ffc45c;color:#0b0a10;border:0;border-radius:6px;padding:8px 16px;font-weight:600;cursor:pointer}
+iframe{width:100%;max-width:520px;aspect-ratio:4/4.1;border:0;border-radius:10px;display:block;background:#0b0a10}
+textarea{width:100%;box-sizing:border-box;min-height:60vh;background:#14131c;color:#d7dae2;border:0;border-radius:8px;
+padding:16px;font:14px/1.45 "JetBrains Mono",Consolas,monospace;tab-size:2}
+button{background:#ffc45c;color:#0b0a10;border:0;border-radius:6px;padding:8px 16px;font-weight:600;cursor:pointer;
+margin:12px 8px 12px 0}
 code{color:#c3e88d} a{color:#82aaff}
 </style></head><body>
-<h1>A tiny AI learns to write a name</h1>
-<p class="alt">60 lines of Python · <code>ai_name.py</code></p>
-<img src="preview.gif" alt="what the code draws">
-<p><button onclick="navigator.clipboard.writeText(document.getElementById('k').innerText);this.textContent='Copied'">Copy code</button></p>
-<pre id="k"># in60lines #07
-# a tiny AI learns a name from dots alone
-from numpy import *
-import matplotlib.pyplot as plt
-from matplotlib.textpath import TextPath as T
+<h1>A tiny AI that only learns one name</h1>
+<p class="alt">415 lines of JavaScript (three.js) · <code>ai_name.js</code> · running live below</p>
+<iframe id="v" title="the program, running"></iframe>
+<form class="n" onsubmit="adYaz(event)"><input id="ad" maxlength="14" autocomplete="off" placeholder="you" aria-label="Type a name"> <button>Teach it this name</button></form>
+<style>.n{display:flex;gap:8px;align-items:center;max-width:520px}.n input{flex:1;min-width:0;background:#14131c;color:#d7dae2;border:1px solid #3a3850;border-radius:6px;padding:9px 12px;font-size:16px}</style>
+<p><button onclick="calistir()">▶ Run</button><button onclick="geri()">Reset code</button>
+<button onclick="navigator.clipboard.writeText(document.getElementById('k').value);this.textContent='Copied'">Copy code</button></p>
+<p class="alt">This is the exact program from the reel. Change a number (try the ones in CAPITALS), press Run, and it
+redraws in your browser. Same seed, so the first run is the reel's picture.</p>
+<textarea id="k" spellcheck="false">// in60lines #08
+// I wipe its memory. It learns you again.
+import * as THREE from &#x27;three&#x27;;
+import { EffectComposer } from
+  &#x27;post/EffectComposer.js&#x27;;
+import { RenderPass } from
+  &#x27;post/RenderPass.js&#x27;;
+import { UnrealBloomPass } from
+  &#x27;post/UnrealBloomPass.js&#x27;;
+import { OutputPass } from
+  &#x27;post/OutputPass.js&#x27;;
+const { sin, cos, exp, sqrt, log, tanh,
+  random, floor, min, max, PI } = Math;
+const gauss = () =&gt; sqrt(-2 * log(
+  1 - random())) * cos(2 * PI * random());
+const ease = (x) =&gt; { x = min(1,
+  max(0, x)); return x * x * (3 - 2*x); };
 
-NAME, LR = &quot;Sofia&quot;, .0003
-r = random.default_rng(7)
-y, x = mgrid[.5:-.5:60j, -1:1:150j]
-X = c_[x.ravel(), y.ravel()]
-ink = T((0, 0), NAME, prop={&quot;weight&quot;: 900})
-v = ink.vertices; s = 1.8 / ptp(v[:, 0])
-o = (v.min(0) + v.max(0)) / 2 * s
-want = ink.contains_points((X + o) / s) * 1.
-B = r.normal(0, 4, (2, 64)) * pi   # wiggles
-F = c_[sin(X @ B), cos(X @ B)]
-W = [r.normal(0, .3, (128, 96)), zeros(96),
-     r.normal(0, .3, (96, 1)), zeros(1)]
-M, V = [0 * w for w in W], [0 * w for w in W]
-out, acc, top = 0 * want, 0, 999
+const NAME = &#x27;you&#x27;; // try a name
+const RATE = .01, BATCH = 256;
+export const FRAMES = 300; // 10 s
+const NX = 190, NY = 150; // the lights
+const WIDE = 3.04, DEEP = 2.4;
+const WIPE = [86, 285]; // memory gone
+const KNOWS = 180; // the heart starts
 
-def frame(f):
-    global out, acc, top
-    out = want if f &lt; 20 else learn()  # end
-    acc = 100 * mean((out &gt; .5) == want)
-    if acc &gt; 99.5 and top &gt; f &gt; 19: top = f
-    show(f); plt.pause(1 / 30)
-def learn():
-    h = tanh(F @ W[0] + W[1])
-    p = 1 / (1 + exp(-h @ W[2] - W[3]))[:, 0]
-    d = (p - want)[:, None] / len(X)   # error
-    dh = d @ W[2].T * (1 - h * h)
-    G = F.T @ dh, dh.sum(0), h.T @ d, d.sum(0)
-    for i, g in enumerate(G):        # Adam
-        M[i] = .9 * M[i] + .1 * g
-        V[i] = .999 * V[i] + .001 * g * g
-        W[i] -= LR * M[i] / (V[i]**.5 + 1e-8)
-    return p
-def cam(f):                # 3D -&gt; screen
-    t = interp(f, (0,60,180,250), (0,0,.6,.1))
-    x, y = X.T; z = .3 * out   # ink rises
-    w = (y + 1j * z) * exp(1j * t)   # tilt
-    k = 3 / (3 - w.imag)
-    return c_[x * k, w.real * k], k
+// what we show it: one word, in ink
+const CW = 760, CH = 600;
+function lesson(heart) {
+  const c = document.createElement(
+    &#x27;canvas&#x27;);
+  c.width = CW; c.height = CH;
+  const g = c.getContext(&#x27;2d&#x27;,
+    { willReadFrequently: true });
+  g.fillRect(0, 0, CW, CH); // black page
+  const word = NAME.replace(/i/, &#x27;ı&#x27;);
+  const font = (s) =&gt; g.font = &#x27;900 &#x27; +
+    s + &#x27;px Inter, &quot;Arial Black&quot;, &#x27; +
+    &#x27;Arial, sans-serif&#x27;;
+  font(100);
+  const s = min(230, 100 * 500 /
+    g.measureText(word).width);
+  font(s);
+  const wide = g.measureText(word).width;
+  const ink = g.measureText(word);
+  const x0 = (CW - wide) / 2, y0 = 385 +
+    .6 * ink.actualBoundingBoxDescent;
+  g.shadowBlur = 10; // soft edges only:
+  g.shadowOffsetX = CW; // the ink itself
+  g.translate(-CW, 0); // is off the page
+  g.fillStyle = g.shadowColor = &#x27;#f00&#x27;;
+  g.fillText(word, x0, y0);
+  const k = NAME.indexOf(&#x27;i&#x27;);
+  const to = (n) =&gt; g.measureText(
+    word.slice(0, n)).width;
+  const x = k &lt; 0 ? CW / 2 :
+    x0 + (to(k) + to(k + 1)) / 2;
+  const y = k &lt; 0 ? y0 - .24 * s -
+    ink.actualBoundingBoxAscent :
+    y0 - .78 * s;
+  // this time, with a heart
+  if (heart) {
+    const r = s * .22;
+    g.fillStyle = g.shadowColor = &#x27;#ff0&#x27;;
+    g.beginPath();
+    g.moveTo(x, y + r);
+    g.bezierCurveTo(x - 2.4 * r, y - r,
+      x - r, y - 2.4 * r, x, y - .9 * r);
+    g.bezierCurveTo(x + r, y - 2.4 * r,
+      x + 2.4 * r, y - r, x, y + r);
+    g.fill();
+  } else if (k &gt;= 0) {
+    g.fillRect(x - s * .1, y - s * .08,
+      s * .2, s * .16);
+  }
+  const px = g.getImageData(0, 0, CW, CH);
+  return [px.data, x, y];
+}
+const [plain] = lesson(false);
+const [sweet, HX, HY] = lesson(true);
 
-def show(f):
-    s, k = cam(f)
-    c = plt.cm.magma(.15 + .85 * out)
-    pop = 1 + 2 * exp(-(f - top)**2 / 30)
-    for a, z in (dot, 6), (glow, 60):
-        a.set_offsets(s); a.set_color(c)
-        a.set_sizes(z * k * pop * (.1 + out))
+// its whole memory: 4194 numbers
+const J = 64, H = 32, L = J + 1;
+const size = 4 * L * (H + 1);
+const at = (j, k) =&gt; 4 * (k * L + j);
+function blank() {
+  const w = new Float32Array(size);
+  for (let k = 0; k &lt; H; k++) {
+    for (let j = 0; j &lt; J; j++) {
+      w[at(j, k)] = .3 * gauss();
+      w[at(j, k) + 1] = .3 * gauss();
+    }
+    w[at(J, k) + 1] = .45 * gauss();
+    w[at(J, k) + 2] = .1 * gauss();
+  }
+  w[at(J, H)] = -.7;
+  w[at(J, H) + 1] = -2;
+  return w;
+}
+const wave = Array.from({ length: J },
+  () =&gt; [12 * gauss(), 12 * gauss()]);
+const first = blank(), other = blank();
+const net = first.slice();
+let M = net.map(() =&gt; 0);
+let V = net.map(() =&gt; 0);
+for (const w of [first, other, net])
+  wave.forEach(([a, b], j) =&gt;
+    w.set([a, b], at(j, H)));
 
-plt.figure(0, (4, 3.8), facecolor=&quot;#0b0a10&quot;)
-ax = plt.axes((0, 0, 1, 1)); ax.axis(&quot;off&quot;)
-ax.axis([-1.15, 1.15, -.97, 1.21])
-glow = ax.scatter(*X.T, alpha=.05, lw=0)
-dot = ax.scatter(*X.T, lw=0)
-for f in range(360): frame(f)
-plt.show()
-</pre>
-<p>Run it: install Python 3, then <code>pip install numpy matplotlib</code>, save the code as
-<code>ai_name.py</code> and run <code>python ai_name.py</code>. A window opens and the
-drawing plays.</p>
+const h = new Float32Array(H);
+const S = new Float32Array(2 * J);
+const G = new Float32Array(size);
+
+// guess, compare, nudge every number
+let know = 0, step = 0;
+function learn(ink, study = true) {
+  G.fill(0);
+  let err = 0, sum = 0, sq = 0;
+  for (let n = 0; n &lt; BATCH; n++) {
+    const cx = floor(random() * CW);
+    const cy = floor(random() * CH);
+    const i = 4 * (cy * CW + cx);
+    const want = ink[i] / 255;
+    const red = ink[i + 1] / 255;
+    const x = (cx / CW - .5) * WIDE;
+    const y = (.5 - cy / CH) * DEEP;
+    for (let j = 0; j &lt; J; j++) {
+      const a = wave[j][0] * x +
+        wave[j][1] * y;
+      S[2 * j] = sin(a);
+      S[2 * j + 1] = cos(a);
+    }
+    let o = net[at(J, H)];
+    let q = net[at(J, H) + 1];
+    for (let k = 0; k &lt; H; k++) {
+      let z = net[at(J, k)];
+      for (let j = 0, p = at(0, k); j &lt; J;
+        j++, p += 4) z += S[2 * j] *
+        net[p] + S[2 * j + 1] * net[p + 1];
+      h[k] = tanh(z);
+      o += h[k] * net[at(J, k) + 1];
+      q += h[k] * net[at(J, k) + 2];
+    }
+    const guess = 1 / (1 + exp(-o));
+    const d = (guess - want) / BATCH;
+    const e = (1 / (1 + exp(-q)) - red) /
+      BATCH;
+    err += (guess - want) ** 2;
+    sum += want; sq += want * want;
+    G[at(J, H)] += d;
+    G[at(J, H) + 1] += e;
+    for (let k = 0; k &lt; H; k++) {
+      const u = at(J, k);
+      G[u + 1] += d * h[k];
+      G[u + 2] += e * h[k];
+      const t = (1 - h[k] * h[k]) *
+        (d * net[u + 1] + e * net[u + 2]);
+      G[u] += t;
+      for (let j = 0, p = at(0, k); j &lt; J;
+        j++, p += 4) {
+        G[p] += t * S[2 * j];
+        G[p + 1] += t * S[2 * j + 1];
+      }
+    }
+  }
+  const score = max(0, 100 * (1 - err /
+    (sq - sum * sum / BATCH)));
+  if (!study) return score;
+  step++; // Adam
+  const lr = RATE * sqrt(1 -
+    .999 ** step) / (1 - .9 ** step);
+  for (let i = 0; i &lt; size; i++) {
+    M[i] += .1 * (G[i] - M[i]);
+    V[i] += .001 * (G[i]*G[i] - V[i]);
+    net[i] -= lr * M[i] /
+      (sqrt(V[i]) + 1e-8);
+  }
+  return score;
+}
+
+// only a test: it answers, learns nothing
+function test(ink) {
+  let sum = 0;
+  for (let i = 0; i &lt; 12; i++)
+    sum += learn(ink, false);
+  return sum / 12;
+}
+// 18 lessons before the camera rolls
+for (let i = 0; i &lt; 18; i++) learn(plain);
+first.set(net);
+know = test(plain);
+M.fill(0); V.fill(0); step = 0;
+
+// wipe its memory: back to random
+let old = null;
+function wipe(f, noise) {
+  if (f &lt;= 0) old = net.slice();
+  const u = ease(f / 14);
+  for (let i = 0; i &lt; size; i++)
+    net[i] = old[i] + u *
+      (noise[i] - old[i]);
+  M.fill(0); V.fill(0); step = 0;
+}
+
+const W = innerWidth, HH = innerHeight;
+const gl = new THREE.WebGLRenderer(
+  { antialias: true });
+gl.setSize(W, HH);
+gl.toneMapping =
+  THREE.ACESFilmicToneMapping;
+document.body.append(gl.domElement);
+const NIGHT = new THREE.Color(0x05040a);
+const scene = new THREE.Scene();
+scene.background = NIGHT;
+const camera =
+  new THREE.PerspectiveCamera(
+    34, W / HH, .05, 20);
+
+// 28500 lights ask: am I in the word?
+const brain = new THREE.DataTexture(
+  net, L, H + 1, THREE.RGBAFormat,
+  THREE.FloatType);
+const ask = new THREE.ShaderMaterial({
+  glslVersion: THREE.GLSL3,
+  uniforms: { brain: { value: brain } },
+  vertexShader: `out vec2 p;
+  void main() {
+    p = position.xy * vec2(${WIDE / 2},
+      ${DEEP / 2});
+    gl_Position = vec4(position.xy, 0., 1.);
+  }`,
+  fragmentShader: `precision highp float;
+  uniform highp sampler2D brain;
+  in vec2 p; out vec4 yes;
+  vec4 w(int j, int k) {
+    return texelFetch(brain, ivec2(j, k), 0);
+  }
+  void main() {
+    vec2 S[${J}]; vec2 o = w(${J}, ${H}).xy;
+    for (int j = 0; j &lt; ${J}; j++) {
+      float a = dot(w(j, ${H}).xy, p);
+      S[j] = vec2(sin(a), cos(a));
+    }
+    for (int k = 0; k &lt; ${H}; k++) {
+      vec4 e = w(${J}, k); float z = e.x;
+      for (int j = 0; j &lt; ${J}; j++)
+        z += dot(w(j, k).xy, S[j]);
+      o += tanh(z) * e.yz;
+    }
+    yes = vec4(1. / (1. + exp(-o)), 0., 1.);
+  }` });
+const said = new THREE.WebGLRenderTarget(
+  NX, NY, { type: THREE.HalfFloatType,
+    minFilter: THREE.NearestFilter,
+    magFilter: THREE.NearestFilter,
+    depthBuffer: false });
+const quad = new THREE.Mesh(
+  new THREE.PlaneGeometry(2, 2), ask);
+quad.frustumCulled = false;
+const room = new THREE.Scene().add(quad);
+
+// a yes rises and glows, a no stays dark
+const box = new THREE.BoxGeometry(1, 1, 1)
+  .translate(0, 0, .5);
+const pillars =
+  new THREE.InstancedBufferGeometry();
+pillars.index = box.index;
+pillars.attributes = box.attributes;
+pillars.instanceCount = NX * NY;
+const look = { said: { value: null },
+  ring: { value: -1 }, warm: { value: 0 },
+  beat: { value: 0 },
+  heart: { value: new THREE.Vector2(
+    (HX / CW - .5) * WIDE,
+    (.5 - HY / CH) * DEEP) } };
+const lights = new THREE.Mesh(pillars,
+  new THREE.ShaderMaterial({
+  glslVersion: THREE.GLSL3,
+  uniforms: look,
+  vertexShader: `
+  uniform sampler2D said;
+  uniform vec2 heart;
+  uniform float ring, beat, warm;
+  out vec3 n; out vec2 a; out float up;
+  out float far, lit, edge;
+  void main() {
+    ivec2 c = ivec2(gl_InstanceID % ${NX},
+      gl_InstanceID / ${NX});
+    a = texelFetch(said, c, 0).rg;
+    vec2 g = vec2(${WIDE}, ${DEEP}) /
+      vec2(${NX}., ${NY}.);
+    vec2 q = (vec2(c) + .5) * g -
+      vec2(${WIDE / 2}, ${DEEP / 2});
+    float d = distance(q, heart);
+    lit = ring &lt; 0. ? 0. :
+      exp(-pow((d - ring) / .09, 2.)) *
+      exp(-ring * .7) *
+      smoothstep(.05, .35, ring);
+    float z = .012 + (.24 + .03 * warm) *
+      a.x * a.x + .12 * lit +
+      .07 * beat * a.x * a.y;
+    up = position.z; n = normal;
+    vec2 e = vec2(${WIDE / 2}, ${DEEP / 2})
+      - abs(q);
+    edge = smoothstep(0., .4, min(e.x, e.y));
+    vec4 v = viewMatrix * vec4(q +
+      position.xy * g * .74,
+      position.z * z, 1.);
+    far = -v.z;
+    gl_Position = projectionMatrix * v;
+  }`,
+  fragmentShader: `precision highp float;
+  uniform float warm, beat;
+  in vec3 n; in vec2 a; in float up;
+  in float far, lit, edge; out vec4 rgb;
+  void main() {
+    float y = a.x;
+    vec3 no = vec3(.012, .016, .05);
+    vec3 cold = mix(vec3(.10, .03, .70),
+      vec3(.08, .62, 1.25), y * y);
+    vec3 rose = mix(vec3(.42, .02, .40),
+      vec3(1.35, .50, .16), y * y);
+    vec3 c = mix(cold, rose, warm);
+    c = mix(c, vec3(1.7, .02, .12),
+      a.y * y * warm);
+    c *= 1. + 1.2 * beat * a.y;
+    c = mix(no, c, smoothstep(.12, .8, y));
+    c += lit * vec3(1.1, .22, .3);
+    float side = n.z &gt; .5 ? 1. :
+      (.16 + .5 * up * up) *
+      (.75 + .25 * n.x);
+    rgb = vec4(c * side * edge *
+      exp(-.1 * far), 1.);
+  }` }));
+lights.frustumCulled = false;
+scene.add(lights);
+
+const fx = new EffectComposer(gl);
+fx.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(
+  new THREE.Vector2(W, HH), .5, .5, .35);
+fx.addPass(bloom);
+fx.addPass(new OutputPass());
+
+// low over the city, up to read, round it
+function mix(f, keys) {
+  let i = 0;
+  while (i &lt; keys.length - 2 &amp;&amp;
+    f &gt; keys[i + 1][0]) i++;
+  const [a, b] = [keys[i], keys[i + 1]];
+  const u = ease((f - a[0]) /
+    (b[0] - a[0]));
+  return a.map((x, k) =&gt;
+    x + (b[k] - x) * u);
+}
+const SHOT = [ // frame tilt turn dist y
+  [0, 48, -12, 3.1, .1],
+  [50, 16, 0, 4.2, .2],
+  [88, 26, 6, 4, .26],
+  [180, 35, 9, 4.1, .34],
+  [280, 33, -9, 4.1, .42],
+  [FRAMES, 48, -12, 3.1, .1]];
+function fly(f) {
+  const [, t, r, d, y] = mix(f, SHOT);
+  const a = t * PI / 180, b = r * PI / 180;
+  camera.up.set(0, cos(a), sin(a));
+  const T = new THREE.Vector3(0, y, .05);
+  camera.position.set(
+    d * sin(a) * sin(b),
+    y - d * sin(a) * cos(b), d * cos(a));
+  camera.up.set(0, 0, 1);
+  if (t &lt; 1) camera.up.set(0, 1, 0);
+  camera.lookAt(T);
+}
+
+// it knows: the heart beats, 63 a minute
+const BEAT = 28.5;
+function heartbeat(f) {
+  const [A, B] = WIPE, t = f - KNOWS;
+  look.warm.value = ease((f - A - 6) / 34) -
+    ease((f - B) / 13);
+  const on = t &gt;= 0 &amp;&amp; f &lt; B;
+  look.ring.value = on ? t % BEAT / 15 : -1;
+  look.beat.value = on ?
+    exp(-(t % BEAT) / 6) : 0;
+}
+function think() {
+  brain.needsUpdate = true;
+  gl.setRenderTarget(said);
+  gl.render(room, camera);
+  gl.setRenderTarget(null);
+  look.said.value = said.texture;
+}
+
+const pace = (t) =&gt; t &lt; 24 ? 1 :
+  t &lt; 40 ? 2 : 5; // lessons per frame
+export function frame(f) {
+  const [A, B] = WIPE;
+  const t = f &lt; A ? f : f - A - 19;
+  const name = f &lt; A || f &gt; B + 6 ?
+    plain : sweet;
+  if (f &gt;= B) wipe(f - B, first);
+  else if (f &gt;= A &amp;&amp; f &lt; A + 15)
+    wipe(f - A, other);
+  else if (t &gt; 0)
+    for (let i = 0; i &lt; pace(t); i++)
+      know += .1 * (learn(name) - know);
+  if (t &lt;= 0 || f &gt;= B)
+    know += .7 * (test(name) - know);
+  heartbeat(f);
+  think();
+  fly(f);
+  fx.render();
+  return { know };
+}
+</textarea>
+<script>
+const SABLON = "<!DOCTYPE html><html><head><meta charset=\"utf-8\">\n<style>html,body{margin:0;height:100%;background:#0b0a10;overflow:hidden}canvas{display:block}\n#h{position:fixed;left:8px;bottom:8px;color:#ff8a8a;font:12px monospace;white-space:pre-wrap}\n#b{position:fixed;inset:0;display:grid;place-items:center;color:#8a90a2;font:15px system-ui,sans-serif}<\/style>\n<style>@font-face{font-family:Inter;font-weight:100 900;src:url('https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5/files/inter-latin-wght-normal.woff2')}<\/style>\n<script type=\"importmap\">{\"imports\": {\"three\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js\", \"three/addons/\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/\", \"post/\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/postprocessing/\"}}<\/script>\n<script>(function(){let s=60>>>0;Math.random=function(){s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);\nt=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}})();<\/script>\n<script type=\"module\">\ntry {\n  const kod = parent.document.getElementById('k').value;\n  if (kod.includes('px Inter')) await Promise.race([document.fonts.load('900 100px Inter'), new Promise((r) => setTimeout(r, 3000))]).catch(() => 0);\n  const m = await import(URL.createObjectURL(new Blob([kod], {type: 'text/javascript'})));\n  let f = 0, t0 = null;                       // 30 kare/sn: reelle ayn\u0131 h\u0131z\n  const adim = (t) => {\n    if (t0 === null) t0 = t;\n    let n = 0;                                // yava\u015f telefonda yeti\u015fmeye \u00e7al\u0131\u015f\u0131p donmas\u0131n: yava\u015f ama ak\u0131c\u0131\n    while (f < m.FRAMES && f <= (t - t0) * 0.03 && n++ < 2) { m.frame(f); f++; }\n    if (f <= (t - t0) * 0.03) t0 = t - f / 0.03;\n    if (f < m.FRAMES) requestAnimationFrame(adim);\n    document.getElementById('b')?.remove();   // ilk kare \u00e7izildi (a\u011f\u0131r sahne telefonda saniyelerce kurulur)\n  };\n  requestAnimationFrame(adim);\n  // kod sayfas\u0131n\u0131n s\u00fcrg\u00fcleri (reel.json `surgu`): program\u0131n d\u0131\u015fa a\u00e7t\u0131\u011f\u0131 i\u015flevi \u00e7a\u011f\u0131r\u0131r, son kareyi yeniden \u00e7izer\n  addEventListener('message', (e) => {\n    const d = e.data;\n    if (!d || typeof m[d.islev] !== 'function') return;\n    m[d.islev](...d.args);\n    if (f >= m.FRAMES) m.frame(m.FRAMES - 1);\n  });\n} catch (e) { document.getElementById('b')?.remove();\n  document.body.insertAdjacentHTML('beforeend', '<div id=h><\/div>'); h.textContent = String(e); }\n<\/script><\/head><body><div id=\"b\">building the scene\u2026<\/div><\/body><\/html>", ILK = "// in60lines #08\n// I wipe its memory. It learns you again.\nimport * as THREE from 'three';\nimport { EffectComposer } from\n  'post/EffectComposer.js';\nimport { RenderPass } from\n  'post/RenderPass.js';\nimport { UnrealBloomPass } from\n  'post/UnrealBloomPass.js';\nimport { OutputPass } from\n  'post/OutputPass.js';\nconst { sin, cos, exp, sqrt, log, tanh,\n  random, floor, min, max, PI } = Math;\nconst gauss = () => sqrt(-2 * log(\n  1 - random())) * cos(2 * PI * random());\nconst ease = (x) => { x = min(1,\n  max(0, x)); return x * x * (3 - 2*x); };\n\nconst NAME = 'you'; // try a name\nconst RATE = .01, BATCH = 256;\nexport const FRAMES = 300; // 10 s\nconst NX = 190, NY = 150; // the lights\nconst WIDE = 3.04, DEEP = 2.4;\nconst WIPE = [86, 285]; // memory gone\nconst KNOWS = 180; // the heart starts\n\n// what we show it: one word, in ink\nconst CW = 760, CH = 600;\nfunction lesson(heart) {\n  const c = document.createElement(\n    'canvas');\n  c.width = CW; c.height = CH;\n  const g = c.getContext('2d',\n    { willReadFrequently: true });\n  g.fillRect(0, 0, CW, CH); // black page\n  const word = NAME.replace(/i/, '\u0131');\n  const font = (s) => g.font = '900 ' +\n    s + 'px Inter, \"Arial Black\", ' +\n    'Arial, sans-serif';\n  font(100);\n  const s = min(230, 100 * 500 /\n    g.measureText(word).width);\n  font(s);\n  const wide = g.measureText(word).width;\n  const ink = g.measureText(word);\n  const x0 = (CW - wide) / 2, y0 = 385 +\n    .6 * ink.actualBoundingBoxDescent;\n  g.shadowBlur = 10; // soft edges only:\n  g.shadowOffsetX = CW; // the ink itself\n  g.translate(-CW, 0); // is off the page\n  g.fillStyle = g.shadowColor = '#f00';\n  g.fillText(word, x0, y0);\n  const k = NAME.indexOf('i');\n  const to = (n) => g.measureText(\n    word.slice(0, n)).width;\n  const x = k < 0 ? CW / 2 :\n    x0 + (to(k) + to(k + 1)) / 2;\n  const y = k < 0 ? y0 - .24 * s -\n    ink.actualBoundingBoxAscent :\n    y0 - .78 * s;\n  // this time, with a heart\n  if (heart) {\n    const r = s * .22;\n    g.fillStyle = g.shadowColor = '#ff0';\n    g.beginPath();\n    g.moveTo(x, y + r);\n    g.bezierCurveTo(x - 2.4 * r, y - r,\n      x - r, y - 2.4 * r, x, y - .9 * r);\n    g.bezierCurveTo(x + r, y - 2.4 * r,\n      x + 2.4 * r, y - r, x, y + r);\n    g.fill();\n  } else if (k >= 0) {\n    g.fillRect(x - s * .1, y - s * .08,\n      s * .2, s * .16);\n  }\n  const px = g.getImageData(0, 0, CW, CH);\n  return [px.data, x, y];\n}\nconst [plain] = lesson(false);\nconst [sweet, HX, HY] = lesson(true);\n\n// its whole memory: 4194 numbers\nconst J = 64, H = 32, L = J + 1;\nconst size = 4 * L * (H + 1);\nconst at = (j, k) => 4 * (k * L + j);\nfunction blank() {\n  const w = new Float32Array(size);\n  for (let k = 0; k < H; k++) {\n    for (let j = 0; j < J; j++) {\n      w[at(j, k)] = .3 * gauss();\n      w[at(j, k) + 1] = .3 * gauss();\n    }\n    w[at(J, k) + 1] = .45 * gauss();\n    w[at(J, k) + 2] = .1 * gauss();\n  }\n  w[at(J, H)] = -.7;\n  w[at(J, H) + 1] = -2;\n  return w;\n}\nconst wave = Array.from({ length: J },\n  () => [12 * gauss(), 12 * gauss()]);\nconst first = blank(), other = blank();\nconst net = first.slice();\nlet M = net.map(() => 0);\nlet V = net.map(() => 0);\nfor (const w of [first, other, net])\n  wave.forEach(([a, b], j) =>\n    w.set([a, b], at(j, H)));\n\nconst h = new Float32Array(H);\nconst S = new Float32Array(2 * J);\nconst G = new Float32Array(size);\n\n// guess, compare, nudge every number\nlet know = 0, step = 0;\nfunction learn(ink, study = true) {\n  G.fill(0);\n  let err = 0, sum = 0, sq = 0;\n  for (let n = 0; n < BATCH; n++) {\n    const cx = floor(random() * CW);\n    const cy = floor(random() * CH);\n    const i = 4 * (cy * CW + cx);\n    const want = ink[i] / 255;\n    const red = ink[i + 1] / 255;\n    const x = (cx / CW - .5) * WIDE;\n    const y = (.5 - cy / CH) * DEEP;\n    for (let j = 0; j < J; j++) {\n      const a = wave[j][0] * x +\n        wave[j][1] * y;\n      S[2 * j] = sin(a);\n      S[2 * j + 1] = cos(a);\n    }\n    let o = net[at(J, H)];\n    let q = net[at(J, H) + 1];\n    for (let k = 0; k < H; k++) {\n      let z = net[at(J, k)];\n      for (let j = 0, p = at(0, k); j < J;\n        j++, p += 4) z += S[2 * j] *\n        net[p] + S[2 * j + 1] * net[p + 1];\n      h[k] = tanh(z);\n      o += h[k] * net[at(J, k) + 1];\n      q += h[k] * net[at(J, k) + 2];\n    }\n    const guess = 1 / (1 + exp(-o));\n    const d = (guess - want) / BATCH;\n    const e = (1 / (1 + exp(-q)) - red) /\n      BATCH;\n    err += (guess - want) ** 2;\n    sum += want; sq += want * want;\n    G[at(J, H)] += d;\n    G[at(J, H) + 1] += e;\n    for (let k = 0; k < H; k++) {\n      const u = at(J, k);\n      G[u + 1] += d * h[k];\n      G[u + 2] += e * h[k];\n      const t = (1 - h[k] * h[k]) *\n        (d * net[u + 1] + e * net[u + 2]);\n      G[u] += t;\n      for (let j = 0, p = at(0, k); j < J;\n        j++, p += 4) {\n        G[p] += t * S[2 * j];\n        G[p + 1] += t * S[2 * j + 1];\n      }\n    }\n  }\n  const score = max(0, 100 * (1 - err /\n    (sq - sum * sum / BATCH)));\n  if (!study) return score;\n  step++; // Adam\n  const lr = RATE * sqrt(1 -\n    .999 ** step) / (1 - .9 ** step);\n  for (let i = 0; i < size; i++) {\n    M[i] += .1 * (G[i] - M[i]);\n    V[i] += .001 * (G[i]*G[i] - V[i]);\n    net[i] -= lr * M[i] /\n      (sqrt(V[i]) + 1e-8);\n  }\n  return score;\n}\n\n// only a test: it answers, learns nothing\nfunction test(ink) {\n  let sum = 0;\n  for (let i = 0; i < 12; i++)\n    sum += learn(ink, false);\n  return sum / 12;\n}\n// 18 lessons before the camera rolls\nfor (let i = 0; i < 18; i++) learn(plain);\nfirst.set(net);\nknow = test(plain);\nM.fill(0); V.fill(0); step = 0;\n\n// wipe its memory: back to random\nlet old = null;\nfunction wipe(f, noise) {\n  if (f <= 0) old = net.slice();\n  const u = ease(f / 14);\n  for (let i = 0; i < size; i++)\n    net[i] = old[i] + u *\n      (noise[i] - old[i]);\n  M.fill(0); V.fill(0); step = 0;\n}\n\nconst W = innerWidth, HH = innerHeight;\nconst gl = new THREE.WebGLRenderer(\n  { antialias: true });\ngl.setSize(W, HH);\ngl.toneMapping =\n  THREE.ACESFilmicToneMapping;\ndocument.body.append(gl.domElement);\nconst NIGHT = new THREE.Color(0x05040a);\nconst scene = new THREE.Scene();\nscene.background = NIGHT;\nconst camera =\n  new THREE.PerspectiveCamera(\n    34, W / HH, .05, 20);\n\n// 28500 lights ask: am I in the word?\nconst brain = new THREE.DataTexture(\n  net, L, H + 1, THREE.RGBAFormat,\n  THREE.FloatType);\nconst ask = new THREE.ShaderMaterial({\n  glslVersion: THREE.GLSL3,\n  uniforms: { brain: { value: brain } },\n  vertexShader: `out vec2 p;\n  void main() {\n    p = position.xy * vec2(${WIDE / 2},\n      ${DEEP / 2});\n    gl_Position = vec4(position.xy, 0., 1.);\n  }`,\n  fragmentShader: `precision highp float;\n  uniform highp sampler2D brain;\n  in vec2 p; out vec4 yes;\n  vec4 w(int j, int k) {\n    return texelFetch(brain, ivec2(j, k), 0);\n  }\n  void main() {\n    vec2 S[${J}]; vec2 o = w(${J}, ${H}).xy;\n    for (int j = 0; j < ${J}; j++) {\n      float a = dot(w(j, ${H}).xy, p);\n      S[j] = vec2(sin(a), cos(a));\n    }\n    for (int k = 0; k < ${H}; k++) {\n      vec4 e = w(${J}, k); float z = e.x;\n      for (int j = 0; j < ${J}; j++)\n        z += dot(w(j, k).xy, S[j]);\n      o += tanh(z) * e.yz;\n    }\n    yes = vec4(1. / (1. + exp(-o)), 0., 1.);\n  }` });\nconst said = new THREE.WebGLRenderTarget(\n  NX, NY, { type: THREE.HalfFloatType,\n    minFilter: THREE.NearestFilter,\n    magFilter: THREE.NearestFilter,\n    depthBuffer: false });\nconst quad = new THREE.Mesh(\n  new THREE.PlaneGeometry(2, 2), ask);\nquad.frustumCulled = false;\nconst room = new THREE.Scene().add(quad);\n\n// a yes rises and glows, a no stays dark\nconst box = new THREE.BoxGeometry(1, 1, 1)\n  .translate(0, 0, .5);\nconst pillars =\n  new THREE.InstancedBufferGeometry();\npillars.index = box.index;\npillars.attributes = box.attributes;\npillars.instanceCount = NX * NY;\nconst look = { said: { value: null },\n  ring: { value: -1 }, warm: { value: 0 },\n  beat: { value: 0 },\n  heart: { value: new THREE.Vector2(\n    (HX / CW - .5) * WIDE,\n    (.5 - HY / CH) * DEEP) } };\nconst lights = new THREE.Mesh(pillars,\n  new THREE.ShaderMaterial({\n  glslVersion: THREE.GLSL3,\n  uniforms: look,\n  vertexShader: `\n  uniform sampler2D said;\n  uniform vec2 heart;\n  uniform float ring, beat, warm;\n  out vec3 n; out vec2 a; out float up;\n  out float far, lit, edge;\n  void main() {\n    ivec2 c = ivec2(gl_InstanceID % ${NX},\n      gl_InstanceID / ${NX});\n    a = texelFetch(said, c, 0).rg;\n    vec2 g = vec2(${WIDE}, ${DEEP}) /\n      vec2(${NX}., ${NY}.);\n    vec2 q = (vec2(c) + .5) * g -\n      vec2(${WIDE / 2}, ${DEEP / 2});\n    float d = distance(q, heart);\n    lit = ring < 0. ? 0. :\n      exp(-pow((d - ring) / .09, 2.)) *\n      exp(-ring * .7) *\n      smoothstep(.05, .35, ring);\n    float z = .012 + (.24 + .03 * warm) *\n      a.x * a.x + .12 * lit +\n      .07 * beat * a.x * a.y;\n    up = position.z; n = normal;\n    vec2 e = vec2(${WIDE / 2}, ${DEEP / 2})\n      - abs(q);\n    edge = smoothstep(0., .4, min(e.x, e.y));\n    vec4 v = viewMatrix * vec4(q +\n      position.xy * g * .74,\n      position.z * z, 1.);\n    far = -v.z;\n    gl_Position = projectionMatrix * v;\n  }`,\n  fragmentShader: `precision highp float;\n  uniform float warm, beat;\n  in vec3 n; in vec2 a; in float up;\n  in float far, lit, edge; out vec4 rgb;\n  void main() {\n    float y = a.x;\n    vec3 no = vec3(.012, .016, .05);\n    vec3 cold = mix(vec3(.10, .03, .70),\n      vec3(.08, .62, 1.25), y * y);\n    vec3 rose = mix(vec3(.42, .02, .40),\n      vec3(1.35, .50, .16), y * y);\n    vec3 c = mix(cold, rose, warm);\n    c = mix(c, vec3(1.7, .02, .12),\n      a.y * y * warm);\n    c *= 1. + 1.2 * beat * a.y;\n    c = mix(no, c, smoothstep(.12, .8, y));\n    c += lit * vec3(1.1, .22, .3);\n    float side = n.z > .5 ? 1. :\n      (.16 + .5 * up * up) *\n      (.75 + .25 * n.x);\n    rgb = vec4(c * side * edge *\n      exp(-.1 * far), 1.);\n  }` }));\nlights.frustumCulled = false;\nscene.add(lights);\n\nconst fx = new EffectComposer(gl);\nfx.addPass(new RenderPass(scene, camera));\nconst bloom = new UnrealBloomPass(\n  new THREE.Vector2(W, HH), .5, .5, .35);\nfx.addPass(bloom);\nfx.addPass(new OutputPass());\n\n// low over the city, up to read, round it\nfunction mix(f, keys) {\n  let i = 0;\n  while (i < keys.length - 2 &&\n    f > keys[i + 1][0]) i++;\n  const [a, b] = [keys[i], keys[i + 1]];\n  const u = ease((f - a[0]) /\n    (b[0] - a[0]));\n  return a.map((x, k) =>\n    x + (b[k] - x) * u);\n}\nconst SHOT = [ // frame tilt turn dist y\n  [0, 48, -12, 3.1, .1],\n  [50, 16, 0, 4.2, .2],\n  [88, 26, 6, 4, .26],\n  [180, 35, 9, 4.1, .34],\n  [280, 33, -9, 4.1, .42],\n  [FRAMES, 48, -12, 3.1, .1]];\nfunction fly(f) {\n  const [, t, r, d, y] = mix(f, SHOT);\n  const a = t * PI / 180, b = r * PI / 180;\n  camera.up.set(0, cos(a), sin(a));\n  const T = new THREE.Vector3(0, y, .05);\n  camera.position.set(\n    d * sin(a) * sin(b),\n    y - d * sin(a) * cos(b), d * cos(a));\n  camera.up.set(0, 0, 1);\n  if (t < 1) camera.up.set(0, 1, 0);\n  camera.lookAt(T);\n}\n\n// it knows: the heart beats, 63 a minute\nconst BEAT = 28.5;\nfunction heartbeat(f) {\n  const [A, B] = WIPE, t = f - KNOWS;\n  look.warm.value = ease((f - A - 6) / 34) -\n    ease((f - B) / 13);\n  const on = t >= 0 && f < B;\n  look.ring.value = on ? t % BEAT / 15 : -1;\n  look.beat.value = on ?\n    exp(-(t % BEAT) / 6) : 0;\n}\nfunction think() {\n  brain.needsUpdate = true;\n  gl.setRenderTarget(said);\n  gl.render(room, camera);\n  gl.setRenderTarget(null);\n  look.said.value = said.texture;\n}\n\nconst pace = (t) => t < 24 ? 1 :\n  t < 40 ? 2 : 5; // lessons per frame\nexport function frame(f) {\n  const [A, B] = WIPE;\n  const t = f < A ? f : f - A - 19;\n  const name = f < A || f > B + 6 ?\n    plain : sweet;\n  if (f >= B) wipe(f - B, first);\n  else if (f >= A && f < A + 15)\n    wipe(f - A, other);\n  else if (t > 0)\n    for (let i = 0; i < pace(t); i++)\n      know += .1 * (learn(name) - know);\n  if (t <= 0 || f >= B)\n    know += .7 * (test(name) - know);\n  heartbeat(f);\n  think();\n  fly(f);\n  fx.render();\n  return { know };\n}\n";
+let n = 0;
+function calistir() { document.getElementById('v').srcdoc = SABLON + '<!-- ' + (n++) + ' -->'; }
+function adYaz(e) { e.preventDefault(); const k = document.getElementById('k');
+  const ad = document.getElementById('ad').value.replace(/['"`\\<>$]/g, '').trim(); if (!ad) return;
+  k.value = k.value.replace(/const NAME = '[^']*'/, () => "const NAME = '" + ad + "'"); calistir(); }
+function geri() { document.getElementById('k').value = ILK; calistir(); }
+calistir();
+</script>
 <p class="alt">License: 0BSD (use it for anything). Keeping the first line is a kind request, not a condition.
 More: <a href="../">all programs</a>.</p>
 </body></html>

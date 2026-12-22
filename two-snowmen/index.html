@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Two snowmen, one bug · in60lines</title>
+<style>
+body{background:#0b0a10;color:#d7dae2;font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:24px}
+h1{font-size:22px;margin:0 0 4px} .alt{color:#8a90a2;margin:0 0 18px}
+iframe{width:100%;max-width:520px;aspect-ratio:4/4.1;border:0;border-radius:10px;display:block;background:#0b0a10}
+textarea{width:100%;box-sizing:border-box;min-height:60vh;background:#14131c;color:#d7dae2;border:0;border-radius:8px;
+padding:16px;font:14px/1.45 "JetBrains Mono",Consolas,monospace;tab-size:2}
+button{background:#ffc45c;color:#0b0a10;border:0;border-radius:6px;padding:8px 16px;font-weight:600;cursor:pointer;
+margin:12px 8px 12px 0}
+code{color:#c3e88d} a{color:#82aaff}
+</style></head><body>
+<h1>Two snowmen, one bug</h1>
+<p class="alt">881 lines of JavaScript (three.js) · <code>two_snowmen.js</code> · running live below</p>
+<iframe id="v" title="the program, running"></iframe>
+<p><button onclick="calistir()">▶ Run</button><button onclick="geri()">Reset code</button>
+<button onclick="navigator.clipboard.writeText(document.getElementById('k').value);this.textContent='Copied'">Copy code</button></p>
+<p><b>Fix the bug: find &quot;const arms = undefined&quot; near the end, change undefined to true, press Run.</b></p>
+<p class="alt">This is the exact program from the reel. Change a number (try the ones in CAPITALS), press Run, and it
+redraws in your browser. Same seed, so the first run is the reel's picture.</p>
+<textarea id="k" spellcheck="false">// in60lines #10
+// Two snowmen. One bug.
+import * as THREE from &#x27;three&#x27;;
+import { EffectComposer } from
+  &#x27;post/EffectComposer.js&#x27;;
+import { RenderPass } from
+  &#x27;post/RenderPass.js&#x27;;
+import { UnrealBloomPass } from
+  &#x27;post/UnrealBloomPass.js&#x27;;
+import { OutputPass } from
+  &#x27;post/OutputPass.js&#x27;;
+const { sin, cos, exp, sqrt, abs, sign,
+  random, floor, min, max, hypot, atan2,
+  PI } = Math;
+const V = (x, y, z) =&gt;
+  new THREE.Vector3(x, y, z);
+const UP = V(0, 1, 0), RIGHT = V(1, 0, 0);
+const FRONT = V(0, 0, 1);
+const turnBy = (axis, a) =&gt; new THREE
+  .Quaternion().setFromAxisAngle(axis, a);
+const ease = (x) =&gt; { x = min(1,
+  max(0, x)); return x * x * (3 - 2*x); };
+
+export const FRAMES = 216; // 7.2 s
+const G = 9.81; // metres, real gravity
+const FLAKES = 1500;
+const BONK = 4.4; // second of the crash
+
+// soft random bumps, the same in 3D
+const rnd = (i, j, k) =&gt; {
+  const s = sin(i * 127.1 + j * 311.7 +
+    k * 74.7) * 43758.5453;
+  return s - floor(s);
+};
+function noise(x, y, z) {
+  const i = floor(x), j = floor(y);
+  const k = floor(z);
+  const u = ease(x - i), v = ease(y - j);
+  const w = ease(z - k);
+  let n = 0;
+  for (let c = 0; c &lt; 8; c++) {
+    const a = c &amp; 1, b = c &gt;&gt; 1 &amp; 1;
+    const d = c &gt;&gt; 2;
+    n += rnd(i + a, j + b, k + d) *
+      (a ? u : 1 - u) * (b ? v : 1 - v) *
+      (d ? w : 1 - w);
+  }
+  return n - .5;
+}
+
+const W = innerWidth, H = innerHeight;
+const gl = new THREE.WebGLRenderer(
+  { antialias: true });
+gl.setSize(W, H);
+gl.shadowMap.enabled = true;
+gl.toneMapping =
+  THREE.ACESFilmicToneMapping;
+document.body.append(gl.domElement);
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x0b1430, .1);
+const camera =
+  new THREE.PerspectiveCamera(
+    26, W / H, .1, 60);
+
+// night: dark on top, a little blue below
+scene.add(new THREE.Mesh(
+  new THREE.SphereGeometry(40, 32, 24),
+  new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false,
+    vertexShader: `varying vec3 p;
+    void main() { p = position;
+      gl_Position = projectionMatrix *
+        modelViewMatrix * vec4(p, 1.); }`,
+    fragmentShader: `varying vec3 p;
+    void main() {
+      float h = normalize(p).y;
+      gl_FragColor = vec4(mix(
+        vec3(.016, .034, .11),
+        vec3(.0035, .0035, .009),
+        smoothstep(-.02, .2, h)), 1.);
+    }` })));
+
+// packed snow: grains, glints, blue edges
+const snow = new THREE.MeshStandardMaterial(
+  { color: 0xeef3ff, roughness: .92 });
+snow.onBeforeCompile = (s) =&gt; {
+  s.vertexShader = &#x27;varying vec3 vQ;\n&#x27; +
+    s.vertexShader.replace(
+      &#x27;#include &lt;begin_vertex&gt;&#x27;,
+      `#include &lt;begin_vertex&gt;
+      vQ = position;`);
+  s.fragmentShader = `varying vec3 vQ;
+  uniform mat3 normalMatrix;
+  float rn(vec3 p) { return fract(sin(dot(p,
+    vec3(127.1, 311.7, 74.7))) * 43758.5); }
+  float vn(vec3 p) {
+    vec3 i = floor(p), f = fract(p);
+    f = f * f * (3. - 2. * f);
+    vec2 e = vec2(0., 1.);
+    return mix(mix(
+      mix(rn(i), rn(i + e.yxx), f.x),
+      mix(rn(i + e.xyx), rn(i + e.yyx),
+        f.x), f.y), mix(
+      mix(rn(i + e.xxy), rn(i + e.yxy),
+        f.x),
+      mix(rn(i + e.xyy), rn(i + 1.),
+        f.x), f.y), f.z); }
+  float gr(vec3 p) { return vn(p * 42.) +
+    .5 * vn(p * 95.) + 1.6 * vn(p * 14.); }
+  ` + s.fragmentShader.replace(
+    &#x27;#include &lt;normal_fragment_maps&gt;&#x27;,
+    `vec3 e = vec3(.004, 0., 0.);
+    float g0 = gr(vQ);
+    vec3 dg = vec3(gr(vQ + e.xyy),
+      gr(vQ + e.yxy), gr(vQ + e.yyx)) - g0;
+    normal = normalize(normal -
+      normalMatrix * dg * .55);`)
+  .replace(&#x27;#include &lt;emissivemap_fragment&gt;&#x27;,
+    `float rim = pow(1. - abs(dot(normal,
+      normalize(vViewPosition))), 2.);
+    totalEmissiveRadiance +=
+      vec3(.012, .03, .085) * (.5 + rim);
+    totalEmissiveRadiance += step(.9992,
+      rn(floor(vQ * 260.))) * .5;`);
+};
+
+// a ball rolled by hand is never round
+function ball(r, seed) {
+  const skin = (v) =&gt; { // v: a direction
+    const [a, b, c] = v.toArray().map(
+      (k) =&gt; 1.5 * k + seed);
+    return v.multiplyScalar(r * (1 + .11 *
+      noise(a, b, c) + .05 * noise(
+      a * 2.7, b * 2.7, c * 2.7)));
+  };
+  const g = new THREE.SphereGeometry(
+    1, 96, 64);
+  const p = g.attributes.position;
+  for (let i = 0; i &lt; p.count; i++) {
+    const v = V().fromBufferAttribute(p, i);
+    p.setXYZ(i, ...skin(v).toArray());
+  }
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, snow);
+  m.castShadow = m.receiveShadow = true;
+  m.skin = skin;
+  return m;
+}
+const solid = (color, roughness = .8) =&gt;
+  new THREE.MeshStandardMaterial(
+    { color, roughness });
+function mesh(geometry, material, parent) {
+  const m =
+    new THREE.Mesh(geometry, material);
+  m.castShadow = m.receiveShadow = true;
+  parent?.add(m);
+  return m;
+}
+const lathe = (points, n = 48) =&gt;
+  new THREE.LatheGeometry(points.map(
+    ([x, y]) =&gt; new THREE.Vector2(x, y)), n);
+
+// a carrot, thick end at 0, tip at +z
+const orange = solid(0xff5a0a, .55);
+function carrot(length) {
+  const pts = [[0, 0]];
+  for (let i = 0; i &lt;= 30; i++) {
+    const u = i / 30;
+    pts.push([length * (.15 * (1 - u) ** .8 +
+      .005 * sin(u * 34) * (1 - u)) + 1e-4,
+      length * u]);
+  }
+  const g = lathe(pts, 24);
+  g.rotateX(PI / 2);
+  g.translate(0, 0, -length * .1);
+  return mesh(g, orange, scene);
+}
+
+const wool = (color) =&gt; solid(color, 1);
+// knitted: rows of little ribs
+function knit(g, ribs, depth, along) {
+  const p = g.attributes.position;
+  const n = g.attributes.normal;
+  const uv = g.attributes.uv;
+  for (let i = 0; i &lt; p.count; i++) {
+    const k = depth * (abs(sin(PI * ribs *
+      uv.getX(i))) - .5 + .5 * sin(
+      2 * PI * along * uv.getY(i)));
+    p.setXYZ(i, p.getX(i) + n.getX(i) * k,
+      p.getY(i) + n.getY(i) * k,
+      p.getZ(i) + n.getZ(i) * k);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+function topHat(r, head) {
+  const felt = solid(0x23232c, .7);
+  const h = new THREE.Group();
+  const a = r * .74, tall = r * 1.15;
+  mesh(lathe([[0, 0], [r * 1.22, 0],
+    [r * 1.25, .008], [r * 1.22, .018],
+    [a, .018], [a * .95, tall * .5],
+    [a * 1.04, tall - .008],
+    [a, tall], [0, tall]]), felt, h);
+  mesh(new THREE.CylinderGeometry(a * .985,
+    a * 1.02, r * .24, 48, 1, true),
+    wool(0xc2101c), h).position.y = r * .24;
+  h.position.set(0, r * .74, -r * .06);
+  h.rotation.set(-.1, 0, .1);
+  head.add(h);
+}
+function beanie(r, head) {
+  const h = new THREE.Group();
+  const blue = wool(0x1668e8);
+  mesh(knit(new THREE.SphereGeometry(
+    r * 1.07, 240, 60, 0, 2 * PI, 0,
+    PI * .5), 34, r * .035, 14), blue, h);
+  const brim = new THREE.TorusGeometry(
+    r * 1.04, r * .17, 24, 260);
+  brim.rotateX(PI / 2);
+  mesh(knitRing(brim, r), wool(0xe9efff), h);
+  const pom = new THREE.SphereGeometry(
+    r * .3, 40, 30), p =
+    pom.attributes.position;
+  for (let i = 0; i &lt; p.count; i++) {
+    const k = .84 + .32 * random();
+    p.setXYZ(i, p.getX(i) * k,
+      p.getY(i) * k, p.getZ(i) * k);
+  }
+  mesh(pom, wool(0xe9efff), h)
+    .position.y = r * 1.25;
+  h.position.y = r * .42;
+  h.rotation.set(-.16, 0, -.08);
+  head.add(h);
+}
+function knitRing(g, r) {
+  const p = g.attributes.position;
+  for (let i = 0; i &lt; p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i);
+    const k = 1 + .022 * sin(
+      atan2(z, x) * 56);
+    p.setXYZ(i, x * k, p.getY(i), z * k);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+function scarf(r, body) {
+  const red = wool(0xd4121f);
+  const s = new THREE.Group();
+  const ring = new THREE.TorusGeometry(
+    r * .7, r * .19, 24, 240);
+  ring.rotateX(PI / 2);
+  ring.scale(1, .85, 1);
+  mesh(knitRing(ring, r), red, s);
+  for (const [x, len, a] of [
+    [-.3, 1.05, -.12], [-.08, .8, .16]]) {
+    const t = new THREE.BoxGeometry(r * .32,
+      r * len, r * .1, 24, 40, 2);
+    const p = t.attributes.position;
+    for (let i = 0; i &lt; p.count; i++) {
+      const y = p.getY(i) / r + len / 2;
+      const down = len - y;
+      p.setXYZ(i, p.getX(i), p.getY(i),
+        p.getZ(i) + r * (.17 * sin(min(1.57,
+        down * 1.9)) + .012 *
+        sin(y * 62)));
+    }
+    t.computeVertexNormals();
+    const m = mesh(t, red, s);
+    m.position.set(r * x, -r * len / 2,
+      r * .84);
+    m.rotation.z = a;
+  }
+  s.position.y = r * .76;
+  body.add(s);
+}
+
+// coal on a ball: yaw, pitch from front
+const coal = solid(0x08080b, .3);
+const on = (parent, yaw, up) =&gt;
+  parent.skin(V(sin(yaw) * cos(up),
+    sin(up), cos(yaw) * cos(up)));
+function stick(parent, yaw, up, size) {
+  mesh(new THREE.SphereGeometry(
+    size, 20, 14), coal, parent)
+    .position.copy(on(parent, yaw, up));
+}
+
+const people = [];
+function snowman({ x, z, r, hat, buttons }) {
+  const s = { r, x, z, hops: [], jolts: [],
+    moves: [[0, 0, .9 * -sign(x)]] };
+  s.base = ball(r[0], 3 + x);
+  s.belly = ball(r[1], 7 + x);
+  scene.add(s.base, s.belly);
+  for (let i = 0; i &lt; buttons; i++)
+    stick(s.belly, -.25 * sign(x),
+      .32 - i * .42, r[1] * .1);
+  const head = s.head = ball(r[2], 11 + x);
+  scene.add(head);
+  Object.assign(head, { r: r[2], on: s,
+    looks: [[0, .5 * -sign(x), 0, 0]] });
+  const e = r[2] * .135;
+  stick(head, -.36, .2, e);
+  stick(head, .36, .2, e);
+  // the mouth: one flat line
+  const line = new THREE.CatmullRomCurve3(
+    [-3, -2, -1, 0, 1, 2, 3].map((i) =&gt;
+      on(head, i * .1, -.48)));
+  mesh(new THREE.TubeGeometry(line, 24,
+    r[2] * .034, 8), coal, head);
+  // the hole a carrot leaves
+  const hole = mesh(new THREE.SphereGeometry(
+    r[2] * .11, 24, 16), new THREE
+    .MeshBasicMaterial({ color: 0x141c33 }),
+    head);
+  hole.position.copy(on(head, 0, -.04));
+  hole.scale.z = .12;
+  hole.castShadow = false;
+  hat(r[2], head);
+  s.nose = { mesh: carrot(r[2] * 1.4),
+    len: r[2] * 1.4, on: true, head,
+    drop: (t = .25, vx = .7, vz = .32,
+      twist = 4.8) =&gt; at(t, () =&gt;
+      letGo(s.nose, vx, vz, twist)) };
+  people.push(s);
+  return s;
+}
+
+// what happens when
+const plan = [];
+const at = (t, go) =&gt; plan.push([t, go]);
+const jolt = (s, t, a) =&gt;
+  s.jolts.push([t, a]);
+
+// deep snow, pressed where they land
+const dents = [];
+const land = (x, z) =&gt; .09 *
+  noise(x * .7, 5, z * .7) * min(1,
+  hypot(x, z) / 3) + .03 * noise(x * 3, 1,
+  z * 3) + max(0, -z - 2) ** 2 * .035;
+function level(x, z) {
+  let y = land(x, z);
+  for (const [a, b, r, d] of dents) {
+    const q = hypot(x - a, z - b) / r;
+    if (q &lt; 2) y -= d * (1 - ease(q - .45))
+      - d * .4 * exp(-(((q - 1.3) / .22)
+        ** 2));
+  }
+  return y;
+}
+const field = new THREE.PlaneGeometry(
+  2, 2, 260, 260);
+field.rotateX(-PI / 2);
+const fp = field.attributes.position;
+for (let i = 0; i &lt; fp.count; i++) {
+  const a = fp.getX(i), b = fp.getZ(i);
+  fp.setX(i, 1.4 * a + 9 * a ** 5);
+  fp.setZ(i, 1.4 * b + 10 * b ** 5 - .2);
+}
+function shape() {
+  for (let i = 0; i &lt; fp.count; i++)
+    fp.setY(i, level(fp.getX(i),
+      fp.getZ(i)));
+  fp.needsUpdate = true;
+  field.computeVertexNormals();
+}
+const ground = new THREE.Mesh(field, snow);
+ground.receiveShadow = true;
+scene.add(ground);
+function press(x, z, r, d = .045) {
+  dents.push([x, z, r, d]);
+  shape();
+}
+
+// powder: every crumb falls by itself
+const CRUMBS = 700;
+const crumbs = new THREE.InstancedMesh(
+  new THREE.IcosahedronGeometry(1, 0),
+  new THREE.MeshStandardMaterial({
+    color: 0xffffff, roughness: 1,
+    emissive: 0x51618c }), CRUMBS);
+crumbs.frustumCulled = false;
+scene.add(crumbs);
+const bits = Array.from({ length: CRUMBS },
+  () =&gt; ({ p: V(0, -9, 0), v: V(), s: 0 }));
+let nextBit = 0;
+function puff(p, n, speed, up, ring = 0) {
+  for (let i = 0; i &lt; n; i++) {
+    const b = bits[nextBit++ % CRUMBS];
+    const a = 2 * PI * random();
+    const k = speed * (.35 + random());
+    b.p.set(p.x + ring * cos(a), p.y,
+      p.z + ring * sin(a));
+    b.v.set(k * cos(a), up * random() ** .7,
+      k * sin(a));
+    b.s = .005 + .02 * random() ** 3;
+  }
+}
+const pose = new THREE.Object3D();
+function fall(dt) {
+  bits.forEach((b, i) =&gt; {
+    if (b.p.y &gt; -5) {
+      b.v.y -= G * dt;
+      b.p.addScaledVector(b.v, dt);
+      if (b.p.y &lt; level(b.p.x, b.p.z))
+        b.p.y = -9;
+    }
+    pose.position.copy(b.p);
+    pose.rotation.set(i, i * 2 + b.p.y * 9,
+      0);
+    pose.scale.setScalar(b.s);
+    pose.updateMatrix();
+    crumbs.setMatrixAt(i, pose.matrix);
+  });
+  crumbs.instanceMatrix.needsUpdate = true;
+}
+
+// a carrot off a face is on its own
+function letGo(n, vx, vz, twist) {
+  n.on = false; n.twist = twist;
+  n.p = n.mesh.position.clone();
+  n.v = V(vx, .25, vz);
+  const f = FRONT.clone()
+    .applyQuaternion(n.mesh.quaternion);
+  n.yaw = atan2(f.x, f.z);
+  n.pitch = -Math.asin(f.y);
+  n.roll = 0; n.spin = 6.5;
+}
+function tumble(n, dt) {
+  const thick = n.len * .13;
+  for (let i = 0; i &lt; 8; i++) {
+    const h = dt / 8;
+    n.v.y -= G * h;
+    n.p.addScaledVector(n.v, h);
+    const y = level(n.p.x, n.p.z) + thick;
+    const fast = hypot(n.v.x, n.v.z);
+    if (n.p.y &lt; y) {
+      n.p.y = y;
+      if (n.v.y &lt; -.6) {
+        puff(n.p, 10, .4, .9);
+        n.v.y *= -.36; n.spin *= .45;
+        n.v.x *= .8; n.v.z *= .8;
+      } else n.v.y = 0;
+    }
+    if (n.v.y === 0) { // rolling to a stop
+      n.v.x *= exp(-3.2 * h);
+      n.v.z *= exp(-3.2 * h);
+      n.roll += fast / thick * h;
+      const flat = PI * Math.round(
+        n.pitch / PI);
+      n.pitch += (flat - n.pitch) * 14 * h;
+      n.yaw += fast * n.twist * h;
+    } else n.pitch += n.spin * h;
+  }
+  n.mesh.position.copy(n.p);
+  n.mesh.quaternion.copy(
+    turnBy(UP, n.yaw))
+    .multiply(turnBy(RIGHT, n.pitch))
+    .multiply(turnBy(FRONT, n.roll));
+}
+
+// read a list of [second, ...values]
+function read(keys, t) {
+  let i = 0;
+  while (i &lt; keys.length - 2 &amp;&amp;
+    t &gt; keys[i + 1][0]) i++;
+  const a = keys[i], b = keys[i + 1] || a;
+  const x = (t - a[0]) / (b[0] - a[0] || 1);
+  const u = b[0] === BONK &amp;&amp; x &lt; 1 ?
+    x * x : ease(x); // crash at full speed
+  return a.slice(1).map((v, k) =&gt;
+    v + (b[k + 1] - v) * u);
+}
+
+// three balls that lean on each other
+function stand(s, t) {
+  let { x, z } = s, y = 0;
+  for (const [t0, dt, dx] of s.hops) {
+    const h = t - t0;
+    if (h &lt;= 0) continue;
+    const u = min(h, dt);
+    x += dx * u / dt;
+    y += h &lt; dt ? G * u * (dt - u) / 2 : 0;
+  }
+  let q = 1;
+  for (const [t0, a] of s.jolts)
+    if (t &gt; t0) q -= a * exp(-9 * (t - t0))
+      * sin(26 * (t - t0));
+  const [lean, aim] = read(s.moves, t);
+  const [r0, r1] = s.r;
+  const way = V(sin(aim), 0, cos(aim));
+  const tip = (a) =&gt; way.clone()
+    .multiplyScalar(sin(a))
+    .addScaledVector(UP, cos(a));
+  const wide = 1 / sqrt(q);
+  s.base.position.set(x,
+    y - .045 + r0 * .96 * q, z);
+  s.base.scale.set(wide, q, wide);
+  const axis = UP.clone().cross(way);
+  s.base.quaternion.copy(
+    turnBy(axis, lean * .25));
+  s.belly.position.copy(s.base.position)
+    .addScaledVector(tip(lean * .8),
+      (r0 + r1) * .8 * q);
+  s.belly.quaternion.copy(
+    turnBy(axis, lean));
+  s.belly.scale.copy(s.base.scale);
+  return { up: tip(lean * 1.35), q,
+    bent: turnBy(axis, lean * .8) };
+}
+function seat(s, head, t) {
+  const { up, q, bent } = stand(s, t);
+  const [turn, nod, tilt] =
+    read(head.looks, t);
+  return [s.belly.position.clone()
+    .addScaledVector(up,
+      (s.r[1] + head.r) * .88 * q),
+    bent.multiply(turnBy(UP, turn))
+      .multiply(turnBy(RIGHT, nod))
+      .multiply(turnBy(FRONT, tilt))];
+}
+
+// a thrown head: only gravity steers it
+function toss(head, to, t0, time, spin) {
+  at(t0, () =&gt; {
+    const p = head.position.clone();
+    const q = head.quaternion.clone();
+    const [end, look] =
+      seat(to, head, t0 + time);
+    const v = end.sub(p)
+      .divideScalar(time);
+    v.y += G * time / 2;
+    head.on = null;
+    head.fly = (t) =&gt; {
+      const h = t - t0, u = h / time;
+      head.position.copy(p)
+        .addScaledVector(v, h);
+      head.position.y -= G * h * h / 2;
+      head.quaternion.copy(turnBy(FRONT,
+        spin * 2 * PI * u)).multiply(
+        q.clone().slerp(look, u));
+    };
+  });
+  at(t0 + time, () =&gt; {
+    head.on = to;
+    jolt(to, t0 + time, .3);
+    puff(head.position.clone()
+      .addScaledVector(UP, -head.r * .8),
+      60, .9, 1.1, to.r[1] * .6);
+  });
+}
+
+// hop: up and down in dt, on gravity alone
+function hop(s, t0, dt, dx) {
+  s.hops.push([t0, dt, dx]);
+  jolt(s, t0 - .1, .16);
+  jolt(s, t0 + dt, .22);
+  at(t0 + dt, () =&gt; {
+    const p = s.base.position;
+    press(p.x, p.z, s.r[0] * .8);
+    puff(V(p.x, .02, p.z), 45, .7, .9,
+      s.r[0] * .8);
+  });
+}
+
+// two twigs, for whoever finds the TODO
+function twigs(s) {
+  s.arms = [-1, 1].map((side) =&gt; {
+    const a = new THREE.Group();
+    for (const [len, turn, z] of [
+      [2, 0, 0], [.5, .7, 1.4],
+      [.5, -.6, 1.6]]) {
+      const g = new THREE.CylinderGeometry(
+        .03, .05, len, 6).rotateX(PI / 2)
+        .translate(0, 0, len / 2);
+      const m = mesh(g,
+        solid(0x4a2f1c, 1), a);
+      m.position.z = z;
+      m.rotation.y = turn;
+    }
+    a.scale.setScalar(s.r[1]);
+    a.position.copy(on(s.belly,
+      side * 1.3, .2));
+    a.rotation.set(-.5, side * 1.2, 0);
+    s.belly.add(a);
+    return a;
+  });
+}
+function give(s, friend) {
+  us.forEach(twigs);
+  const n = friend.nose, t0 = 2.6;
+  at(t0, () =&gt; {
+    const from = n.mesh.position.clone();
+    n.hand = (t) =&gt; {
+      const u = ease((t - t0) / 1.1);
+      const { head } = friend;
+      n.mesh.position.copy(on(head, 0,
+        -.04)).applyQuaternion(
+        head.quaternion).add(head.position)
+        .lerp(from, 1 - u);
+      n.mesh.position.z += .3 *
+        sin(PI * u);
+      n.mesh.quaternion.slerp(
+        head.quaternion, u * u);
+      const [arm] = s.arms;
+      const p = n.mesh.position;
+      arm.lookAt(p);
+      arm.scale.z = p.distanceTo(arm
+        .getWorldPosition(V())) / 2;
+      if (u &lt; 1) return;
+      arm.scale.setScalar(s.r[1]);
+      arm.rotation.set(-.5, -1.2, 0);
+      n.hand = null; n.on = true;
+    };
+  });
+}
+
+function help(friend) {
+  const s = this;
+  for (let i = 0; i &lt; 3; i++)
+    hop(s, 1.2 + i * .4, .27, -.175);
+  if (arms) return give(s, friend);
+  // no arms, so: bend down, nose first
+  s.moves.push([2.3, 0, -1.05],
+    [2.85, .5, -1], [3.1, .46, -1],
+    [3.35, .28, -1], [3.6, .24, -1],
+    [3.85, 0, -1.05]);
+  s.head.looks.push([.3, -.5, 0, 0],
+    [.55, -.9, .1, 0], [2.3, -.9, .1, 0],
+    [2.75, -.45, .1, 0], [3, -.45, .1, 0],
+    [3.3, -.4, .4, 0], [3.6, -.4, .4, 0],
+    [3.85, -.85, 0, 0]);
+  s.nose.drop(2.95, -.35, .3, -4.8);
+  friend.moves.push([.45, 0, .9],
+    [.8, .3, .9], [1.25, .3, .9],
+    [1.6, 0, .9], [2.4, 0, .9],
+    [2.8, .16, .9], [3.6, .2, .9],
+    [3.85, 0, .9]);
+  friend.head.looks.push([.35, .5, 0, 0],
+    [.7, .45, .42, 0], [1.25, .45, .42, 0],
+    [1.55, 1.05, .1, 0], [2.4, 1, .1, 0],
+    [2.75, .8, .3, 0], [3.6, .5, .42, 0],
+    [3.85, .9, 0, 0]);
+}
+
+function fix([a, b]) {
+  if (arms) return; // nothing to fix
+  // both bend down. at the same time.
+  const go = (s, lean, aim) =&gt;
+    s.moves.push([BONK - .27, 0, aim],
+      [BONK, lean, aim],
+      [BONK + .14, -.26, aim],
+      [BONK + .5, .06, aim],
+      [BONK + .8, 0, aim]);
+  go(a, .56, 1.75); go(b, .4, -1.3);
+  a.head.looks.push([BONK - .25, .9, 0, 0],
+    [BONK, .8, .3, 0],
+    [BONK + .8, -.2, .02, -.1]);
+  b.head.looks.push([BONK - .25, -.85, 0, 0],
+    [BONK, -.8, .3, 0],
+    [BONK + .6, .2, .02, .09]);
+  at(BONK, () =&gt; puff(a.head.position.clone()
+    .lerp(b.head.position, .55), 150,
+    1.5, 2.2, .06));
+  toss(a.head, b, BONK, .9, -1);
+  toss(b.head, a, BONK, .66, 1);
+}
+
+const me = snowman({ x: -.5, z: 0,
+  r: [.33, .24, .19], hat: topHat,
+  buttons: 2 });
+const you = snowman({ x: .9, z: .04,
+  r: [.255, .185, .15], hat: beanie,
+  buttons: 2 });
+const us = [me, you];
+scarf(me.r[1], me.belly);
+
+you.help = help;
+
+// a wood of fir trees, snow on every tip
+const TWIGS = 3200;
+function wood(places) {
+  const twig = new THREE.ConeGeometry(
+    .016, .24, 4).rotateX(PI / 2)
+    .translate(0, 0, .1);
+  const w = new THREE.InstancedMesh(twig,
+    solid(0xffffff, 1),
+    TWIGS * places.length);
+  const o = new THREE.Object3D();
+  const c = new THREE.Color();
+  o.rotation.order = &#x27;YXZ&#x27;;
+  let n = 0;
+  for (const [x, z, tall] of places)
+    for (let i = 0; i &lt; TWIGS; i++) {
+      const u = 1 - sqrt(i / TWIGS);
+      const step = (u * 11) % 1;
+      const wide = .34 * (1 - u) + .02;
+      const a = i * 2.39996;
+      const r = wide * (1.1 - .6 * step)
+        * (.8 + .25 * random());
+      o.position.set(x + tall * r * sin(a),
+        land(x, z) + tall * (.1 + .9 * u),
+        z + tall * r * cos(a));
+      o.rotation.set(.5 + .25 * random(),
+        a, 0);
+      o.scale.setScalar(tall *
+        (.62 - .3 * u));
+      o.updateMatrix();
+      w.setMatrixAt(n, o.matrix);
+      const lit = z &gt; -5 ? 1 : .35;
+      const white = random() &lt; .34 *
+        (1 - step) ? .6 * lit : 0;
+      w.setColorAt(n++, c.setRGB(
+        .008 * lit + white, .13 * lit +
+        white, .06 * lit + white * 1.2));
+    }
+  w.receiveShadow = true;
+  scene.add(w);
+}
+const XMAS = [.12, -4.6, 1.9];
+wood([XMAS, [-2.2, -6, 2.7],
+  [-3.5, -7.5, 3.3], [-1.2, -8, 2.8],
+  [1.7, -7, 2.9], [2.9, -6.2, 2.6],
+  [3.9, -8.5, 3.6], [.7, -9.5, 3],
+  [-5, -9, 3.5], [5.4, -8, 3]]);
+
+// one of them has lights on
+const BULBS = 110;
+const bulbs = new THREE.InstancedMesh(
+  new THREE.SphereGeometry(.026, 10, 8),
+  new THREE.MeshBasicMaterial(
+    { fog: false }), BULBS);
+for (let i = 0; i &lt; BULBS; i++) {
+  const u = 1 - sqrt((i + .5) / BULBS);
+  const a = i * 2.39996;
+  const r = XMAS[2] * (.36 * (1 - u) + .03);
+  pose.position.set(XMAS[0] + r * sin(a),
+    land(XMAS[0], XMAS[1]) + XMAS[2] *
+    (.1 + .92 * u), XMAS[1] + r * cos(a));
+  pose.rotation.set(0, 0, 0);
+  pose.scale.setScalar(1);
+  pose.updateMatrix();
+  bulbs.setMatrixAt(i, pose.matrix);
+  bulbs.setColorAt(i, new THREE.Color(
+    [0xffb347, 0xff3a2a, 0xffc766,
+      0x35d06a, 0x4a8cff][i % 5])
+    .multiplyScalar(1.7));
+}
+scene.add(bulbs);
+const glow = new THREE.PointLight(
+  0xffb06a, 4.5, 7, 1.6);
+glow.position.set(XMAS[0], .7, -3.1);
+scene.add(glow);
+
+// moon behind, a porch lamp in front
+scene.add(new THREE.HemisphereLight(
+  0x5c7dd6, 0x1c2748, .75));
+const moon = new THREE.DirectionalLight(
+  0x8fb4ff, 2.4);
+moon.position.set(-3, 4, -3.5);
+const lamp = new THREE.SpotLight(
+  0xffe0bd, 90, 14, .42, .7, 1.8);
+lamp.position.set(2.6, 3.1, 4.6);
+lamp.target.position.set(0, .5, 0);
+for (const l of [moon, lamp]) {
+  l.castShadow = true;
+  l.shadow.mapSize.set(2048, 2048);
+  l.shadow.radius = 2;
+  l.shadow.normalBias = .012;
+  scene.add(l, l.target);
+}
+Object.assign(moon.shadow.camera, {
+  left: -2.5, right: 2.5, top: 3,
+  bottom: -2.5, near: 1, far: 12 });
+
+// snowfall
+const sky = new THREE.BufferGeometry();
+sky.setAttribute(&#x27;position&#x27;,
+  new THREE.BufferAttribute(
+    Float32Array.from({ length: FLAKES * 3 },
+    (_, i) =&gt; i % 3 == 0 ? random() * 9 - 4.5
+      : i % 3 == 1 ? random() * 4
+      : 3.6 - 9 * random()), 3));
+const flakes = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false,
+  uniforms: { t: { value: 0 },
+    px: { value: H } },
+  vertexShader: `uniform float t, px;
+  varying float a;
+  void main() {
+    vec3 p = position;
+    float k = fract(p.x * 91.7);
+    p.y = mod(p.y - t * (.42 + .3 * k), 4.);
+    p.x += .1 * sin(t * (.8 + k) + k * 40.)
+      - .12 * t;
+    vec4 v = modelViewMatrix * vec4(p, 1.);
+    gl_Position = projectionMatrix * v;
+    float s = px * (.02 + .022 * k) / -v.z;
+    gl_PointSize = max(s, 1.5);
+    a = .85 * min(1., s / 3.) *
+      smoothstep(1., 2.6, -v.z);
+  }`,
+  fragmentShader: `varying float a;
+  void main() {
+    float d = length(gl_PointCoord - .5);
+    gl_FragColor = vec4(.75, .84, 1.,
+      a * smoothstep(.5, .1, d));
+  }` });
+const fallen = new THREE.Points(sky, flakes);
+fallen.frustumCulled = false;
+scene.add(fallen);
+
+const fx = new EffectComposer(gl,
+  new THREE.WebGLRenderTarget(W, H, {
+    type: THREE.HalfFloatType,
+    samples: 4 }));
+fx.addPass(new RenderPass(scene, camera));
+fx.addPass(new UnrealBloomPass(
+  new THREE.Vector2(W, H), .35, .6, .9));
+fx.addPass(new OutputPass());
+
+// second, distance, height looked at
+const SHOT = [[0, 5.45, .98],
+  [2.3, 5.1, .94], [4.15, 4.95, .92],
+  [4.75, 5.9, 1.12], [5, 5.9, 1.12],
+  [5.6, 4.75, .87], [7.2, 4.75, .87]];
+function film(t) {
+  const [d, y] = read(SHOT, t);
+  const k = t &gt; BONK &amp;&amp; !arms ? .02 *
+    exp(-9 * (t - BONK)) : 0;
+  camera.position.set(k * sin(t * 90),
+    y + d * .13, d);
+  camera.lookAt(k * sin(t * 90),
+    y + k * cos(t * 70), 0);
+}
+
+shape();
+press(me.x, me.z, me.r[0] * .8);
+press(you.x, you.z, you.r[0] * .8);
+
+const arms = undefined; // TODO
+me.nose.drop();
+you.help(me);
+fix(us);
+// it got worse
+
+export function frame(f) {
+  const t = f / 30;
+  play(t);
+  for (const s of us) stand(s, t);
+  for (const s of us) move(s, t);
+  film(t);
+  fx.render();
+  const noses = us.filter(
+    (s) =&gt; s.nose.on).length;
+  return { noses };
+}
+
+function play(t) {
+  plan.sort((a, b) =&gt; a[0] - b[0]);
+  while (plan.length &amp;&amp; plan[0][0] &lt;=
+    t + 1e-6) plan.shift()[1]();
+  flakes.uniforms.t.value = t;
+  fall(1 / 30);
+}
+function move({ head, nose }, t) {
+  if (head.on) {
+    const [p, q] = seat(head.on, head, t);
+    head.position.copy(p);
+    head.quaternion.copy(q);
+  } else head.fly(t);
+  if (nose.hand) return nose.hand(t);
+  if (!nose.on) return tumble(nose, 1 / 30);
+  nose.mesh.position.copy(
+    on(head, 0, -.04)).applyQuaternion(
+    head.quaternion).add(head.position);
+  nose.mesh.quaternion.copy(
+    head.quaternion);
+}
+</textarea>
+<script>
+const SABLON = "<!DOCTYPE html><html><head><meta charset=\"utf-8\">\n<style>html,body{margin:0;height:100%;background:#0b0a10;overflow:hidden}canvas{display:block}\n#h{position:fixed;left:8px;bottom:8px;color:#ff8a8a;font:12px monospace;white-space:pre-wrap}\n#b{position:fixed;inset:0;display:grid;place-items:center;color:#8a90a2;font:15px system-ui,sans-serif}<\/style>\n<style>@font-face{font-family:Inter;font-weight:100 900;src:url('https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5/files/inter-latin-wght-normal.woff2')}<\/style>\n<script type=\"importmap\">{\"imports\": {\"three\": \"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js\", \"three/addons/\": \"https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/\", \"post/\": \"https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/postprocessing/\"}}<\/script>\n<script>(function(){let s=60>>>0;Math.random=function(){s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);\nt=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}})();<\/script>\n<script type=\"module\">\ntry {\n  const kod = parent.document.getElementById('k').value;\n  if (kod.includes('px Inter')) await Promise.race([document.fonts.load('900 100px Inter'), new Promise((r) => setTimeout(r, 3000))]).catch(() => 0);\n  const m = await import(URL.createObjectURL(new Blob([kod], {type: 'text/javascript'})));\n  let f = 0, t0 = null;                       // 30 kare/sn: reelle ayn\u0131 h\u0131z\n  const adim = (t) => {\n    if (t0 === null) t0 = t;\n    let n = 0;                                // yava\u015f telefonda yeti\u015fmeye \u00e7al\u0131\u015f\u0131p donmas\u0131n: yava\u015f ama ak\u0131c\u0131\n    while (f < m.FRAMES && f <= (t - t0) * 0.03 && n++ < 2) { m.frame(f); f++; }\n    if (f <= (t - t0) * 0.03) t0 = t - f / 0.03;\n    if (f < m.FRAMES) requestAnimationFrame(adim);\n    document.getElementById('b')?.remove();   // ilk kare \u00e7izildi (a\u011f\u0131r sahne telefonda saniyelerce kurulur)\n  };\n  requestAnimationFrame(adim);\n  // kod sayfas\u0131n\u0131n s\u00fcrg\u00fcleri (reel.json `surgu`): program\u0131n d\u0131\u015fa a\u00e7t\u0131\u011f\u0131 i\u015flevi \u00e7a\u011f\u0131r\u0131r, son kareyi yeniden \u00e7izer\n  addEventListener('message', (e) => {\n    const d = e.data;\n    if (!d || typeof m[d.islev] !== 'function') return;\n    m[d.islev](...d.args);\n    if (f >= m.FRAMES) m.frame(m.FRAMES - 1);\n  });\n} catch (e) { document.getElementById('b')?.remove();\n  document.body.insertAdjacentHTML('beforeend', '<div id=h><\/div>'); h.textContent = String(e); }\n<\/script><\/head><body><div id=\"b\">building the scene\u2026<\/div><\/body><\/html>", ILK = "// in60lines #10\n// Two snowmen. One bug.\nimport * as THREE from 'three';\nimport { EffectComposer } from\n  'post/EffectComposer.js';\nimport { RenderPass } from\n  'post/RenderPass.js';\nimport { UnrealBloomPass } from\n  'post/UnrealBloomPass.js';\nimport { OutputPass } from\n  'post/OutputPass.js';\nconst { sin, cos, exp, sqrt, abs, sign,\n  random, floor, min, max, hypot, atan2,\n  PI } = Math;\nconst V = (x, y, z) =>\n  new THREE.Vector3(x, y, z);\nconst UP = V(0, 1, 0), RIGHT = V(1, 0, 0);\nconst FRONT = V(0, 0, 1);\nconst turnBy = (axis, a) => new THREE\n  .Quaternion().setFromAxisAngle(axis, a);\nconst ease = (x) => { x = min(1,\n  max(0, x)); return x * x * (3 - 2*x); };\n\nexport const FRAMES = 216; // 7.2 s\nconst G = 9.81; // metres, real gravity\nconst FLAKES = 1500;\nconst BONK = 4.4; // second of the crash\n\n// soft random bumps, the same in 3D\nconst rnd = (i, j, k) => {\n  const s = sin(i * 127.1 + j * 311.7 +\n    k * 74.7) * 43758.5453;\n  return s - floor(s);\n};\nfunction noise(x, y, z) {\n  const i = floor(x), j = floor(y);\n  const k = floor(z);\n  const u = ease(x - i), v = ease(y - j);\n  const w = ease(z - k);\n  let n = 0;\n  for (let c = 0; c < 8; c++) {\n    const a = c & 1, b = c >> 1 & 1;\n    const d = c >> 2;\n    n += rnd(i + a, j + b, k + d) *\n      (a ? u : 1 - u) * (b ? v : 1 - v) *\n      (d ? w : 1 - w);\n  }\n  return n - .5;\n}\n\nconst W = innerWidth, H = innerHeight;\nconst gl = new THREE.WebGLRenderer(\n  { antialias: true });\ngl.setSize(W, H);\ngl.shadowMap.enabled = true;\ngl.toneMapping =\n  THREE.ACESFilmicToneMapping;\ndocument.body.append(gl.domElement);\nconst scene = new THREE.Scene();\nscene.fog = new THREE.FogExp2(0x0b1430, .1);\nconst camera =\n  new THREE.PerspectiveCamera(\n    26, W / H, .1, 60);\n\n// night: dark on top, a little blue below\nscene.add(new THREE.Mesh(\n  new THREE.SphereGeometry(40, 32, 24),\n  new THREE.ShaderMaterial({\n    side: THREE.BackSide, depthWrite: false,\n    vertexShader: `varying vec3 p;\n    void main() { p = position;\n      gl_Position = projectionMatrix *\n        modelViewMatrix * vec4(p, 1.); }`,\n    fragmentShader: `varying vec3 p;\n    void main() {\n      float h = normalize(p).y;\n      gl_FragColor = vec4(mix(\n        vec3(.016, .034, .11),\n        vec3(.0035, .0035, .009),\n        smoothstep(-.02, .2, h)), 1.);\n    }` })));\n\n// packed snow: grains, glints, blue edges\nconst snow = new THREE.MeshStandardMaterial(\n  { color: 0xeef3ff, roughness: .92 });\nsnow.onBeforeCompile = (s) => {\n  s.vertexShader = 'varying vec3 vQ;\\n' +\n    s.vertexShader.replace(\n      '#include <begin_vertex>',\n      `#include <begin_vertex>\n      vQ = position;`);\n  s.fragmentShader = `varying vec3 vQ;\n  uniform mat3 normalMatrix;\n  float rn(vec3 p) { return fract(sin(dot(p,\n    vec3(127.1, 311.7, 74.7))) * 43758.5); }\n  float vn(vec3 p) {\n    vec3 i = floor(p), f = fract(p);\n    f = f * f * (3. - 2. * f);\n    vec2 e = vec2(0., 1.);\n    return mix(mix(\n      mix(rn(i), rn(i + e.yxx), f.x),\n      mix(rn(i + e.xyx), rn(i + e.yyx),\n        f.x), f.y), mix(\n      mix(rn(i + e.xxy), rn(i + e.yxy),\n        f.x),\n      mix(rn(i + e.xyy), rn(i + 1.),\n        f.x), f.y), f.z); }\n  float gr(vec3 p) { return vn(p * 42.) +\n    .5 * vn(p * 95.) + 1.6 * vn(p * 14.); }\n  ` + s.fragmentShader.replace(\n    '#include <normal_fragment_maps>',\n    `vec3 e = vec3(.004, 0., 0.);\n    float g0 = gr(vQ);\n    vec3 dg = vec3(gr(vQ + e.xyy),\n      gr(vQ + e.yxy), gr(vQ + e.yyx)) - g0;\n    normal = normalize(normal -\n      normalMatrix * dg * .55);`)\n  .replace('#include <emissivemap_fragment>',\n    `float rim = pow(1. - abs(dot(normal,\n      normalize(vViewPosition))), 2.);\n    totalEmissiveRadiance +=\n      vec3(.012, .03, .085) * (.5 + rim);\n    totalEmissiveRadiance += step(.9992,\n      rn(floor(vQ * 260.))) * .5;`);\n};\n\n// a ball rolled by hand is never round\nfunction ball(r, seed) {\n  const skin = (v) => { // v: a direction\n    const [a, b, c] = v.toArray().map(\n      (k) => 1.5 * k + seed);\n    return v.multiplyScalar(r * (1 + .11 *\n      noise(a, b, c) + .05 * noise(\n      a * 2.7, b * 2.7, c * 2.7)));\n  };\n  const g = new THREE.SphereGeometry(\n    1, 96, 64);\n  const p = g.attributes.position;\n  for (let i = 0; i < p.count; i++) {\n    const v = V().fromBufferAttribute(p, i);\n    p.setXYZ(i, ...skin(v).toArray());\n  }\n  g.computeVertexNormals();\n  const m = new THREE.Mesh(g, snow);\n  m.castShadow = m.receiveShadow = true;\n  m.skin = skin;\n  return m;\n}\nconst solid = (color, roughness = .8) =>\n  new THREE.MeshStandardMaterial(\n    { color, roughness });\nfunction mesh(geometry, material, parent) {\n  const m =\n    new THREE.Mesh(geometry, material);\n  m.castShadow = m.receiveShadow = true;\n  parent?.add(m);\n  return m;\n}\nconst lathe = (points, n = 48) =>\n  new THREE.LatheGeometry(points.map(\n    ([x, y]) => new THREE.Vector2(x, y)), n);\n\n// a carrot, thick end at 0, tip at +z\nconst orange = solid(0xff5a0a, .55);\nfunction carrot(length) {\n  const pts = [[0, 0]];\n  for (let i = 0; i <= 30; i++) {\n    const u = i / 30;\n    pts.push([length * (.15 * (1 - u) ** .8 +\n      .005 * sin(u * 34) * (1 - u)) + 1e-4,\n      length * u]);\n  }\n  const g = lathe(pts, 24);\n  g.rotateX(PI / 2);\n  g.translate(0, 0, -length * .1);\n  return mesh(g, orange, scene);\n}\n\nconst wool = (color) => solid(color, 1);\n// knitted: rows of little ribs\nfunction knit(g, ribs, depth, along) {\n  const p = g.attributes.position;\n  const n = g.attributes.normal;\n  const uv = g.attributes.uv;\n  for (let i = 0; i < p.count; i++) {\n    const k = depth * (abs(sin(PI * ribs *\n      uv.getX(i))) - .5 + .5 * sin(\n      2 * PI * along * uv.getY(i)));\n    p.setXYZ(i, p.getX(i) + n.getX(i) * k,\n      p.getY(i) + n.getY(i) * k,\n      p.getZ(i) + n.getZ(i) * k);\n  }\n  g.computeVertexNormals();\n  return g;\n}\n\nfunction topHat(r, head) {\n  const felt = solid(0x23232c, .7);\n  const h = new THREE.Group();\n  const a = r * .74, tall = r * 1.15;\n  mesh(lathe([[0, 0], [r * 1.22, 0],\n    [r * 1.25, .008], [r * 1.22, .018],\n    [a, .018], [a * .95, tall * .5],\n    [a * 1.04, tall - .008],\n    [a, tall], [0, tall]]), felt, h);\n  mesh(new THREE.CylinderGeometry(a * .985,\n    a * 1.02, r * .24, 48, 1, true),\n    wool(0xc2101c), h).position.y = r * .24;\n  h.position.set(0, r * .74, -r * .06);\n  h.rotation.set(-.1, 0, .1);\n  head.add(h);\n}\nfunction beanie(r, head) {\n  const h = new THREE.Group();\n  const blue = wool(0x1668e8);\n  mesh(knit(new THREE.SphereGeometry(\n    r * 1.07, 240, 60, 0, 2 * PI, 0,\n    PI * .5), 34, r * .035, 14), blue, h);\n  const brim = new THREE.TorusGeometry(\n    r * 1.04, r * .17, 24, 260);\n  brim.rotateX(PI / 2);\n  mesh(knitRing(brim, r), wool(0xe9efff), h);\n  const pom = new THREE.SphereGeometry(\n    r * .3, 40, 30), p =\n    pom.attributes.position;\n  for (let i = 0; i < p.count; i++) {\n    const k = .84 + .32 * random();\n    p.setXYZ(i, p.getX(i) * k,\n      p.getY(i) * k, p.getZ(i) * k);\n  }\n  mesh(pom, wool(0xe9efff), h)\n    .position.y = r * 1.25;\n  h.position.y = r * .42;\n  h.rotation.set(-.16, 0, -.08);\n  head.add(h);\n}\nfunction knitRing(g, r) {\n  const p = g.attributes.position;\n  for (let i = 0; i < p.count; i++) {\n    const x = p.getX(i), z = p.getZ(i);\n    const k = 1 + .022 * sin(\n      atan2(z, x) * 56);\n    p.setXYZ(i, x * k, p.getY(i), z * k);\n  }\n  g.computeVertexNormals();\n  return g;\n}\nfunction scarf(r, body) {\n  const red = wool(0xd4121f);\n  const s = new THREE.Group();\n  const ring = new THREE.TorusGeometry(\n    r * .7, r * .19, 24, 240);\n  ring.rotateX(PI / 2);\n  ring.scale(1, .85, 1);\n  mesh(knitRing(ring, r), red, s);\n  for (const [x, len, a] of [\n    [-.3, 1.05, -.12], [-.08, .8, .16]]) {\n    const t = new THREE.BoxGeometry(r * .32,\n      r * len, r * .1, 24, 40, 2);\n    const p = t.attributes.position;\n    for (let i = 0; i < p.count; i++) {\n      const y = p.getY(i) / r + len / 2;\n      const down = len - y;\n      p.setXYZ(i, p.getX(i), p.getY(i),\n        p.getZ(i) + r * (.17 * sin(min(1.57,\n        down * 1.9)) + .012 *\n        sin(y * 62)));\n    }\n    t.computeVertexNormals();\n    const m = mesh(t, red, s);\n    m.position.set(r * x, -r * len / 2,\n      r * .84);\n    m.rotation.z = a;\n  }\n  s.position.y = r * .76;\n  body.add(s);\n}\n\n// coal on a ball: yaw, pitch from front\nconst coal = solid(0x08080b, .3);\nconst on = (parent, yaw, up) =>\n  parent.skin(V(sin(yaw) * cos(up),\n    sin(up), cos(yaw) * cos(up)));\nfunction stick(parent, yaw, up, size) {\n  mesh(new THREE.SphereGeometry(\n    size, 20, 14), coal, parent)\n    .position.copy(on(parent, yaw, up));\n}\n\nconst people = [];\nfunction snowman({ x, z, r, hat, buttons }) {\n  const s = { r, x, z, hops: [], jolts: [],\n    moves: [[0, 0, .9 * -sign(x)]] };\n  s.base = ball(r[0], 3 + x);\n  s.belly = ball(r[1], 7 + x);\n  scene.add(s.base, s.belly);\n  for (let i = 0; i < buttons; i++)\n    stick(s.belly, -.25 * sign(x),\n      .32 - i * .42, r[1] * .1);\n  const head = s.head = ball(r[2], 11 + x);\n  scene.add(head);\n  Object.assign(head, { r: r[2], on: s,\n    looks: [[0, .5 * -sign(x), 0, 0]] });\n  const e = r[2] * .135;\n  stick(head, -.36, .2, e);\n  stick(head, .36, .2, e);\n  // the mouth: one flat line\n  const line = new THREE.CatmullRomCurve3(\n    [-3, -2, -1, 0, 1, 2, 3].map((i) =>\n      on(head, i * .1, -.48)));\n  mesh(new THREE.TubeGeometry(line, 24,\n    r[2] * .034, 8), coal, head);\n  // the hole a carrot leaves\n  const hole = mesh(new THREE.SphereGeometry(\n    r[2] * .11, 24, 16), new THREE\n    .MeshBasicMaterial({ color: 0x141c33 }),\n    head);\n  hole.position.copy(on(head, 0, -.04));\n  hole.scale.z = .12;\n  hole.castShadow = false;\n  hat(r[2], head);\n  s.nose = { mesh: carrot(r[2] * 1.4),\n    len: r[2] * 1.4, on: true, head,\n    drop: (t = .25, vx = .7, vz = .32,\n      twist = 4.8) => at(t, () =>\n      letGo(s.nose, vx, vz, twist)) };\n  people.push(s);\n  return s;\n}\n\n// what happens when\nconst plan = [];\nconst at = (t, go) => plan.push([t, go]);\nconst jolt = (s, t, a) =>\n  s.jolts.push([t, a]);\n\n// deep snow, pressed where they land\nconst dents = [];\nconst land = (x, z) => .09 *\n  noise(x * .7, 5, z * .7) * min(1,\n  hypot(x, z) / 3) + .03 * noise(x * 3, 1,\n  z * 3) + max(0, -z - 2) ** 2 * .035;\nfunction level(x, z) {\n  let y = land(x, z);\n  for (const [a, b, r, d] of dents) {\n    const q = hypot(x - a, z - b) / r;\n    if (q < 2) y -= d * (1 - ease(q - .45))\n      - d * .4 * exp(-(((q - 1.3) / .22)\n        ** 2));\n  }\n  return y;\n}\nconst field = new THREE.PlaneGeometry(\n  2, 2, 260, 260);\nfield.rotateX(-PI / 2);\nconst fp = field.attributes.position;\nfor (let i = 0; i < fp.count; i++) {\n  const a = fp.getX(i), b = fp.getZ(i);\n  fp.setX(i, 1.4 * a + 9 * a ** 5);\n  fp.setZ(i, 1.4 * b + 10 * b ** 5 - .2);\n}\nfunction shape() {\n  for (let i = 0; i < fp.count; i++)\n    fp.setY(i, level(fp.getX(i),\n      fp.getZ(i)));\n  fp.needsUpdate = true;\n  field.computeVertexNormals();\n}\nconst ground = new THREE.Mesh(field, snow);\nground.receiveShadow = true;\nscene.add(ground);\nfunction press(x, z, r, d = .045) {\n  dents.push([x, z, r, d]);\n  shape();\n}\n\n// powder: every crumb falls by itself\nconst CRUMBS = 700;\nconst crumbs = new THREE.InstancedMesh(\n  new THREE.IcosahedronGeometry(1, 0),\n  new THREE.MeshStandardMaterial({\n    color: 0xffffff, roughness: 1,\n    emissive: 0x51618c }), CRUMBS);\ncrumbs.frustumCulled = false;\nscene.add(crumbs);\nconst bits = Array.from({ length: CRUMBS },\n  () => ({ p: V(0, -9, 0), v: V(), s: 0 }));\nlet nextBit = 0;\nfunction puff(p, n, speed, up, ring = 0) {\n  for (let i = 0; i < n; i++) {\n    const b = bits[nextBit++ % CRUMBS];\n    const a = 2 * PI * random();\n    const k = speed * (.35 + random());\n    b.p.set(p.x + ring * cos(a), p.y,\n      p.z + ring * sin(a));\n    b.v.set(k * cos(a), up * random() ** .7,\n      k * sin(a));\n    b.s = .005 + .02 * random() ** 3;\n  }\n}\nconst pose = new THREE.Object3D();\nfunction fall(dt) {\n  bits.forEach((b, i) => {\n    if (b.p.y > -5) {\n      b.v.y -= G * dt;\n      b.p.addScaledVector(b.v, dt);\n      if (b.p.y < level(b.p.x, b.p.z))\n        b.p.y = -9;\n    }\n    pose.position.copy(b.p);\n    pose.rotation.set(i, i * 2 + b.p.y * 9,\n      0);\n    pose.scale.setScalar(b.s);\n    pose.updateMatrix();\n    crumbs.setMatrixAt(i, pose.matrix);\n  });\n  crumbs.instanceMatrix.needsUpdate = true;\n}\n\n// a carrot off a face is on its own\nfunction letGo(n, vx, vz, twist) {\n  n.on = false; n.twist = twist;\n  n.p = n.mesh.position.clone();\n  n.v = V(vx, .25, vz);\n  const f = FRONT.clone()\n    .applyQuaternion(n.mesh.quaternion);\n  n.yaw = atan2(f.x, f.z);\n  n.pitch = -Math.asin(f.y);\n  n.roll = 0; n.spin = 6.5;\n}\nfunction tumble(n, dt) {\n  const thick = n.len * .13;\n  for (let i = 0; i < 8; i++) {\n    const h = dt / 8;\n    n.v.y -= G * h;\n    n.p.addScaledVector(n.v, h);\n    const y = level(n.p.x, n.p.z) + thick;\n    const fast = hypot(n.v.x, n.v.z);\n    if (n.p.y < y) {\n      n.p.y = y;\n      if (n.v.y < -.6) {\n        puff(n.p, 10, .4, .9);\n        n.v.y *= -.36; n.spin *= .45;\n        n.v.x *= .8; n.v.z *= .8;\n      } else n.v.y = 0;\n    }\n    if (n.v.y === 0) { // rolling to a stop\n      n.v.x *= exp(-3.2 * h);\n      n.v.z *= exp(-3.2 * h);\n      n.roll += fast / thick * h;\n      const flat = PI * Math.round(\n        n.pitch / PI);\n      n.pitch += (flat - n.pitch) * 14 * h;\n      n.yaw += fast * n.twist * h;\n    } else n.pitch += n.spin * h;\n  }\n  n.mesh.position.copy(n.p);\n  n.mesh.quaternion.copy(\n    turnBy(UP, n.yaw))\n    .multiply(turnBy(RIGHT, n.pitch))\n    .multiply(turnBy(FRONT, n.roll));\n}\n\n// read a list of [second, ...values]\nfunction read(keys, t) {\n  let i = 0;\n  while (i < keys.length - 2 &&\n    t > keys[i + 1][0]) i++;\n  const a = keys[i], b = keys[i + 1] || a;\n  const x = (t - a[0]) / (b[0] - a[0] || 1);\n  const u = b[0] === BONK && x < 1 ?\n    x * x : ease(x); // crash at full speed\n  return a.slice(1).map((v, k) =>\n    v + (b[k + 1] - v) * u);\n}\n\n// three balls that lean on each other\nfunction stand(s, t) {\n  let { x, z } = s, y = 0;\n  for (const [t0, dt, dx] of s.hops) {\n    const h = t - t0;\n    if (h <= 0) continue;\n    const u = min(h, dt);\n    x += dx * u / dt;\n    y += h < dt ? G * u * (dt - u) / 2 : 0;\n  }\n  let q = 1;\n  for (const [t0, a] of s.jolts)\n    if (t > t0) q -= a * exp(-9 * (t - t0))\n      * sin(26 * (t - t0));\n  const [lean, aim] = read(s.moves, t);\n  const [r0, r1] = s.r;\n  const way = V(sin(aim), 0, cos(aim));\n  const tip = (a) => way.clone()\n    .multiplyScalar(sin(a))\n    .addScaledVector(UP, cos(a));\n  const wide = 1 / sqrt(q);\n  s.base.position.set(x,\n    y - .045 + r0 * .96 * q, z);\n  s.base.scale.set(wide, q, wide);\n  const axis = UP.clone().cross(way);\n  s.base.quaternion.copy(\n    turnBy(axis, lean * .25));\n  s.belly.position.copy(s.base.position)\n    .addScaledVector(tip(lean * .8),\n      (r0 + r1) * .8 * q);\n  s.belly.quaternion.copy(\n    turnBy(axis, lean));\n  s.belly.scale.copy(s.base.scale);\n  return { up: tip(lean * 1.35), q,\n    bent: turnBy(axis, lean * .8) };\n}\nfunction seat(s, head, t) {\n  const { up, q, bent } = stand(s, t);\n  const [turn, nod, tilt] =\n    read(head.looks, t);\n  return [s.belly.position.clone()\n    .addScaledVector(up,\n      (s.r[1] + head.r) * .88 * q),\n    bent.multiply(turnBy(UP, turn))\n      .multiply(turnBy(RIGHT, nod))\n      .multiply(turnBy(FRONT, tilt))];\n}\n\n// a thrown head: only gravity steers it\nfunction toss(head, to, t0, time, spin) {\n  at(t0, () => {\n    const p = head.position.clone();\n    const q = head.quaternion.clone();\n    const [end, look] =\n      seat(to, head, t0 + time);\n    const v = end.sub(p)\n      .divideScalar(time);\n    v.y += G * time / 2;\n    head.on = null;\n    head.fly = (t) => {\n      const h = t - t0, u = h / time;\n      head.position.copy(p)\n        .addScaledVector(v, h);\n      head.position.y -= G * h * h / 2;\n      head.quaternion.copy(turnBy(FRONT,\n        spin * 2 * PI * u)).multiply(\n        q.clone().slerp(look, u));\n    };\n  });\n  at(t0 + time, () => {\n    head.on = to;\n    jolt(to, t0 + time, .3);\n    puff(head.position.clone()\n      .addScaledVector(UP, -head.r * .8),\n      60, .9, 1.1, to.r[1] * .6);\n  });\n}\n\n// hop: up and down in dt, on gravity alone\nfunction hop(s, t0, dt, dx) {\n  s.hops.push([t0, dt, dx]);\n  jolt(s, t0 - .1, .16);\n  jolt(s, t0 + dt, .22);\n  at(t0 + dt, () => {\n    const p = s.base.position;\n    press(p.x, p.z, s.r[0] * .8);\n    puff(V(p.x, .02, p.z), 45, .7, .9,\n      s.r[0] * .8);\n  });\n}\n\n// two twigs, for whoever finds the TODO\nfunction twigs(s) {\n  s.arms = [-1, 1].map((side) => {\n    const a = new THREE.Group();\n    for (const [len, turn, z] of [\n      [2, 0, 0], [.5, .7, 1.4],\n      [.5, -.6, 1.6]]) {\n      const g = new THREE.CylinderGeometry(\n        .03, .05, len, 6).rotateX(PI / 2)\n        .translate(0, 0, len / 2);\n      const m = mesh(g,\n        solid(0x4a2f1c, 1), a);\n      m.position.z = z;\n      m.rotation.y = turn;\n    }\n    a.scale.setScalar(s.r[1]);\n    a.position.copy(on(s.belly,\n      side * 1.3, .2));\n    a.rotation.set(-.5, side * 1.2, 0);\n    s.belly.add(a);\n    return a;\n  });\n}\nfunction give(s, friend) {\n  us.forEach(twigs);\n  const n = friend.nose, t0 = 2.6;\n  at(t0, () => {\n    const from = n.mesh.position.clone();\n    n.hand = (t) => {\n      const u = ease((t - t0) / 1.1);\n      const { head } = friend;\n      n.mesh.position.copy(on(head, 0,\n        -.04)).applyQuaternion(\n        head.quaternion).add(head.position)\n        .lerp(from, 1 - u);\n      n.mesh.position.z += .3 *\n        sin(PI * u);\n      n.mesh.quaternion.slerp(\n        head.quaternion, u * u);\n      const [arm] = s.arms;\n      const p = n.mesh.position;\n      arm.lookAt(p);\n      arm.scale.z = p.distanceTo(arm\n        .getWorldPosition(V())) / 2;\n      if (u < 1) return;\n      arm.scale.setScalar(s.r[1]);\n      arm.rotation.set(-.5, -1.2, 0);\n      n.hand = null; n.on = true;\n    };\n  });\n}\n\nfunction help(friend) {\n  const s = this;\n  for (let i = 0; i < 3; i++)\n    hop(s, 1.2 + i * .4, .27, -.175);\n  if (arms) return give(s, friend);\n  // no arms, so: bend down, nose first\n  s.moves.push([2.3, 0, -1.05],\n    [2.85, .5, -1], [3.1, .46, -1],\n    [3.35, .28, -1], [3.6, .24, -1],\n    [3.85, 0, -1.05]);\n  s.head.looks.push([.3, -.5, 0, 0],\n    [.55, -.9, .1, 0], [2.3, -.9, .1, 0],\n    [2.75, -.45, .1, 0], [3, -.45, .1, 0],\n    [3.3, -.4, .4, 0], [3.6, -.4, .4, 0],\n    [3.85, -.85, 0, 0]);\n  s.nose.drop(2.95, -.35, .3, -4.8);\n  friend.moves.push([.45, 0, .9],\n    [.8, .3, .9], [1.25, .3, .9],\n    [1.6, 0, .9], [2.4, 0, .9],\n    [2.8, .16, .9], [3.6, .2, .9],\n    [3.85, 0, .9]);\n  friend.head.looks.push([.35, .5, 0, 0],\n    [.7, .45, .42, 0], [1.25, .45, .42, 0],\n    [1.55, 1.05, .1, 0], [2.4, 1, .1, 0],\n    [2.75, .8, .3, 0], [3.6, .5, .42, 0],\n    [3.85, .9, 0, 0]);\n}\n\nfunction fix([a, b]) {\n  if (arms) return; // nothing to fix\n  // both bend down. at the same time.\n  const go = (s, lean, aim) =>\n    s.moves.push([BONK - .27, 0, aim],\n      [BONK, lean, aim],\n      [BONK + .14, -.26, aim],\n      [BONK + .5, .06, aim],\n      [BONK + .8, 0, aim]);\n  go(a, .56, 1.75); go(b, .4, -1.3);\n  a.head.looks.push([BONK - .25, .9, 0, 0],\n    [BONK, .8, .3, 0],\n    [BONK + .8, -.2, .02, -.1]);\n  b.head.looks.push([BONK - .25, -.85, 0, 0],\n    [BONK, -.8, .3, 0],\n    [BONK + .6, .2, .02, .09]);\n  at(BONK, () => puff(a.head.position.clone()\n    .lerp(b.head.position, .55), 150,\n    1.5, 2.2, .06));\n  toss(a.head, b, BONK, .9, -1);\n  toss(b.head, a, BONK, .66, 1);\n}\n\nconst me = snowman({ x: -.5, z: 0,\n  r: [.33, .24, .19], hat: topHat,\n  buttons: 2 });\nconst you = snowman({ x: .9, z: .04,\n  r: [.255, .185, .15], hat: beanie,\n  buttons: 2 });\nconst us = [me, you];\nscarf(me.r[1], me.belly);\n\nyou.help = help;\n\n// a wood of fir trees, snow on every tip\nconst TWIGS = 3200;\nfunction wood(places) {\n  const twig = new THREE.ConeGeometry(\n    .016, .24, 4).rotateX(PI / 2)\n    .translate(0, 0, .1);\n  const w = new THREE.InstancedMesh(twig,\n    solid(0xffffff, 1),\n    TWIGS * places.length);\n  const o = new THREE.Object3D();\n  const c = new THREE.Color();\n  o.rotation.order = 'YXZ';\n  let n = 0;\n  for (const [x, z, tall] of places)\n    for (let i = 0; i < TWIGS; i++) {\n      const u = 1 - sqrt(i / TWIGS);\n      const step = (u * 11) % 1;\n      const wide = .34 * (1 - u) + .02;\n      const a = i * 2.39996;\n      const r = wide * (1.1 - .6 * step)\n        * (.8 + .25 * random());\n      o.position.set(x + tall * r * sin(a),\n        land(x, z) + tall * (.1 + .9 * u),\n        z + tall * r * cos(a));\n      o.rotation.set(.5 + .25 * random(),\n        a, 0);\n      o.scale.setScalar(tall *\n        (.62 - .3 * u));\n      o.updateMatrix();\n      w.setMatrixAt(n, o.matrix);\n      const lit = z > -5 ? 1 : .35;\n      const white = random() < .34 *\n        (1 - step) ? .6 * lit : 0;\n      w.setColorAt(n++, c.setRGB(\n        .008 * lit + white, .13 * lit +\n        white, .06 * lit + white * 1.2));\n    }\n  w.receiveShadow = true;\n  scene.add(w);\n}\nconst XMAS = [.12, -4.6, 1.9];\nwood([XMAS, [-2.2, -6, 2.7],\n  [-3.5, -7.5, 3.3], [-1.2, -8, 2.8],\n  [1.7, -7, 2.9], [2.9, -6.2, 2.6],\n  [3.9, -8.5, 3.6], [.7, -9.5, 3],\n  [-5, -9, 3.5], [5.4, -8, 3]]);\n\n// one of them has lights on\nconst BULBS = 110;\nconst bulbs = new THREE.InstancedMesh(\n  new THREE.SphereGeometry(.026, 10, 8),\n  new THREE.MeshBasicMaterial(\n    { fog: false }), BULBS);\nfor (let i = 0; i < BULBS; i++) {\n  const u = 1 - sqrt((i + .5) / BULBS);\n  const a = i * 2.39996;\n  const r = XMAS[2] * (.36 * (1 - u) + .03);\n  pose.position.set(XMAS[0] + r * sin(a),\n    land(XMAS[0], XMAS[1]) + XMAS[2] *\n    (.1 + .92 * u), XMAS[1] + r * cos(a));\n  pose.rotation.set(0, 0, 0);\n  pose.scale.setScalar(1);\n  pose.updateMatrix();\n  bulbs.setMatrixAt(i, pose.matrix);\n  bulbs.setColorAt(i, new THREE.Color(\n    [0xffb347, 0xff3a2a, 0xffc766,\n      0x35d06a, 0x4a8cff][i % 5])\n    .multiplyScalar(1.7));\n}\nscene.add(bulbs);\nconst glow = new THREE.PointLight(\n  0xffb06a, 4.5, 7, 1.6);\nglow.position.set(XMAS[0], .7, -3.1);\nscene.add(glow);\n\n// moon behind, a porch lamp in front\nscene.add(new THREE.HemisphereLight(\n  0x5c7dd6, 0x1c2748, .75));\nconst moon = new THREE.DirectionalLight(\n  0x8fb4ff, 2.4);\nmoon.position.set(-3, 4, -3.5);\nconst lamp = new THREE.SpotLight(\n  0xffe0bd, 90, 14, .42, .7, 1.8);\nlamp.position.set(2.6, 3.1, 4.6);\nlamp.target.position.set(0, .5, 0);\nfor (const l of [moon, lamp]) {\n  l.castShadow = true;\n  l.shadow.mapSize.set(2048, 2048);\n  l.shadow.radius = 2;\n  l.shadow.normalBias = .012;\n  scene.add(l, l.target);\n}\nObject.assign(moon.shadow.camera, {\n  left: -2.5, right: 2.5, top: 3,\n  bottom: -2.5, near: 1, far: 12 });\n\n// snowfall\nconst sky = new THREE.BufferGeometry();\nsky.setAttribute('position',\n  new THREE.BufferAttribute(\n    Float32Array.from({ length: FLAKES * 3 },\n    (_, i) => i % 3 == 0 ? random() * 9 - 4.5\n      : i % 3 == 1 ? random() * 4\n      : 3.6 - 9 * random()), 3));\nconst flakes = new THREE.ShaderMaterial({\n  transparent: true, depthWrite: false,\n  uniforms: { t: { value: 0 },\n    px: { value: H } },\n  vertexShader: `uniform float t, px;\n  varying float a;\n  void main() {\n    vec3 p = position;\n    float k = fract(p.x * 91.7);\n    p.y = mod(p.y - t * (.42 + .3 * k), 4.);\n    p.x += .1 * sin(t * (.8 + k) + k * 40.)\n      - .12 * t;\n    vec4 v = modelViewMatrix * vec4(p, 1.);\n    gl_Position = projectionMatrix * v;\n    float s = px * (.02 + .022 * k) / -v.z;\n    gl_PointSize = max(s, 1.5);\n    a = .85 * min(1., s / 3.) *\n      smoothstep(1., 2.6, -v.z);\n  }`,\n  fragmentShader: `varying float a;\n  void main() {\n    float d = length(gl_PointCoord - .5);\n    gl_FragColor = vec4(.75, .84, 1.,\n      a * smoothstep(.5, .1, d));\n  }` });\nconst fallen = new THREE.Points(sky, flakes);\nfallen.frustumCulled = false;\nscene.add(fallen);\n\nconst fx = new EffectComposer(gl,\n  new THREE.WebGLRenderTarget(W, H, {\n    type: THREE.HalfFloatType,\n    samples: 4 }));\nfx.addPass(new RenderPass(scene, camera));\nfx.addPass(new UnrealBloomPass(\n  new THREE.Vector2(W, H), .35, .6, .9));\nfx.addPass(new OutputPass());\n\n// second, distance, height looked at\nconst SHOT = [[0, 5.45, .98],\n  [2.3, 5.1, .94], [4.15, 4.95, .92],\n  [4.75, 5.9, 1.12], [5, 5.9, 1.12],\n  [5.6, 4.75, .87], [7.2, 4.75, .87]];\nfunction film(t) {\n  const [d, y] = read(SHOT, t);\n  const k = t > BONK && !arms ? .02 *\n    exp(-9 * (t - BONK)) : 0;\n  camera.position.set(k * sin(t * 90),\n    y + d * .13, d);\n  camera.lookAt(k * sin(t * 90),\n    y + k * cos(t * 70), 0);\n}\n\nshape();\npress(me.x, me.z, me.r[0] * .8);\npress(you.x, you.z, you.r[0] * .8);\n\nconst arms = undefined; // TODO\nme.nose.drop();\nyou.help(me);\nfix(us);\n// it got worse\n\nexport function frame(f) {\n  const t = f / 30;\n  play(t);\n  for (const s of us) stand(s, t);\n  for (const s of us) move(s, t);\n  film(t);\n  fx.render();\n  const noses = us.filter(\n    (s) => s.nose.on).length;\n  return { noses };\n}\n\nfunction play(t) {\n  plan.sort((a, b) => a[0] - b[0]);\n  while (plan.length && plan[0][0] <=\n    t + 1e-6) plan.shift()[1]();\n  flakes.uniforms.t.value = t;\n  fall(1 / 30);\n}\nfunction move({ head, nose }, t) {\n  if (head.on) {\n    const [p, q] = seat(head.on, head, t);\n    head.position.copy(p);\n    head.quaternion.copy(q);\n  } else head.fly(t);\n  if (nose.hand) return nose.hand(t);\n  if (!nose.on) return tumble(nose, 1 / 30);\n  nose.mesh.position.copy(\n    on(head, 0, -.04)).applyQuaternion(\n    head.quaternion).add(head.position);\n  nose.mesh.quaternion.copy(\n    head.quaternion);\n}\n";
+let n = 0;
+function calistir() { document.getElementById('v').srcdoc = SABLON + '<!-- ' + (n++) + ' -->'; }
+function geri() { document.getElementById('k').value = ILK; calistir(); }
+calistir();
+</script>
+<p class="alt">License: 0BSD (use it for anything). Keeping the first line is a kind request, not a condition.
+More: <a href="../">all programs</a>.</p>
+</body></html>

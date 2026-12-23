@@ -18,11 +18,11 @@ const ease = (x) => { x = min(1,
 
 const NAME = 'you'; // try a name
 const RATE = .01, BATCH = 256;
-export const FRAMES = 300; // 10 s
+export const FRAMES = 215; // 7.2 s
 const NX = 190, NY = 150; // the lights
 const WIDE = 3.04, DEEP = 2.4;
-const WIPE = [86, 285]; // memory gone
-const KNOWS = 180; // the heart starts
+const WIPE = [39, 200]; // memory gone
+const KNOWS = 123; // the heart starts
 
 // what we show it: one word, in ink
 const CW = 760, CH = 600;
@@ -355,10 +355,10 @@ function mix(f, keys) {
 }
 const SHOT = [ // frame tilt turn dist y
   [0, 48, -12, 3.1, .1],
-  [50, 16, 0, 4.2, .2],
-  [88, 26, 6, 4, .26],
-  [180, 35, 9, 4.1, .34],
-  [280, 33, -9, 4.1, .42],
+  [34, 16, 0, 4.2, .2],
+  [54, 24, 5, 4, .25],
+  [123, 35, 9, 4.1, .34],
+  [195, 33, -6, 4.1, .4],
   [FRAMES, 48, -12, 3.1, .1]];
 function fly(f) {
   const [, t, r, d, y] = mix(f, SHOT);

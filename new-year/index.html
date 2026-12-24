@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Write a name in the New Year sky · in60lines</title>
+<style>
+body{background:#0b0a10;color:#d7dae2;font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:24px}
+h1{font-size:22px;margin:0 0 4px} .alt{color:#8a90a2;margin:0 0 18px}
+iframe{width:100%;max-width:520px;aspect-ratio:4/4.3;border:0;border-radius:10px;display:block;background:#0b0a10}
+textarea{width:100%;box-sizing:border-box;min-height:60vh;background:#14131c;color:#d7dae2;border:0;border-radius:8px;
+padding:16px;font:14px/1.45 "JetBrains Mono",Consolas,monospace;tab-size:2}
+button{background:#ffc45c;color:#0b0a10;border:0;border-radius:6px;padding:8px 16px;font-weight:600;cursor:pointer;
+margin:12px 8px 12px 0}
+code{color:#c3e88d} a{color:#82aaff}
+</style></head><body>
+<h1>Write a name in the New Year sky</h1>
+<p class="alt">741 lines of JavaScript (three.js) · <code>new_year.js</code> · running live below</p>
+<iframe id="v" title="the program, running"></iframe>
+<form class="n" onsubmit="adYaz(event)"><input id="ad" maxlength="14" autocomplete="off" placeholder="a name, or 2027" aria-label="Type a name"> <button>Write it in the sky</button></form>
+<p style="margin:0"><button onclick="adGonder(this)">Send it with this name</button></p>
+<style>.n{display:flex;gap:8px;align-items:center;max-width:520px}.n input{flex:1;min-width:0;background:#14131c;color:#d7dae2;border:1px solid #3a3850;border-radius:6px;padding:9px 12px;font-size:16px}</style>
+<p><button onclick="calistir()">▶ Run</button><button onclick="geri()">Reset code</button>
+<button onclick="navigator.clipboard.writeText(document.getElementById('k').value);this.textContent='Copied'">Copy code</button></p>
+<p><b>Type a name: at midnight the sky writes it instead of 2027.</b></p>
+<p class="alt">This is the exact program from the reel. Change a number (try the ones in CAPITALS), press Run, and it
+redraws in your browser. Same seed, so the first run is the reel's picture.</p>
+<textarea id="k" spellcheck="false">// in60lines #16
+// The last three seconds of the year.
+import * as THREE from &#x27;three&#x27;;
+import { EffectComposer } from
+  &#x27;post/EffectComposer.js&#x27;;
+import { ShaderPass } from
+  &#x27;post/ShaderPass.js&#x27;;
+import { UnrealBloomPass } from
+  &#x27;post/UnrealBloomPass.js&#x27;;
+import { OutputPass } from
+  &#x27;post/OutputPass.js&#x27;;
+
+// what the sky writes at midnight
+const SKY = &#x27;2027&#x27;;
+
+const { sin, cos, exp, sqrt, max, min, abs,
+  floor, random, PI } = Math;
+const ease = (x) =&gt; { x = min(1,
+  max(0, x)); return x * x * (3 - 2*x); };
+const part = (f, a, b) =&gt;
+  ease((f - a) / (b - a));
+
+export const FRAMES = 238; // 7.9 s
+const SEC = 29; // two beats at 124 bpm
+const FIRST = 20; // the 3 opens here
+const MIDNIGHT = FIRST + 3 * SEC;
+const HOLD = MIDNIGHT + 40;
+let now = &#x27;&#x27;, speed = 1, lean = 0;
+
+// one second, one number
+function count(f) {
+  now = clock(f);
+  const n = 3 - (f - FIRST) / SEC;
+  if (SHOW[n]) digit(n);
+}
+
+// all pushed alike: it holds
+function midnight(f) {
+  now = clock(f);
+  if (f === MIDNIGHT) year(SKY);
+  finale(f - MIDNIGHT);
+}
+
+// now stretch this second
+function hold(f) {
+  speed *= .955;
+  lean = ease((f - HOLD) / 28);
+}
+
+function clock(f) {
+  const n = (f - FIRST) / SEC;
+  if (n &gt;= 3) return &#x27;12:00:00&#x27;;
+  return `11:59:${57 + floor(n)}`;
+}
+
+// ---- the stars ----
+// Every star is thrown once. After that only
+// air and gravity move it, so its place at
+// any age is one formula (see `where`).
+const MAX = 14000;
+let t = 0, n = 0; // seconds, stars thrown
+const A = { o: 3, r: 3, b: 4, c: 3, s: 4 };
+for (const k in A) A[k] =
+  { size: A[k], data:
+    new Float32Array(MAX * A[k]) };
+function star(o, r, look) {
+  if (n &gt;= MAX) return;
+  const { life = 1.5, k = 2.6, fall = 40,
+    color, size = 3, tail = .12,
+    glitter = 0, late = 0 } = look;
+  const put = (a, v) =&gt;
+    A[a].data.set(v, n * A[a].size);
+  put(&#x27;o&#x27;, o); put(&#x27;r&#x27;, r);
+  put(&#x27;b&#x27;, [t + late, life, k, fall]);
+  put(&#x27;c&#x27;, color);
+  put(&#x27;s&#x27;, [size, tail, glitter, random()]);
+  n++;
+}
+const alive = () =&gt; { let m = 0;
+  const b = A.b.data;
+  for (let i = 0; i &lt; n; i++) {
+    const a = t - b[4 * i];
+    if (a &gt;= 0 &amp;&amp; a &lt; b[4 * i + 1]) m++;
+  } return m; };
+
+// light that a shell throws on everything
+const LIGHTS = 14, lights = [];
+function flash(x, y, color, power, last,
+  path) { lights.push({ x, y, color, power,
+    last, path, born: t }); }
+
+const RED = [1, .035, .06];
+const GREEN = [.03, 1, .22];
+const BLUE = [.06, .26, 1];
+const PINK = [1, .06, .36];
+const AQUA = [.03, .62, 1];
+const GOLD = [1, .42, .07];
+const DIM = [.62, .22, .03];
+const CREAM = [1, .62, .19];
+
+// points inside a word: a sheet of stars
+const page = document.createElement(&#x27;canvas&#x27;)
+  .getContext(&#x27;2d&#x27;, {
+    willReadFrequently: true });
+function word(text, tall, wide, gap) {
+  const c = page.canvas;
+  c.width = 1080; c.height = 600;
+  page.font = &#x27;800 400px Inter&#x27;;
+  const m = page.measureText(text);
+  const k = min(tall / 291,
+    wide / m.width);
+  page.setTransform(k, 0, 0, k, 540, 300);
+  page.textAlign = &#x27;center&#x27;;
+  page.fillText(text, 0, 145);
+  const d = page.getImageData(0, 0, 1080,
+    600).data;
+  const all = []; // long names: finer
+  all.fine = min(1, max(.5, k / .85));
+  gap *= all.fine;
+  let row = 0;
+  for (let y = 0; y &lt; 600; y += gap * .87) {
+    row++;
+    for (let x = row % 2 * gap / 2; x &lt; 1080;
+      x += gap) {
+      const u = x + (random() - .5) * gap*.3;
+      const v = y + (random() - .5) * gap*.3;
+      if (d[4 * (floor(v) * 1080 +
+        floor(u)) + 3] &gt; 128)
+        all.push([u - 540, 300 - v]);
+    } }
+  return all;
+}
+
+// the countdown: number, place, colour
+const SHOW = { 3: [372, 372, RED],
+  2: [728, 352, GREEN], 1: [540, 372, BLUE] };
+function digit(d) {
+  const [x, y, color] = SHOW[d];
+  for (const p of word(String(d), 380, 900,
+    15)) star([x, y, 0],
+    [...p, (random() - .5) * 60], { color,
+      size: 3.6 + random(), tail: .16,
+      life: 1.05 + .5 * random() ** 2,
+      fall: 60, k: 4.2 });
+  ring(x, y, 90, 330, color);
+  flash(x, y, color, 1, .5);
+}
+// a loose shell of sparks around it
+function ring(x, y, count, reach, color) {
+  for (let i = 0; i &lt; count; i++)
+    star([x, y, 0], ball(reach *
+      (.8 + .5 * random())), { color,
+      size: 1.7, tail: .22, glitter: 1,
+      life: .5 + .6 * random(), fall: 90 });
+}
+function ball(r) {
+  const a = 2 * PI * random();
+  const z = 2 * random() - 1;
+  const s = sqrt(1 - z * z);
+  return [r * s * cos(a), r * s * sin(a),
+    r * z]; }
+
+function year(text) {
+  const all = word(text, 300, 890, 11.8);
+  for (const p of all)
+    star([540, 392, 0], [...p,
+      (random() - .5) * 40], { color: CREAM,
+      size: (4.3 + random()) * all.fine,
+      tail: .13, life: 9, fall: 22, k: 4.4 });
+  ring(540, 392, 260, 560, GOLD);
+  flash(540, 392, GOLD, 1.2, 3);
+}
+
+// after midnight, everything at once
+function finale(f) {
+  if (f === 20) flower(150, 126, PINK);
+  if (f === 27) flower(932, 114, AQUA);
+  if (f &gt;= 29 &amp;&amp; f &lt;= 37 &amp;&amp; f % 2)
+    [-1, 1].forEach((s) =&gt; mine( // shore
+      540 + s * (60 + 50 * (37 - f)), s));
+  if (f === 34) willow(540, 330);
+}
+function mine(x, s) {
+  for (let i = 0; i &lt; 46; i++)
+    star([x, 832, -300], [
+      (random() - .5) * 90 + 34 * s, (.3 +
+      .7 * sqrt(random())) * 270, 0], {
+      color: GOLD, size: 1.9, tail: .85,
+      glitter: .8, life: 9, k: 1.5, fall: 46,
+      late: .22 * random() });
+  flash(x, 700, GOLD, .10, 5);
+}
+function flower(x, y, color) {
+  for (let i = 0; i &lt; 460; i++)
+    star([x, y, -120], ball(i &lt; 110 ? 68 :
+      172), { color: i &lt; 110 ? CREAM : color,
+      size: 2.7, tail: i &lt; 110 ? .1 : .5,
+      life: 9, k: 1.6, fall: 16 });
+  flash(x, y, color, .8, 3);
+}
+function willow(x, y) {
+  for (let i = 0; i &lt; 380; i++)
+    star([x, y, -260], ball(900 *
+      (.93 + .1 * random())), { color: DIM,
+      size: 1.9, tail: .42, glitter: 1,
+      life: 9, k: 1.3, fall: 150 });
+  flash(x, y - 40, GOLD, .7, 4);
+}
+
+// rockets: thrown so that they stop exactly
+// where and when they have to open
+function rocket(x, y, up, from = x) {
+  const k = 1.3, q = exp(k * up);
+  const fall = (766 - y) /
+    ((q - 1) * (1 - 1 / q) / k - up +
+    (1 - 1 / q) / k);
+  const reach = fall * (q - 1) / k;
+  const e = 1 - 1 / q;
+  star([from, 766, 0], [(x - from) / e,
+    reach, 0], { color: CREAM, size: 4.6,
+    tail: .5, k, fall, life: up });
+  flash(x, y, GOLD, .3, up, (a) =&gt; {
+    const w = 1 - exp(-k * a);
+    return [from + (x - from) / e * w, 766 -
+      reach * w + fall * (a - w / k)]; });
+  for (let i = 0; i &lt; 260; i++) {
+    const a = up * random();
+    const w = 1 - exp(-k * a);
+    star([from + (x - from) / e * w, 766 -
+      reach * w + fall * (a - w / k), 0],
+      [(random() - .5) * 26,
+      (random() - .8) * 26, 0], { color:
+      GOLD, size: 1.9, tail: .06, k: 3,
+      glitter: 1, fall: 70, late: a,
+      life: .25 + .55 * random() ** 2 });
+  }
+}
+function rockets(f) {
+  if (f === 0) { // already on its way
+    t = -.3; rocket(372, 372, .3 + 21/30,
+      290); t = 0; }
+  f -= FIRST; const up = 31 / 30;
+  if (f === -2) rocket(728, 352, up, 780);
+  if (f === 27) rocket(540, 372, up, 500);
+  if (f === 56) for (const s of [-1, 0, 1])
+    rocket(540, 392, up, 540 + 210 * s);
+}
+
+// ---- drawing ----
+const W = innerWidth, H = innerHeight;
+const U = W / 1080;
+const gl = new THREE.WebGLRenderer(
+  { antialias: false });
+gl.setSize(W, H);
+gl.toneMapping =
+  THREE.ACESFilmicToneMapping;
+document.body.append(gl.domElement);
+const flat = new THREE.OrthographicCamera(
+  -1, 1, 1, -1, -1, 1);
+const quad = (material) =&gt; {
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(2, 2), material);
+  m.frustumCulled = false;
+  return m; };
+const uni = { t: { value: 0 },
+  f: { value: 0 },
+  zoom: { value: 1 } };
+
+// where a star is at age a
+const WHERE = `
+  uniform float t, zoom, f;
+  attribute vec3 o, r, c;
+  attribute vec4 b, s;
+  varying vec4 tint;
+  vec3 where(float a) {
+    float e = 1. - exp(-b.z * a);
+    vec3 p = r * e;
+    p.y -= b.w * (a - e / b.z);
+    return vec3(o.x + p.x, o.y - p.y,
+      o.z + p.z); }
+  vec3 see(vec3 p) { // a little depth
+    float d = 1500. / (1500. - p.z);
+    p.xy = vec2(540., 420.) +
+      (p.xy - vec2(540., 420.)) * d;
+    p.xy = vec2(540., 766.) +
+      (p.xy - vec2(540., 766.)) * zoom;
+    return vec3(p.xy, d); }
+  vec4 clip(vec2 p) { return vec4(
+    p.x / 540. - 1., 1. - p.y / 581.,
+    0., 1.); }
+  float rnd(float x) {
+    return fract(sin(x * 91.7) * 4375.5); }
+  float burn(float a) {
+    float u = a / b.y;
+    float end = 1. - smoothstep(.55, 1., u);
+    float blink = mix(1., .25 + 1.5 *
+      rnd(floor(f * .7) + s.w * 71.),
+      max(s.z * .8, smoothstep(.45, .8, u)));
+    float open = .22 + .78 * (1. -
+      exp(-a * 8.));
+    return end * blink * open; }`;
+const glow = (vertexShader, fragmentShader,
+  extra = {}) =&gt; new THREE.ShaderMaterial({
+  uniforms: uni, vertexShader,
+  fragmentShader, transparent: true,
+  depthTest: false, depthWrite: false,
+  side: THREE.DoubleSide,
+  blending: THREE.AdditiveBlending,
+  ...extra });
+const attach = (g, Kind) =&gt; {
+  for (const k in A) {
+    const a = new Kind(A[k].data, A[k].size);
+    a.setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute(k, a); } };
+
+// the head of a star: a small hot dot
+const heads = new THREE.BufferGeometry();
+attach(heads, THREE.BufferAttribute);
+heads.setAttribute(&#x27;position&#x27;, new THREE
+  .BufferAttribute(new Float32Array(MAX * 3),
+  3));
+const dots = new THREE.Points(heads, glow(`
+  ${WHERE}
+  void main() {
+    float a = t - b.x;
+    if (a &lt; 0. || a &gt; b.y) {
+      gl_Position = vec4(9.); return; }
+    vec3 p = see(where(a));
+    gl_Position = clip(p.xy);
+    gl_PointSize = s.x * p.z *
+      ${(4.6 * U).toFixed(3)};
+    float hot = exp(-a * 7.);
+    tint = vec4(mix(c, vec3(1., .93, .8),
+      hot), burn(a) * (1. + .9 * hot)); }`,
+  `varying vec4 tint;
+  void main() {
+    float d = length(gl_PointCoord - .5) * 2.;
+    float core = exp(-d * d * 17.);
+    float air = exp(-d * d * 4.) * .15;
+    gl_FragColor = vec4((mix(tint.rgb,
+      vec3(1., .95, .85), .16) * core
+      * 2.1 + tint.rgb
+      * air) * tint.a, 1.); }`));
+
+// its tail: where it was a moment ago
+const STEPS = 9;
+const tails = new THREE
+  .InstancedBufferGeometry();
+const strip = [], index = [];
+for (let i = 0; i &lt;= STEPS; i++) {
+  strip.push(i / STEPS, -1, 0,
+    i / STEPS, 1, 0);
+  if (i &lt; STEPS) index.push(2*i, 2*i + 1,
+    2*i + 2, 2*i + 2, 2*i + 1, 2*i + 3); }
+tails.setAttribute(&#x27;position&#x27;, new THREE
+  .Float32BufferAttribute(strip, 3));
+tails.setIndex(index);
+attach(tails, THREE.InstancedBufferAttribute);
+const lines = new THREE.Mesh(tails, glow(`
+  ${WHERE}
+  varying float side;
+  void main() {
+    float a = t - b.x;
+    float back = position.x;
+    float u = a - back * s.y;
+    if (a &lt; 0. || a &gt; b.y || a &lt; .001) {
+      gl_Position = vec4(9.); return; }
+    u = max(0., u);
+    vec3 p = see(where(u));
+    vec2 q = see(where(u + .012)).xy - p.xy;
+    vec2 side2 = normalize(vec2(-q.y, q.x) +
+      1e-5);
+    side = position.y;
+    p.xy += side2 * side * s.x * p.z * .62 *
+      (1. - .45 * back);
+    gl_Position = clip(p.xy);
+    float spark = mix(1., .15 + 1.7 *
+      rnd(floor(back * 9.) + s.w * 37. +
+      floor(f * .4)), s.z * .75);
+    tint = vec4(mix(c, vec3(1., .85, .6),
+      .5 * exp(-a * 6.)), burn(a) * spark *
+      pow(1. - back, 1.5) * .62); }`,
+  `varying vec4 tint; varying float side;
+  void main() { gl_FragColor = vec4(tint.rgb
+    * tint.a * (1. - side * side), 1.); }`));
+for (const m of [dots, lines]) {
+  m.frustumCulled = false;
+  m.renderOrder = 1; }
+
+const NOISE = `
+float hash(vec2 p) { p = fract(p *
+  vec2(123.34, 456.21)); p += dot(p,
+  p + 45.32); return fract(p.x * p.y); }
+float noise(vec2 x) { vec2 i = floor(x),
+  f = fract(x); f = f * f * (3. - 2. * f);
+  return mix(mix(hash(i), hash(i +
+    vec2(1., 0.)), f.x), mix(hash(i +
+    vec2(0., 1.)), hash(i + vec2(1.)), f.x),
+    f.y); }
+float fbm(vec2 p) { float s = 0., a = .5;
+  for (int i = 0; i &lt; 5; i++) {
+    s += a * noise(p); p = mat2(1.6, 1.2,
+    -1.2, 1.6) * p + 3.1; a *= .5; }
+  return s; }`;
+
+// night sky, smoke and the far shore
+const night = { t: uni.t, zoom: uni.zoom,
+  spot: { value: Array.from({ length: LIGHTS
+    }, () =&gt; new THREE.Vector4()) },
+  hue: { value: Array.from({ length: LIGHTS
+    }, () =&gt; new THREE.Vector3()) } };
+const sky = quad(new THREE.ShaderMaterial({
+  uniforms: night, depthTest: false,
+  vertexShader: `varying vec2 p;
+  void main() { p = vec2(uv.x * 1080.,
+    (1. - uv.y) * 1162.);
+    gl_Position = vec4(position.xy, 0.,
+    1.); }`,
+  fragmentShader: `varying vec2 p;
+  uniform float t, zoom;
+  uniform vec4 spot[${LIGHTS}];
+  uniform vec3 hue[${LIGHTS}]; ${NOISE}
+  void main() {
+    vec2 q = vec2(540., 766.) +
+      (p - vec2(540., 766.)) / zoom;
+    float up = clamp((766. - q.y) / 766.,
+      0., 1.);
+    vec3 c = mix(vec3(.010, .014, .036),
+      vec3(.0024, .0032, .012),
+      pow(up, .6));
+    c += vec3(.020, .012, .010) *
+      exp(-up * 9.);
+    // stars that were always there
+    vec2 g = q / 27.;
+    vec2 id = floor(g);
+    float big = pow(hash(id + 3.), 14.);
+    vec2 d = fract(g) - .2 - .6 * vec2(
+      hash(id), hash(id + 7.));
+    c += vec3(.8, .9, 1.1) * big * .5 *
+      exp(-dot(d, d) * 260.) * up;
+    // smoke, lit by whatever burns
+    vec2 w = q / 330. + vec2(t * .035, 0.);
+    float s = fbm(w * 1.7 + 1.3 *
+      fbm(w * 2.1 + 4.));
+    s = smoothstep(.36, .82, s);
+    vec3 far = vec3(0.);
+    for (int i = 0; i &lt; ${LIGHTS}; i++) {
+      if (spot[i].w &lt;= 0.) continue;
+      vec2 e = q - spot[i].xy;
+      float r2 = dot(e, e) /
+        (spot[i].z * spot[i].z);
+      c += hue[i] * spot[i].w *
+        (s * .13 * exp(-r2 * 1.3) +
+        .009 / (1. + 2.5 * r2));
+      far += hue[i] * spot[i].w /
+        (1. + r2 * .5); }
+    // the far shore and its windows
+    float hill = 766. - 34. - 44. * fbm(
+      vec2(q.x / 210., 2.)) - 7. *
+      noise(vec2(q.x / 15., 5.));
+    float land = smoothstep(hill, hill + 2.,
+      q.y);
+    c = mix(c, vec3(.0022, .0026, .006) +
+      far * .010 * smoothstep(766., hill,
+      q.y), land);
+    vec2 v = vec2(q.x / 13., q.y / 9.);
+    vec2 room = floor(v);
+    float on = step(.80, hash(room + 11.)) *
+      smoothstep(724., 750., q.y);
+    vec2 z = (fract(v) - .5) * vec2(13., 9.);
+    c += on * land * exp(-dot(z, z) * .32) *
+      mix(vec3(1., .55, .20), vec3(1., .82,
+      .55), hash(room)) * (.35 + .6 *
+      hash(room + 5.));
+    gl_FragColor = vec4(c, 1.);
+  }` }));
+const scene = new THREE.Scene().add(
+  sky, lines, dots);
+const far = new THREE.WebGLRenderTarget(W, H,
+  { type: THREE.HalfFloatType,
+    depthBuffer: false });
+
+// the water, the pier and the two of them
+const near = new ShaderPass(
+  new THREE.ShaderMaterial({
+  uniforms: { tDiffuse: { value: null },
+    far: { value: far.texture }, t: uni.t,
+    f: uni.f, lean: { value: 0 },
+    shine: { value: new THREE.Vector3() } },
+  vertexShader: `varying vec2 p;
+  void main() { p = vec2(uv.x * 1080.,
+    (1. - uv.y) * 1162.);
+    gl_Position = vec4(position.xy, 0.,
+    1.); }`,
+  fragmentShader: `varying vec2 p;
+  uniform sampler2D far;
+  uniform float t, f, lean;
+  uniform vec3 shine; ${NOISE}
+  vec3 at(vec2 q) { return texture2D(far,
+    vec2(q.x / 1080., 1. - q.y / 1162.))
+    .rgb; }
+  float box(vec2 q, vec2 b, float r) {
+    q = abs(q) - b + r;
+    return length(max(q, 0.)) +
+      min(max(q.x, q.y), 0.) - r; }
+  float join(float a, float b, float k) {
+    float h = max(k - abs(a - b), 0.) / k;
+    return min(a, b) - h * h * k * .25; }
+  vec2 turn(vec2 q, float a) { float c =
+    cos(a), s = sin(a);
+    return vec2(c * q.x + s * q.y,
+      c * q.y - s * q.x); }
+  // someone sitting, seen from behind
+  float body(vec2 q, float tilt, float hat) {
+    float s = abs(q.x);
+    float d = box(q - vec2(0., -36.),
+      vec2(38., 48.), 18.); // back
+    d = join(d, length(vec2(s, q.y) -
+      vec2(33., -66.)) - 19., 22.);
+    vec2 arm = turn(vec2(s, q.y) -
+      vec2(45., -40.), .15);
+    d = join(d, box(arm, vec2(11., 36.),
+      11.), 14.);
+    d = join(d, box(q - vec2(0., -4.),
+      vec2(47., 14.), 12.), 14.);
+    vec2 h = turn(q - vec2(0., -84.), tilt);
+    d = join(d, box(h, vec2(11., 14.), 6.),
+      18.); // neck
+    float head = length((h - vec2(0., -30.))
+      * vec2(1.1, .95)) - 22.5;
+    head = join(head, box(h - vec2(0.,
+      -39.), vec2(21.5, 12.), 12.), 9.);
+    head = join(head, box(h - vec2(0.,
+      -31.), vec2(23.5, 5.), 4.), 2.);
+    if (hat &gt; .5) head = min(head,
+      length(h - vec2(0., -60.)) - 9.5);
+    else { // a scarf
+      d = join(d, box(h - vec2(0., -5.),
+        vec2(21., 8.), 8.), 3.); }
+    return min(d, head); }
+  void main() {
+    vec3 c = at(p);
+    if (p.y &gt; 766.) { // still water
+      float d = (p.y - 766.) / 396.;
+      float calm = 1.5 + 30. * d;
+      vec2 w = vec2(p.x / (26. + 150. * d),
+        (p.y - 766.) / (2.2 + 17. * d));
+      float a = fbm(w + vec2(0., f * .03));
+      float b = noise(w * vec2(.6, 1.6) -
+        vec2(f * .017, 4.));
+      c = vec3(0.);
+      for (int i = 0; i &lt; 9; i++) {
+        float k = float(i) / 8. - .5;
+        vec2 q = vec2(p.x + (a - .47) *
+          calm * 3.2, 766. - 950. * d +
+          k * (12. + 190. * d) +
+          (b - .5) * calm * 3.);
+        c += at(vec2(q.x, min(q.y, 765.)));
+      }
+      c = c / 9. * (.72 - .25 * d) * (.55 +
+        .9 * smoothstep(.3, .7, b));
+      c += vec3(.0016, .003, .008) +
+        shine * .010 * b;
+      c += shine * .05 * exp(-d * 60.);
+    }
+    // the pier
+    float edge = 957.;
+    float deep = (p.y - edge) / 205.;
+    float half1 = 300. + 330. * max(deep,
+      0.);
+    if (p.y &gt; edge &amp;&amp; abs(p.x - 540.) &lt;
+      half1) {
+      float z = 1. / (1. - .62 * deep);
+      float u = (p.x - 540.) / half1;
+      float plank = fract(u * 6.5 + .5);
+      float id = floor(u * 6.5 + .5);
+      float seam = smoothstep(0., .035,
+        plank) * smoothstep(1., .965,
+        plank);
+      float wood = fbm(vec2(u * 90. +
+        id * 7., z * 5.));
+      vec3 lit = vec3(.0040, .0044, .0072)
+        + shine * vec3(.030, .026, .024) *
+        exp(-deep * 2.6);
+      c = lit * (.45 + 1.1 * wood) *
+        (.12 + .88 * seam) * (.8 + .4 *
+        hash(vec2(id, 3.)));
+      c += shine * .13 * exp(-(p.y - edge) *
+        .55);
+      // their shadows fall towards us
+      float sh = exp(-pow((p.x - 540.) /
+        (105. + 60. * deep), 4.)) *
+        exp(-deep * 2.2);
+      c *= 1. - .75 * sh;
+    }
+    // you and me
+    float br = sin(f * .09) * .8;
+    vec2 q = (p - vec2(482., 966.)) /
+      1.2;
+    float one = body(q - vec2(0., br),
+      -.10 * lean, 0.) * 1.2;
+    vec2 k = turn(p - vec2(600. - 4. * lean,
+      966.), -.02 - .11 * lean) / 1.06;
+    float two = body(k + vec2(0., br),
+      -.36 * lean, 1.) * 1.06;
+    one = max(one, p.y - 969.);
+    two = max(two, p.y - 969.);
+    float d = min(one, two);
+    float in1 = 1. - smoothstep(-.8, .8, d);
+    float rim = exp(-abs(d) * .55) *
+      (.35 + .65 * smoothstep(960., 850.,
+      p.y)) + .05 * exp(d * .09);
+    vec3 coat = (two &lt; one ?
+      vec3(.0075, .0016, .0020) :
+      vec3(.0014, .0030, .0062)) *
+      (.5 + .5 * length(shine));
+    c = mix(c, coat + shine * rim * .5,
+      in1);
+    // the night ends where the code begins
+    c = mix(c, vec3(.0033, .0030, .0052),
+      smoothstep(1076., 1158., p.y));
+    gl_FragColor = vec4(c, 1.);
+  }` }));
+const fx = new EffectComposer(gl,
+  new THREE.WebGLRenderTarget(W, H, {
+  type: THREE.HalfFloatType }));
+fx.addPass(near);
+const halo = new UnrealBloomPass(
+  new THREE.Vector2(W, H), .34, .7, .5);
+fx.addPass(halo);
+fx.addPass(new OutputPass());
+
+// the words on the pier
+const sheet = document.createElement(
+  &#x27;canvas&#x27;);
+sheet.width = W; sheet.height = H;
+const ink = sheet.getContext(&#x27;2d&#x27;);
+const words = new THREE.CanvasTexture(sheet);
+words.colorSpace = THREE.SRGBColorSpace;
+const glass = new THREE.Scene().add(quad(
+  new THREE.MeshBasicMaterial({
+  map: words, transparent: true,
+  toneMapped: false, depthTest: false })));
+function talk(f) {
+  ink.setTransform(U, 0, 0, U, 0, 0);
+  ink.clearRect(0, 0, 1080, 1162);
+  ink.shadowColor = &#x27;rgba(3,4,10,.9)&#x27;;
+  ink.shadowBlur = 14 * U;
+  ink.textAlign = &#x27;left&#x27;;
+  const line = (s, y, px, tone, x) =&gt; {
+    ink.font = `600 ${px}px Inter`;
+    const w = ink.measureText(s).width;
+    ink.fillStyle = tone;
+    ink.fillText(s, x ?? 540 - w / 2, y);
+    return w; };
+  // digits of equal width: no jumping clock
+  const done = f &gt;= MIDNIGHT;
+  const beat = exp(-((f - FIRST + SEC) %
+    SEC) / 5) *
+    (f &lt;= MIDNIGHT + 9 ? 1 : 0);
+  ink.font = &#x27;600 58px Inter&#x27;;
+  const step = ink.measureText(&#x27;0&#x27;).width;
+  const dot = ink.measureText(&#x27;:&#x27;).width;
+  let x = 540 - (6 * step + 2 * dot) / 2;
+  for (const s of now) {
+    const w = s === &#x27;:&#x27; ? dot : step;
+    ink.font = &#x27;600 58px Inter&#x27;;
+    line(s, 1036, 58, done ? &#x27;#ffdf9c&#x27; :
+      beat &gt; .3 ? &#x27;#ffffff&#x27; : &#x27;#c9cfe2&#x27;,
+      x + (w - ink.measureText(s).width)/2);
+    x += w; }
+  const say = [&#x27;new year,&#x27;, &#x27; same us.&#x27;];
+  ink.font = &#x27;600 68px Inter&#x27;;
+  const [a, b] = say.map((s) =&gt;
+    ink.measureText(s).width);
+  const go = part(f, MIDNIGHT + 8,
+    MIDNIGHT + 20);
+  const left = 540 - (a + b * go) / 2;
+  line(say[0], 1112, 68, &#x27;#f6f4ee&#x27;, left);
+  ink.globalAlpha = part(f, MIDNIGHT + 14,
+    MIDNIGHT + 24);
+  line(say[1], 1112, 68, &#x27;#ffdf9c&#x27;,
+    left + a);
+  ink.globalAlpha = 1;
+  words.needsUpdate = true;
+}
+
+function draw(f) {
+  uni.t.value = t;
+  uni.zoom.value = 1.07 - .07 *
+    part(f, -20, MIDNIGHT + 60);
+  const shine = near.uniforms.shine.value
+    .set(0, 0, 0);
+  const lit = lights.map((l) =&gt; {
+    const a = t - l.born;
+    if (l.path) { const [x, y] = l.path(a);
+      return { ...l, x, y, now: a &lt; l.last ?
+        l.power : 0 }; }
+    return { ...l, now: l.power * (
+      1.1 * exp(-a / .10) + .4 *
+      exp(-a / l.last)) * (1 - exp(-a * 90
+      - .5)) }; })
+    .sort((a, b) =&gt; b.now - a.now);
+  for (let i = 0; i &lt; LIGHTS; i++) {
+    const l = lit[i];
+    const s = night.spot.value[i];
+    if (!l) { s.w = 0; continue; }
+    s.set(l.x, l.y, 330, l.now);
+    night.hue.value[i].set(...l.color);
+  }
+  for (const l of lit) shine.add(
+    new THREE.Vector3(...l.color)
+    .multiplyScalar(l.now * .8));
+  shine.addScalar(.07);
+  uni.f.value = f;
+  near.uniforms.lean.value = lean;
+  for (const g of [heads, tails]) {
+    for (const k in A)
+      g.attributes[k].needsUpdate = true; }
+  heads.setDrawRange(0, n);
+  tails.instanceCount = n;
+  gl.setRenderTarget(far);
+  gl.render(scene, flat);
+  gl.setRenderTarget(null);
+  fx.render();
+  talk(f);
+  gl.autoClear = false;
+  gl.render(glass, flat);
+  gl.autoClear = true;
+}
+
+export function frame(f) {
+  rockets(f);
+  if (f &lt; MIDNIGHT) count(f);
+  else midnight(f);
+  if (f &gt;= HOLD) hold(f);
+  draw(f);
+  const stars = alive();
+  t += speed / 30;
+  return { now, stars, speed };
+}
+</textarea>
+<script>
+const SABLON = "<!DOCTYPE html><html><head><meta charset=\"utf-8\">\n<style>html,body{margin:0;height:100%;background:#0b0a10;overflow:hidden}canvas{display:block}\n#h{position:fixed;left:8px;bottom:8px;color:#ff8a8a;font:12px monospace;white-space:pre-wrap}\n#b{position:fixed;inset:0;display:grid;place-items:center;color:#8a90a2;font:15px system-ui,sans-serif}<\/style>\n<style>@font-face{font-family:Inter;font-weight:100 900;src:url('https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5/files/inter-latin-wght-normal.woff2')}<\/style>\n<script type=\"importmap\">{\"imports\": {\"three\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js\", \"three/addons/\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/\", \"post/\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/postprocessing/\"}}<\/script>\n<script>(function(){let s=60>>>0;Math.random=function(){s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);\nt=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}})();<\/script>\n<script type=\"module\">\ntry {\n  const kod = parent.document.getElementById('k').value;\n  if (kod.includes('px Inter')) await Promise.race([document.fonts.load('900 100px Inter'), new Promise((r) => setTimeout(r, 3000))]).catch(() => 0);\n  const m = await import(URL.createObjectURL(new Blob([kod], {type: 'text/javascript'})));\n  let f = 0, t0 = null;                       // 30 kare/sn: reelle ayn\u0131 h\u0131z\n  const adim = (t) => {\n    if (t0 === null) t0 = t;\n    let n = 0;                                // yava\u015f telefonda yeti\u015fmeye \u00e7al\u0131\u015f\u0131p donmas\u0131n: yava\u015f ama ak\u0131c\u0131\n    while (f < m.FRAMES && f <= (t - t0) * 0.03 && n++ < 2) { m.frame(f); f++; }\n    if (f <= (t - t0) * 0.03) t0 = t - f / 0.03;\n    if (f < m.FRAMES) requestAnimationFrame(adim);\n    document.getElementById('b')?.remove();   // ilk kare \u00e7izildi (a\u011f\u0131r sahne telefonda saniyelerce kurulur)\n  };\n  requestAnimationFrame(adim);\n  // kod sayfas\u0131n\u0131n s\u00fcrg\u00fcleri (reel.json `surgu`): program\u0131n d\u0131\u015fa a\u00e7t\u0131\u011f\u0131 i\u015flevi \u00e7a\u011f\u0131r\u0131r, son kareyi yeniden \u00e7izer\n  addEventListener('message', (e) => {\n    const d = e.data;\n    if (!d || typeof m[d.islev] !== 'function') return;\n    m[d.islev](...d.args);\n    if (f >= m.FRAMES) m.frame(m.FRAMES - 1);\n  });\n} catch (e) { document.getElementById('b')?.remove();\n  document.body.insertAdjacentHTML('beforeend', '<div id=h><\/div>'); h.textContent = String(e); }\n<\/script><\/head><body><div id=\"b\">building the scene\u2026<\/div><\/body><\/html>", ILK = "// in60lines #16\n// The last three seconds of the year.\nimport * as THREE from 'three';\nimport { EffectComposer } from\n  'post/EffectComposer.js';\nimport { ShaderPass } from\n  'post/ShaderPass.js';\nimport { UnrealBloomPass } from\n  'post/UnrealBloomPass.js';\nimport { OutputPass } from\n  'post/OutputPass.js';\n\n// what the sky writes at midnight\nconst SKY = '2027';\n\nconst { sin, cos, exp, sqrt, max, min, abs,\n  floor, random, PI } = Math;\nconst ease = (x) => { x = min(1,\n  max(0, x)); return x * x * (3 - 2*x); };\nconst part = (f, a, b) =>\n  ease((f - a) / (b - a));\n\nexport const FRAMES = 238; // 7.9 s\nconst SEC = 29; // two beats at 124 bpm\nconst FIRST = 20; // the 3 opens here\nconst MIDNIGHT = FIRST + 3 * SEC;\nconst HOLD = MIDNIGHT + 40;\nlet now = '', speed = 1, lean = 0;\n\n// one second, one number\nfunction count(f) {\n  now = clock(f);\n  const n = 3 - (f - FIRST) / SEC;\n  if (SHOW[n]) digit(n);\n}\n\n// all pushed alike: it holds\nfunction midnight(f) {\n  now = clock(f);\n  if (f === MIDNIGHT) year(SKY);\n  finale(f - MIDNIGHT);\n}\n\n// now stretch this second\nfunction hold(f) {\n  speed *= .955;\n  lean = ease((f - HOLD) / 28);\n}\n\nfunction clock(f) {\n  const n = (f - FIRST) / SEC;\n  if (n >= 3) return '12:00:00';\n  return `11:59:${57 + floor(n)}`;\n}\n\n// ---- the stars ----\n// Every star is thrown once. After that only\n// air and gravity move it, so its place at\n// any age is one formula (see `where`).\nconst MAX = 14000;\nlet t = 0, n = 0; // seconds, stars thrown\nconst A = { o: 3, r: 3, b: 4, c: 3, s: 4 };\nfor (const k in A) A[k] =\n  { size: A[k], data:\n    new Float32Array(MAX * A[k]) };\nfunction star(o, r, look) {\n  if (n >= MAX) return;\n  const { life = 1.5, k = 2.6, fall = 40,\n    color, size = 3, tail = .12,\n    glitter = 0, late = 0 } = look;\n  const put = (a, v) =>\n    A[a].data.set(v, n * A[a].size);\n  put('o', o); put('r', r);\n  put('b', [t + late, life, k, fall]);\n  put('c', color);\n  put('s', [size, tail, glitter, random()]);\n  n++;\n}\nconst alive = () => { let m = 0;\n  const b = A.b.data;\n  for (let i = 0; i < n; i++) {\n    const a = t - b[4 * i];\n    if (a >= 0 && a < b[4 * i + 1]) m++;\n  } return m; };\n\n// light that a shell throws on everything\nconst LIGHTS = 14, lights = [];\nfunction flash(x, y, color, power, last,\n  path) { lights.push({ x, y, color, power,\n    last, path, born: t }); }\n\nconst RED = [1, .035, .06];\nconst GREEN = [.03, 1, .22];\nconst BLUE = [.06, .26, 1];\nconst PINK = [1, .06, .36];\nconst AQUA = [.03, .62, 1];\nconst GOLD = [1, .42, .07];\nconst DIM = [.62, .22, .03];\nconst CREAM = [1, .62, .19];\n\n// points inside a word: a sheet of stars\nconst page = document.createElement('canvas')\n  .getContext('2d', {\n    willReadFrequently: true });\nfunction word(text, tall, wide, gap) {\n  const c = page.canvas;\n  c.width = 1080; c.height = 600;\n  page.font = '800 400px Inter';\n  const m = page.measureText(text);\n  const k = min(tall / 291,\n    wide / m.width);\n  page.setTransform(k, 0, 0, k, 540, 300);\n  page.textAlign = 'center';\n  page.fillText(text, 0, 145);\n  const d = page.getImageData(0, 0, 1080,\n    600).data;\n  const all = []; // long names: finer\n  all.fine = min(1, max(.5, k / .85));\n  gap *= all.fine;\n  let row = 0;\n  for (let y = 0; y < 600; y += gap * .87) {\n    row++;\n    for (let x = row % 2 * gap / 2; x < 1080;\n      x += gap) {\n      const u = x + (random() - .5) * gap*.3;\n      const v = y + (random() - .5) * gap*.3;\n      if (d[4 * (floor(v) * 1080 +\n        floor(u)) + 3] > 128)\n        all.push([u - 540, 300 - v]);\n    } }\n  return all;\n}\n\n// the countdown: number, place, colour\nconst SHOW = { 3: [372, 372, RED],\n  2: [728, 352, GREEN], 1: [540, 372, BLUE] };\nfunction digit(d) {\n  const [x, y, color] = SHOW[d];\n  for (const p of word(String(d), 380, 900,\n    15)) star([x, y, 0],\n    [...p, (random() - .5) * 60], { color,\n      size: 3.6 + random(), tail: .16,\n      life: 1.05 + .5 * random() ** 2,\n      fall: 60, k: 4.2 });\n  ring(x, y, 90, 330, color);\n  flash(x, y, color, 1, .5);\n}\n// a loose shell of sparks around it\nfunction ring(x, y, count, reach, color) {\n  for (let i = 0; i < count; i++)\n    star([x, y, 0], ball(reach *\n      (.8 + .5 * random())), { color,\n      size: 1.7, tail: .22, glitter: 1,\n      life: .5 + .6 * random(), fall: 90 });\n}\nfunction ball(r) {\n  const a = 2 * PI * random();\n  const z = 2 * random() - 1;\n  const s = sqrt(1 - z * z);\n  return [r * s * cos(a), r * s * sin(a),\n    r * z]; }\n\nfunction year(text) {\n  const all = word(text, 300, 890, 11.8);\n  for (const p of all)\n    star([540, 392, 0], [...p,\n      (random() - .5) * 40], { color: CREAM,\n      size: (4.3 + random()) * all.fine,\n      tail: .13, life: 9, fall: 22, k: 4.4 });\n  ring(540, 392, 260, 560, GOLD);\n  flash(540, 392, GOLD, 1.2, 3);\n}\n\n// after midnight, everything at once\nfunction finale(f) {\n  if (f === 20) flower(150, 126, PINK);\n  if (f === 27) flower(932, 114, AQUA);\n  if (f >= 29 && f <= 37 && f % 2)\n    [-1, 1].forEach((s) => mine( // shore\n      540 + s * (60 + 50 * (37 - f)), s));\n  if (f === 34) willow(540, 330);\n}\nfunction mine(x, s) {\n  for (let i = 0; i < 46; i++)\n    star([x, 832, -300], [\n      (random() - .5) * 90 + 34 * s, (.3 +\n      .7 * sqrt(random())) * 270, 0], {\n      color: GOLD, size: 1.9, tail: .85,\n      glitter: .8, life: 9, k: 1.5, fall: 46,\n      late: .22 * random() });\n  flash(x, 700, GOLD, .10, 5);\n}\nfunction flower(x, y, color) {\n  for (let i = 0; i < 460; i++)\n    star([x, y, -120], ball(i < 110 ? 68 :\n      172), { color: i < 110 ? CREAM : color,\n      size: 2.7, tail: i < 110 ? .1 : .5,\n      life: 9, k: 1.6, fall: 16 });\n  flash(x, y, color, .8, 3);\n}\nfunction willow(x, y) {\n  for (let i = 0; i < 380; i++)\n    star([x, y, -260], ball(900 *\n      (.93 + .1 * random())), { color: DIM,\n      size: 1.9, tail: .42, glitter: 1,\n      life: 9, k: 1.3, fall: 150 });\n  flash(x, y - 40, GOLD, .7, 4);\n}\n\n// rockets: thrown so that they stop exactly\n// where and when they have to open\nfunction rocket(x, y, up, from = x) {\n  const k = 1.3, q = exp(k * up);\n  const fall = (766 - y) /\n    ((q - 1) * (1 - 1 / q) / k - up +\n    (1 - 1 / q) / k);\n  const reach = fall * (q - 1) / k;\n  const e = 1 - 1 / q;\n  star([from, 766, 0], [(x - from) / e,\n    reach, 0], { color: CREAM, size: 4.6,\n    tail: .5, k, fall, life: up });\n  flash(x, y, GOLD, .3, up, (a) => {\n    const w = 1 - exp(-k * a);\n    return [from + (x - from) / e * w, 766 -\n      reach * w + fall * (a - w / k)]; });\n  for (let i = 0; i < 260; i++) {\n    const a = up * random();\n    const w = 1 - exp(-k * a);\n    star([from + (x - from) / e * w, 766 -\n      reach * w + fall * (a - w / k), 0],\n      [(random() - .5) * 26,\n      (random() - .8) * 26, 0], { color:\n      GOLD, size: 1.9, tail: .06, k: 3,\n      glitter: 1, fall: 70, late: a,\n      life: .25 + .55 * random() ** 2 });\n  }\n}\nfunction rockets(f) {\n  if (f === 0) { // already on its way\n    t = -.3; rocket(372, 372, .3 + 21/30,\n      290); t = 0; }\n  f -= FIRST; const up = 31 / 30;\n  if (f === -2) rocket(728, 352, up, 780);\n  if (f === 27) rocket(540, 372, up, 500);\n  if (f === 56) for (const s of [-1, 0, 1])\n    rocket(540, 392, up, 540 + 210 * s);\n}\n\n// ---- drawing ----\nconst W = innerWidth, H = innerHeight;\nconst U = W / 1080;\nconst gl = new THREE.WebGLRenderer(\n  { antialias: false });\ngl.setSize(W, H);\ngl.toneMapping =\n  THREE.ACESFilmicToneMapping;\ndocument.body.append(gl.domElement);\nconst flat = new THREE.OrthographicCamera(\n  -1, 1, 1, -1, -1, 1);\nconst quad = (material) => {\n  const m = new THREE.Mesh(\n    new THREE.PlaneGeometry(2, 2), material);\n  m.frustumCulled = false;\n  return m; };\nconst uni = { t: { value: 0 },\n  f: { value: 0 },\n  zoom: { value: 1 } };\n\n// where a star is at age a\nconst WHERE = `\n  uniform float t, zoom, f;\n  attribute vec3 o, r, c;\n  attribute vec4 b, s;\n  varying vec4 tint;\n  vec3 where(float a) {\n    float e = 1. - exp(-b.z * a);\n    vec3 p = r * e;\n    p.y -= b.w * (a - e / b.z);\n    return vec3(o.x + p.x, o.y - p.y,\n      o.z + p.z); }\n  vec3 see(vec3 p) { // a little depth\n    float d = 1500. / (1500. - p.z);\n    p.xy = vec2(540., 420.) +\n      (p.xy - vec2(540., 420.)) * d;\n    p.xy = vec2(540., 766.) +\n      (p.xy - vec2(540., 766.)) * zoom;\n    return vec3(p.xy, d); }\n  vec4 clip(vec2 p) { return vec4(\n    p.x / 540. - 1., 1. - p.y / 581.,\n    0., 1.); }\n  float rnd(float x) {\n    return fract(sin(x * 91.7) * 4375.5); }\n  float burn(float a) {\n    float u = a / b.y;\n    float end = 1. - smoothstep(.55, 1., u);\n    float blink = mix(1., .25 + 1.5 *\n      rnd(floor(f * .7) + s.w * 71.),\n      max(s.z * .8, smoothstep(.45, .8, u)));\n    float open = .22 + .78 * (1. -\n      exp(-a * 8.));\n    return end * blink * open; }`;\nconst glow = (vertexShader, fragmentShader,\n  extra = {}) => new THREE.ShaderMaterial({\n  uniforms: uni, vertexShader,\n  fragmentShader, transparent: true,\n  depthTest: false, depthWrite: false,\n  side: THREE.DoubleSide,\n  blending: THREE.AdditiveBlending,\n  ...extra });\nconst attach = (g, Kind) => {\n  for (const k in A) {\n    const a = new Kind(A[k].data, A[k].size);\n    a.setUsage(THREE.DynamicDrawUsage);\n    g.setAttribute(k, a); } };\n\n// the head of a star: a small hot dot\nconst heads = new THREE.BufferGeometry();\nattach(heads, THREE.BufferAttribute);\nheads.setAttribute('position', new THREE\n  .BufferAttribute(new Float32Array(MAX * 3),\n  3));\nconst dots = new THREE.Points(heads, glow(`\n  ${WHERE}\n  void main() {\n    float a = t - b.x;\n    if (a < 0. || a > b.y) {\n      gl_Position = vec4(9.); return; }\n    vec3 p = see(where(a));\n    gl_Position = clip(p.xy);\n    gl_PointSize = s.x * p.z *\n      ${(4.6 * U).toFixed(3)};\n    float hot = exp(-a * 7.);\n    tint = vec4(mix(c, vec3(1., .93, .8),\n      hot), burn(a) * (1. + .9 * hot)); }`,\n  `varying vec4 tint;\n  void main() {\n    float d = length(gl_PointCoord - .5) * 2.;\n    float core = exp(-d * d * 17.);\n    float air = exp(-d * d * 4.) * .15;\n    gl_FragColor = vec4((mix(tint.rgb,\n      vec3(1., .95, .85), .16) * core\n      * 2.1 + tint.rgb\n      * air) * tint.a, 1.); }`));\n\n// its tail: where it was a moment ago\nconst STEPS = 9;\nconst tails = new THREE\n  .InstancedBufferGeometry();\nconst strip = [], index = [];\nfor (let i = 0; i <= STEPS; i++) {\n  strip.push(i / STEPS, -1, 0,\n    i / STEPS, 1, 0);\n  if (i < STEPS) index.push(2*i, 2*i + 1,\n    2*i + 2, 2*i + 2, 2*i + 1, 2*i + 3); }\ntails.setAttribute('position', new THREE\n  .Float32BufferAttribute(strip, 3));\ntails.setIndex(index);\nattach(tails, THREE.InstancedBufferAttribute);\nconst lines = new THREE.Mesh(tails, glow(`\n  ${WHERE}\n  varying float side;\n  void main() {\n    float a = t - b.x;\n    float back = position.x;\n    float u = a - back * s.y;\n    if (a < 0. || a > b.y || a < .001) {\n      gl_Position = vec4(9.); return; }\n    u = max(0., u);\n    vec3 p = see(where(u));\n    vec2 q = see(where(u + .012)).xy - p.xy;\n    vec2 side2 = normalize(vec2(-q.y, q.x) +\n      1e-5);\n    side = position.y;\n    p.xy += side2 * side * s.x * p.z * .62 *\n      (1. - .45 * back);\n    gl_Position = clip(p.xy);\n    float spark = mix(1., .15 + 1.7 *\n      rnd(floor(back * 9.) + s.w * 37. +\n      floor(f * .4)), s.z * .75);\n    tint = vec4(mix(c, vec3(1., .85, .6),\n      .5 * exp(-a * 6.)), burn(a) * spark *\n      pow(1. - back, 1.5) * .62); }`,\n  `varying vec4 tint; varying float side;\n  void main() { gl_FragColor = vec4(tint.rgb\n    * tint.a * (1. - side * side), 1.); }`));\nfor (const m of [dots, lines]) {\n  m.frustumCulled = false;\n  m.renderOrder = 1; }\n\nconst NOISE = `\nfloat hash(vec2 p) { p = fract(p *\n  vec2(123.34, 456.21)); p += dot(p,\n  p + 45.32); return fract(p.x * p.y); }\nfloat noise(vec2 x) { vec2 i = floor(x),\n  f = fract(x); f = f * f * (3. - 2. * f);\n  return mix(mix(hash(i), hash(i +\n    vec2(1., 0.)), f.x), mix(hash(i +\n    vec2(0., 1.)), hash(i + vec2(1.)), f.x),\n    f.y); }\nfloat fbm(vec2 p) { float s = 0., a = .5;\n  for (int i = 0; i < 5; i++) {\n    s += a * noise(p); p = mat2(1.6, 1.2,\n    -1.2, 1.6) * p + 3.1; a *= .5; }\n  return s; }`;\n\n// night sky, smoke and the far shore\nconst night = { t: uni.t, zoom: uni.zoom,\n  spot: { value: Array.from({ length: LIGHTS\n    }, () => new THREE.Vector4()) },\n  hue: { value: Array.from({ length: LIGHTS\n    }, () => new THREE.Vector3()) } };\nconst sky = quad(new THREE.ShaderMaterial({\n  uniforms: night, depthTest: false,\n  vertexShader: `varying vec2 p;\n  void main() { p = vec2(uv.x * 1080.,\n    (1. - uv.y) * 1162.);\n    gl_Position = vec4(position.xy, 0.,\n    1.); }`,\n  fragmentShader: `varying vec2 p;\n  uniform float t, zoom;\n  uniform vec4 spot[${LIGHTS}];\n  uniform vec3 hue[${LIGHTS}]; ${NOISE}\n  void main() {\n    vec2 q = vec2(540., 766.) +\n      (p - vec2(540., 766.)) / zoom;\n    float up = clamp((766. - q.y) / 766.,\n      0., 1.);\n    vec3 c = mix(vec3(.010, .014, .036),\n      vec3(.0024, .0032, .012),\n      pow(up, .6));\n    c += vec3(.020, .012, .010) *\n      exp(-up * 9.);\n    // stars that were always there\n    vec2 g = q / 27.;\n    vec2 id = floor(g);\n    float big = pow(hash(id + 3.), 14.);\n    vec2 d = fract(g) - .2 - .6 * vec2(\n      hash(id), hash(id + 7.));\n    c += vec3(.8, .9, 1.1) * big * .5 *\n      exp(-dot(d, d) * 260.) * up;\n    // smoke, lit by whatever burns\n    vec2 w = q / 330. + vec2(t * .035, 0.);\n    float s = fbm(w * 1.7 + 1.3 *\n      fbm(w * 2.1 + 4.));\n    s = smoothstep(.36, .82, s);\n    vec3 far = vec3(0.);\n    for (int i = 0; i < ${LIGHTS}; i++) {\n      if (spot[i].w <= 0.) continue;\n      vec2 e = q - spot[i].xy;\n      float r2 = dot(e, e) /\n        (spot[i].z * spot[i].z);\n      c += hue[i] * spot[i].w *\n        (s * .13 * exp(-r2 * 1.3) +\n        .009 / (1. + 2.5 * r2));\n      far += hue[i] * spot[i].w /\n        (1. + r2 * .5); }\n    // the far shore and its windows\n    float hill = 766. - 34. - 44. * fbm(\n      vec2(q.x / 210., 2.)) - 7. *\n      noise(vec2(q.x / 15., 5.));\n    float land = smoothstep(hill, hill + 2.,\n      q.y);\n    c = mix(c, vec3(.0022, .0026, .006) +\n      far * .010 * smoothstep(766., hill,\n      q.y), land);\n    vec2 v = vec2(q.x / 13., q.y / 9.);\n    vec2 room = floor(v);\n    float on = step(.80, hash(room + 11.)) *\n      smoothstep(724., 750., q.y);\n    vec2 z = (fract(v) - .5) * vec2(13., 9.);\n    c += on * land * exp(-dot(z, z) * .32) *\n      mix(vec3(1., .55, .20), vec3(1., .82,\n      .55), hash(room)) * (.35 + .6 *\n      hash(room + 5.));\n    gl_FragColor = vec4(c, 1.);\n  }` }));\nconst scene = new THREE.Scene().add(\n  sky, lines, dots);\nconst far = new THREE.WebGLRenderTarget(W, H,\n  { type: THREE.HalfFloatType,\n    depthBuffer: false });\n\n// the water, the pier and the two of them\nconst near = new ShaderPass(\n  new THREE.ShaderMaterial({\n  uniforms: { tDiffuse: { value: null },\n    far: { value: far.texture }, t: uni.t,\n    f: uni.f, lean: { value: 0 },\n    shine: { value: new THREE.Vector3() } },\n  vertexShader: `varying vec2 p;\n  void main() { p = vec2(uv.x * 1080.,\n    (1. - uv.y) * 1162.);\n    gl_Position = vec4(position.xy, 0.,\n    1.); }`,\n  fragmentShader: `varying vec2 p;\n  uniform sampler2D far;\n  uniform float t, f, lean;\n  uniform vec3 shine; ${NOISE}\n  vec3 at(vec2 q) { return texture2D(far,\n    vec2(q.x / 1080., 1. - q.y / 1162.))\n    .rgb; }\n  float box(vec2 q, vec2 b, float r) {\n    q = abs(q) - b + r;\n    return length(max(q, 0.)) +\n      min(max(q.x, q.y), 0.) - r; }\n  float join(float a, float b, float k) {\n    float h = max(k - abs(a - b), 0.) / k;\n    return min(a, b) - h * h * k * .25; }\n  vec2 turn(vec2 q, float a) { float c =\n    cos(a), s = sin(a);\n    return vec2(c * q.x + s * q.y,\n      c * q.y - s * q.x); }\n  // someone sitting, seen from behind\n  float body(vec2 q, float tilt, float hat) {\n    float s = abs(q.x);\n    float d = box(q - vec2(0., -36.),\n      vec2(38., 48.), 18.); // back\n    d = join(d, length(vec2(s, q.y) -\n      vec2(33., -66.)) - 19., 22.);\n    vec2 arm = turn(vec2(s, q.y) -\n      vec2(45., -40.), .15);\n    d = join(d, box(arm, vec2(11., 36.),\n      11.), 14.);\n    d = join(d, box(q - vec2(0., -4.),\n      vec2(47., 14.), 12.), 14.);\n    vec2 h = turn(q - vec2(0., -84.), tilt);\n    d = join(d, box(h, vec2(11., 14.), 6.),\n      18.); // neck\n    float head = length((h - vec2(0., -30.))\n      * vec2(1.1, .95)) - 22.5;\n    head = join(head, box(h - vec2(0.,\n      -39.), vec2(21.5, 12.), 12.), 9.);\n    head = join(head, box(h - vec2(0.,\n      -31.), vec2(23.5, 5.), 4.), 2.);\n    if (hat > .5) head = min(head,\n      length(h - vec2(0., -60.)) - 9.5);\n    else { // a scarf\n      d = join(d, box(h - vec2(0., -5.),\n        vec2(21., 8.), 8.), 3.); }\n    return min(d, head); }\n  void main() {\n    vec3 c = at(p);\n    if (p.y > 766.) { // still water\n      float d = (p.y - 766.) / 396.;\n      float calm = 1.5 + 30. * d;\n      vec2 w = vec2(p.x / (26. + 150. * d),\n        (p.y - 766.) / (2.2 + 17. * d));\n      float a = fbm(w + vec2(0., f * .03));\n      float b = noise(w * vec2(.6, 1.6) -\n        vec2(f * .017, 4.));\n      c = vec3(0.);\n      for (int i = 0; i < 9; i++) {\n        float k = float(i) / 8. - .5;\n        vec2 q = vec2(p.x + (a - .47) *\n          calm * 3.2, 766. - 950. * d +\n          k * (12. + 190. * d) +\n          (b - .5) * calm * 3.);\n        c += at(vec2(q.x, min(q.y, 765.)));\n      }\n      c = c / 9. * (.72 - .25 * d) * (.55 +\n        .9 * smoothstep(.3, .7, b));\n      c += vec3(.0016, .003, .008) +\n        shine * .010 * b;\n      c += shine * .05 * exp(-d * 60.);\n    }\n    // the pier\n    float edge = 957.;\n    float deep = (p.y - edge) / 205.;\n    float half1 = 300. + 330. * max(deep,\n      0.);\n    if (p.y > edge && abs(p.x - 540.) <\n      half1) {\n      float z = 1. / (1. - .62 * deep);\n      float u = (p.x - 540.) / half1;\n      float plank = fract(u * 6.5 + .5);\n      float id = floor(u * 6.5 + .5);\n      float seam = smoothstep(0., .035,\n        plank) * smoothstep(1., .965,\n        plank);\n      float wood = fbm(vec2(u * 90. +\n        id * 7., z * 5.));\n      vec3 lit = vec3(.0040, .0044, .0072)\n        + shine * vec3(.030, .026, .024) *\n        exp(-deep * 2.6);\n      c = lit * (.45 + 1.1 * wood) *\n        (.12 + .88 * seam) * (.8 + .4 *\n        hash(vec2(id, 3.)));\n      c += shine * .13 * exp(-(p.y - edge) *\n        .55);\n      // their shadows fall towards us\n      float sh = exp(-pow((p.x - 540.) /\n        (105. + 60. * deep), 4.)) *\n        exp(-deep * 2.2);\n      c *= 1. - .75 * sh;\n    }\n    // you and me\n    float br = sin(f * .09) * .8;\n    vec2 q = (p - vec2(482., 966.)) /\n      1.2;\n    float one = body(q - vec2(0., br),\n      -.10 * lean, 0.) * 1.2;\n    vec2 k = turn(p - vec2(600. - 4. * lean,\n      966.), -.02 - .11 * lean) / 1.06;\n    float two = body(k + vec2(0., br),\n      -.36 * lean, 1.) * 1.06;\n    one = max(one, p.y - 969.);\n    two = max(two, p.y - 969.);\n    float d = min(one, two);\n    float in1 = 1. - smoothstep(-.8, .8, d);\n    float rim = exp(-abs(d) * .55) *\n      (.35 + .65 * smoothstep(960., 850.,\n      p.y)) + .05 * exp(d * .09);\n    vec3 coat = (two < one ?\n      vec3(.0075, .0016, .0020) :\n      vec3(.0014, .0030, .0062)) *\n      (.5 + .5 * length(shine));\n    c = mix(c, coat + shine * rim * .5,\n      in1);\n    // the night ends where the code begins\n    c = mix(c, vec3(.0033, .0030, .0052),\n      smoothstep(1076., 1158., p.y));\n    gl_FragColor = vec4(c, 1.);\n  }` }));\nconst fx = new EffectComposer(gl,\n  new THREE.WebGLRenderTarget(W, H, {\n  type: THREE.HalfFloatType }));\nfx.addPass(near);\nconst halo = new UnrealBloomPass(\n  new THREE.Vector2(W, H), .34, .7, .5);\nfx.addPass(halo);\nfx.addPass(new OutputPass());\n\n// the words on the pier\nconst sheet = document.createElement(\n  'canvas');\nsheet.width = W; sheet.height = H;\nconst ink = sheet.getContext('2d');\nconst words = new THREE.CanvasTexture(sheet);\nwords.colorSpace = THREE.SRGBColorSpace;\nconst glass = new THREE.Scene().add(quad(\n  new THREE.MeshBasicMaterial({\n  map: words, transparent: true,\n  toneMapped: false, depthTest: false })));\nfunction talk(f) {\n  ink.setTransform(U, 0, 0, U, 0, 0);\n  ink.clearRect(0, 0, 1080, 1162);\n  ink.shadowColor = 'rgba(3,4,10,.9)';\n  ink.shadowBlur = 14 * U;\n  ink.textAlign = 'left';\n  const line = (s, y, px, tone, x) => {\n    ink.font = `600 ${px}px Inter`;\n    const w = ink.measureText(s).width;\n    ink.fillStyle = tone;\n    ink.fillText(s, x ?? 540 - w / 2, y);\n    return w; };\n  // digits of equal width: no jumping clock\n  const done = f >= MIDNIGHT;\n  const beat = exp(-((f - FIRST + SEC) %\n    SEC) / 5) *\n    (f <= MIDNIGHT + 9 ? 1 : 0);\n  ink.font = '600 58px Inter';\n  const step = ink.measureText('0').width;\n  const dot = ink.measureText(':').width;\n  let x = 540 - (6 * step + 2 * dot) / 2;\n  for (const s of now) {\n    const w = s === ':' ? dot : step;\n    ink.font = '600 58px Inter';\n    line(s, 1036, 58, done ? '#ffdf9c' :\n      beat > .3 ? '#ffffff' : '#c9cfe2',\n      x + (w - ink.measureText(s).width)/2);\n    x += w; }\n  const say = ['new year,', ' same us.'];\n  ink.font = '600 68px Inter';\n  const [a, b] = say.map((s) =>\n    ink.measureText(s).width);\n  const go = part(f, MIDNIGHT + 8,\n    MIDNIGHT + 20);\n  const left = 540 - (a + b * go) / 2;\n  line(say[0], 1112, 68, '#f6f4ee', left);\n  ink.globalAlpha = part(f, MIDNIGHT + 14,\n    MIDNIGHT + 24);\n  line(say[1], 1112, 68, '#ffdf9c',\n    left + a);\n  ink.globalAlpha = 1;\n  words.needsUpdate = true;\n}\n\nfunction draw(f) {\n  uni.t.value = t;\n  uni.zoom.value = 1.07 - .07 *\n    part(f, -20, MIDNIGHT + 60);\n  const shine = near.uniforms.shine.value\n    .set(0, 0, 0);\n  const lit = lights.map((l) => {\n    const a = t - l.born;\n    if (l.path) { const [x, y] = l.path(a);\n      return { ...l, x, y, now: a < l.last ?\n        l.power : 0 }; }\n    return { ...l, now: l.power * (\n      1.1 * exp(-a / .10) + .4 *\n      exp(-a / l.last)) * (1 - exp(-a * 90\n      - .5)) }; })\n    .sort((a, b) => b.now - a.now);\n  for (let i = 0; i < LIGHTS; i++) {\n    const l = lit[i];\n    const s = night.spot.value[i];\n    if (!l) { s.w = 0; continue; }\n    s.set(l.x, l.y, 330, l.now);\n    night.hue.value[i].set(...l.color);\n  }\n  for (const l of lit) shine.add(\n    new THREE.Vector3(...l.color)\n    .multiplyScalar(l.now * .8));\n  shine.addScalar(.07);\n  uni.f.value = f;\n  near.uniforms.lean.value = lean;\n  for (const g of [heads, tails]) {\n    for (const k in A)\n      g.attributes[k].needsUpdate = true; }\n  heads.setDrawRange(0, n);\n  tails.instanceCount = n;\n  gl.setRenderTarget(far);\n  gl.render(scene, flat);\n  gl.setRenderTarget(null);\n  fx.render();\n  talk(f);\n  gl.autoClear = false;\n  gl.render(glass, flat);\n  gl.autoClear = true;\n}\n\nexport function frame(f) {\n  rockets(f);\n  if (f < MIDNIGHT) count(f);\n  else midnight(f);\n  if (f >= HOLD) hold(f);\n  draw(f);\n  const stars = alive();\n  t += speed / 30;\n  return { now, stars, speed };\n}\n";
+let n = 0;
+function calistir() { document.getElementById('v').srcdoc = SABLON + '<!-- ' + (n++) + ' -->'; }
+function adKoy(yazi) { const k = document.getElementById('k');
+  const ad = [...yazi.replace(/['"`\\<>$\u0000-\u001f\u2028\u2029]/g, '')].slice(0, 14).join('').trim(); if (!ad) return false;
+  k.value = k.value.replace(/const SKY = '[^']*'/, () => "const SKY = '" + ad + "'");
+  document.getElementById('ad').value = ad; history.replaceState(null, '', '#' + encodeURIComponent(ad)); return true; }
+function adYaz(e) { e.preventDefault(); if (adKoy(document.getElementById('ad').value)) calistir(); }
+function adGonder(d) { adKoy(document.getElementById('ad').value); const url = location.href;
+  if (navigator.share) navigator.share({ url }).catch(() => {});
+  else navigator.clipboard.writeText(url).then(() => { d.textContent = 'Link copied'; }); }
+try { adKoy(decodeURIComponent(location.hash.slice(1))); } catch (e) {}
+function geri() { document.getElementById('k').value = ILK; calistir(); }
+calistir();
+</script>
+<p class="alt">License: 0BSD (use it for anything). Keeping the first line is a kind request, not a condition.
+More: <a href="../">all programs</a>.</p>
+</body></html>

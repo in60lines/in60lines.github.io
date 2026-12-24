@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>It only blooms tonight · in60lines</title>
+<style>
+body{background:#0b0a10;color:#d7dae2;font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:24px}
+h1{font-size:22px;margin:0 0 4px} .alt{color:#8a90a2;margin:0 0 18px}
+iframe{width:100%;max-width:520px;aspect-ratio:4/4.3;border:0;border-radius:10px;display:block;background:#0b0a10}
+textarea{width:100%;box-sizing:border-box;min-height:60vh;background:#14131c;color:#d7dae2;border:0;border-radius:8px;
+padding:16px;font:14px/1.45 "JetBrains Mono",Consolas,monospace;tab-size:2}
+button{background:#ffc45c;color:#0b0a10;border:0;border-radius:6px;padding:8px 16px;font-weight:600;cursor:pointer;
+margin:12px 8px 12px 0}
+code{color:#c3e88d} a{color:#82aaff}
+</style></head><body>
+<h1>It only blooms tonight</h1>
+<p class="alt">892 lines of JavaScript (three.js) · <code>night_flower.js</code> · running live below</p>
+<iframe id="v" title="the program, running"></iframe>
+<form class="n" onsubmit="adYaz(event)"><input id="ad" maxlength="14" autocomplete="off" placeholder="Ava" aria-label="Type a name"> <button>Bloom for them</button></form>
+<p style="margin:0"><button onclick="adGonder(this)">Send it with this name</button></p>
+<style>.n{display:flex;gap:8px;align-items:center;max-width:520px}.n input{flex:1;min-width:0;background:#14131c;color:#d7dae2;border:1px solid #3a3850;border-radius:6px;padding:9px 12px;font-size:16px}</style>
+<p><button onclick="calistir()">▶ Run</button><button onclick="geri()">Reset code</button>
+<button onclick="navigator.clipboard.writeText(document.getElementById('k').value);this.textContent='Copied'">Copy code</button></p>
+<p><b>Type who came, press the button and watch it open for them.</b></p>
+<p class="alt">This is the exact program from the reel. Change a number (try the ones in CAPITALS), press Run, and it
+redraws in your browser. Same seed, so the first run is the reel's picture.</p>
+<textarea id="k" spellcheck="false">// in60lines #13
+// A flower that opens for one night.
+import * as THREE from &#x27;three&#x27;;
+import { EffectComposer } from
+  &#x27;post/EffectComposer.js&#x27;;
+import { RenderPass } from
+  &#x27;post/RenderPass.js&#x27;;
+import { UnrealBloomPass } from
+  &#x27;post/UnrealBloomPass.js&#x27;;
+import { OutputPass } from
+  &#x27;post/OutputPass.js&#x27;;
+
+const { sin, cos, exp, sqrt, abs, max, min,
+  round, random, PI } = Math;
+const lerp = (a, b, u) =&gt; a + (b - a) * u;
+const ease = (x) =&gt; { x = min(1,
+  max(0, x)); return x * x * (3 - 2*x); };
+const part = (f, a, b) =&gt;
+  ease((f - a) / (b - a));
+
+// who shows up for it?
+const WHO = &#x27;you&#x27;;
+
+export const FRAMES = 240; // 8 s
+const LIGHT = 86, CALL = 106, LAND = 180;
+let open = 0, lit = 0, far = 99;
+
+// 39 petals, one by one
+function unfold(f) {
+  petals.forEach(wake(f));
+  open = up(petals);
+}
+
+// 300 lights to find it by
+function shine(f) {
+  threads.forEach(wake(f));
+  lit = up(threads);
+}
+
+// somebody always stays up
+function visit(f) {
+  fly(moth, f);
+  far = gap(moth);
+}
+
+// Slow start, soft overshoot
+const spring = (t) =&gt; t &lt; 0 ? 0 :
+  1 - exp(-t / 9) * (cos(t * .14)
+    + sin(t * .14) / 1.26);
+const wake = (f) =&gt; (p) =&gt; {
+  p.on = spring(f - p.start); };
+const up = (list) =&gt;
+  list.filter((p) =&gt; p.on &gt; .5).length;
+const gap = (m) =&gt; // in centimeters
+  round(m.position.distanceTo(PERCH) * CM);
+
+// Leaves of a real bud sit one golden angle
+// apart, the outer ones open first.
+const GOLDEN = PI * (3 - sqrt(5));
+const SEPALS = 12, WHITE = 27;
+const petals = Array.from(
+  { length: SEPALS + WHITE }, (_, i) =&gt; {
+  const out = i &lt; SEPALS;
+  const k = out ? i / SEPALS :
+    (i - SEPALS) / (WHITE - 1);
+  return { turn: i * GOLDEN, out, k, on: 0,
+    start: out ? i * 2.1 - 7 :
+      22 + 62 * k ** .92,
+    long: out ? 1.3 - .1 * k :
+      1.2 - .36 * k,
+    wide: out ? .062 + .03 * k :
+      .19 + .05 * sin(PI * k),
+    any: random() }; });
+
+const W = innerWidth, H = innerHeight;
+const U = W / 1080;
+const gl = new THREE.WebGLRenderer(
+  { antialias: false });
+gl.setSize(W, H);
+gl.toneMapping =
+  THREE.ACESFilmicToneMapping;
+document.body.append(gl.domElement);
+const scene = new THREE.Scene();
+const eye = new THREE.PerspectiveCamera(
+  26, W / H, .1, 60);
+const V3 = (x, y, z) =&gt;
+  new THREE.Vector3(x, y, z);
+
+// Everything in the picture shares this light
+const night = {
+  f: { value: 0 }, warm: { value: 0 },
+  heart: { value: V3(0, 0, 0) },
+  moon: { value: V3(-.55, .8, .35)
+    .normalize() },
+  shade: { value: null },
+  toMoon: { value: new THREE.Matrix4() },
+  dark: { value: 0 }, sky: { value: 0 },
+  guest: { value: V3(9, 9, 9) } };
+
+// One petal: a leaf-shaped sheet, rolled up
+// around the bud, then bent out and down.
+const SHEET = `
+attribute vec4 a, b; attribute float open;
+uniform float f;
+varying vec2 at; varying vec3 n, p, own;
+varying vec4 sun;
+varying float out1, way, ajar;
+uniform mat4 toMoon;
+vec3 sheet(float u, float v) {
+  float k = b.x, big = a.y, o = open;
+  float early = clamp(o, 0., 1.2);
+  // angle from the stem, at the foot, the
+  // middle and the tip
+  vec3 shut = mix(vec3(.74, .0, -.76),
+    vec3(.50, .0, -.52), k);
+  vec3 full = mix(vec3(.80, 1.30, 1.16),
+    vec3(.34, .60, .42), k);
+  if (a.w &gt; .5) { shut = vec3(.86, .02, -.8);
+    full = vec3(.98, 1.72, 2.35) +
+      .22 * sin(b.y * 40.) *
+      vec3(.4, 1., 1.6); }
+  full += .10 * sin(b.y * 90.) *
+    vec3(.6, 1., 1.);
+  float r = mix(.075, .03, k), y = 0.;
+  float th = 0.;
+  for (int i = 0; i &lt; 14; i++) {
+    float t = (float(i) + .5) / 14. * u;
+    // the tip lets go first
+    float g = mix(early, early * early,
+      .6 * (1. - t));
+    vec3 q = mix(shut, full, g);
+    th = mix(mix(q.x, q.y, t),
+      mix(q.y, q.z, t), t);
+    r += sin(th) * u * big / 14.;
+    y += cos(th) * u * big / 14.; }
+  float half1 = a.z * (2.22 * pow(u, .55) *
+    pow(1. - u, .72) + .30 * pow(1. - u, 3.));
+  float roll = mix(1. / max(r, .06),
+    mix(.9, 1.9, k), smoothstep(0., .9, o));
+  float w = v * half1 * roll;
+  float side = sin(w) / roll;
+  float lift = (1. - cos(w)) / roll;
+  // soft waves along the edge
+  lift += o * v * v * .022 * (1. - a.w) *
+    sin(u * 17. + b.y * 50. + v * 2.);
+  lift += o * .012 * sin(u * 7. + b.y * 20.)
+    - .020 * o * exp(-v * v * 22.) *
+    (1. - u);
+  vec3 c = vec3(r - cos(th) * lift,
+    y + sin(th) * lift, side);
+  float s = sin(a.x), z = cos(a.x);
+  return vec3(z * c.x - s * c.z, c.y,
+    s * c.x + z * c.z);
+}`;
+const PLACE = `
+  float u = uv.x, v = uv.y * 2. - 1.;
+  vec3 c = sheet(u, v);`;
+const LIGHTS = `
+uniform vec3 heart, moon;
+uniform vec3 guest;
+uniform float warm, f, sky;
+uniform sampler2D shade;
+float hash(vec2 p) { return fract(
+  52.98 * fract(dot(p, vec2(.0671, .00584))));
+}
+// 1 where the moon can see it
+float seen(vec4 s, float soft) {
+  vec3 q = s.xyz / s.w * .5 + .5;
+  float sum = 0.;
+  float t = 6.283 * hash(gl_FragCoord.xy);
+  for (int i = 0; i &lt; 20; i++) {
+    float r = sqrt((float(i) + .5) / 20.);
+    float a = t + float(i) * 2.4;
+    float d = texture2D(shade, q.xy + soft *
+      r * vec2(cos(a), sin(a))).r;
+    sum += smoothstep(-.004, .0,
+      d - q.z + .006); }
+  return sum / 20.; }`;
+const sheet = new THREE.PlaneGeometry(
+  1, 1, 34, 14);
+const flowerGeo =
+  new THREE.InstancedBufferGeometry();
+flowerGeo.index = sheet.index;
+flowerGeo.attributes.position =
+  sheet.attributes.position;
+flowerGeo.attributes.uv =
+  sheet.attributes.uv;
+flowerGeo.instanceCount = petals.length;
+const inst = (geo, name, size, list) =&gt; {
+  const a = new THREE
+    .InstancedBufferAttribute(
+    new Float32Array(list), size);
+  geo.setAttribute(name, a);
+  return a; };
+inst(flowerGeo, &#x27;a&#x27;, 4, petals.flatMap(
+  (p) =&gt; [p.turn, p.long, p.wide,
+    p.out ? 1 : 0]));
+inst(flowerGeo, &#x27;b&#x27;, 4, petals.flatMap(
+  (p) =&gt; [p.k, p.any, 0, 0]));
+const opened = inst(flowerGeo, &#x27;open&#x27;, 1,
+  petals.map(() =&gt; 0));
+const petalMaterial =
+  new THREE.ShaderMaterial({
+  uniforms: night, side: THREE.DoubleSide,
+  vertexShader: `${SHEET}
+  void main() { ${PLACE}
+    float e = .012;
+    vec3 du = sheet(min(u + e, .995), v) -
+      sheet(max(u - e, .0), v);
+    vec3 dv = sheet(u, v + e) -
+      sheet(u, v - e);
+    n = normalize(mat3(modelMatrix) *
+      cross(du, dv) + 1e-9);
+    vec4 g = modelMatrix * vec4(c, 1.);
+    own = c; p = g.xyz; at = vec2(u, v);
+    out1 = a.w; way = b.x; ajar = open;
+    sun = toMoon * g;
+    gl_Position = projectionMatrix *
+      viewMatrix * g; }`,
+  fragmentShader: `${LIGHTS}
+  varying vec2 at; varying vec3 n, p, own;
+  varying vec4 sun;
+  varying float out1, way, ajar;
+  void main() {
+    float u = at.x, v = at.y;
+    vec3 eye = normalize(cameraPosition - p);
+    vec3 N = normalize(n + 1e-9);
+    // fine veins, fanning out to the tip
+    float vein = sin(v * 21. + sin(u * 5. +
+      way * 40.) * .9) * .6 + .4 * sin(v * 47.
+      + way * 90. + 3. * sin(u * 4.));
+    vein *= smoothstep(1., .55, abs(v)) *
+      (.25 + .75 * clamp(ajar, 0., 1.));
+    float ribs = .5 + .5 * vein;
+    N = normalize(N + .035 * vein *
+      normalize(cross(N, eye) + 1e-6));
+    if (dot(N, eye) &lt; 0.) N = -N;
+    vec3 white = mix(vec3(.86, .90, .74),
+      vec3(.95, .93, .95),
+      smoothstep(.0, .45, u));
+    white = mix(white, vec3(1., .66, .80),
+      (.62 - .30 * way) *
+      smoothstep(.45, 1., u));
+    vec3 rose = mix(vec3(.50, .42, .14),
+      vec3(.82, .20, .30),
+      smoothstep(.0, .55, u));
+    rose = mix(rose, vec3(1., .52, .36),
+      smoothstep(.6, 1., u));
+    vec3 skin = mix(white, rose, out1);
+    skin *= .94 + .06 * ribs;
+    skin *= 1. - .22 * exp(-v * v * 60.) *
+      (1. - u);
+    // the moon
+    float s = seen(sun, .012);
+    float m = dot(N, moon);
+    float front = max(0., m * .8 + .2);
+    float back = max(0., -m * .7 + .3);
+    vec3 cold = vec3(.50, .66, 1.);
+    vec3 light = cold * sky * (.62 * front *
+      mix(.08, 1., s) + .16 * back *
+      mix(.3, 1., s));
+    light += vec3(.022, .034, .078) *
+      (.35 + sky);
+    vec3 g0 = p - guest;
+    light *= 1. - .55 * exp(-dot(g0, g0) *
+      14.);
+    // the light inside
+    vec3 h = heart - p;
+    float d2 = dot(h, h);
+    float g = dot(N, normalize(h));
+    float near = 1. / (1. + 5.5 * d2);
+    float through = mix(.75, .28, ribs);
+    float in1 = max(0., g * .75 + .25) +
+      through * max(0., -g) * .9;
+    vec3 gold = mix(vec3(1., .44, .20),
+      vec3(1., .70, .34),
+      clamp(near * 1.3, 0., 1.));
+    light += gold * warm * 1.45 * near *
+      in1 * mix(.62, 1., way);
+    // still shut: a paper lantern
+    float shy = clamp(1. - ajar, 0., 1.) *
+      (1. - out1);
+    light += vec3(1., .60, .26) * warm *
+      shy * .85 * exp(-pow((own.y - .42) *
+      2.6, 2.)) * (.45 + .55 * abs(
+      dot(N, eye)));
+    vec3 c = skin * light;
+    // silver line where it turns away
+    float rim = pow(max(0., 1. -
+      abs(dot(N, eye))), 3.5);
+    c += cold * rim * .24 * mix(.3, 1., s) *
+      mix(skin, vec3(1.), .4);
+    c += gold * skin * warm * .10 *
+      exp(-pow((1. - abs(v)) * 9., 2.));
+    gl_FragColor = vec4(c, 1.);
+  }` });
+const bloomHead = new THREE.Group();
+const flower = new THREE.Mesh(
+  flowerGeo, petalMaterial);
+flower.frustumCulled = false;
+bloomHead.add(flower);
+scene.add(bloomHead);
+
+// The same petals, as the moon sees them
+const shadeMap = new THREE.WebGLRenderTarget(
+  1024, 1024, { type: THREE.FloatType,
+  minFilter: THREE.NearestFilter,
+  magFilter: THREE.NearestFilter });
+night.shade.value = shadeMap.texture;
+const depthMaterial =
+  new THREE.ShaderMaterial({
+  uniforms: night, side: THREE.DoubleSide,
+  vertexShader: `${SHEET}
+  void main() { ${PLACE}
+    gl_Position = projectionMatrix *
+      modelViewMatrix * vec4(c, 1.); }`,
+  fragmentShader: `void main() {
+    gl_FragColor = vec4(gl_FragCoord.z); }`
+});
+const moonEye = new THREE.OrthographicCamera(
+  -1.9, 1.9, 1.9, -1.9, .1, 9);
+function castShade() {
+  moonEye.position.copy(night.moon.value)
+    .multiplyScalar(4);
+  moonEye.lookAt(0, 0, 0);
+  moonEye.updateMatrixWorld();
+  night.toMoon.value.multiplyMatrices(
+    moonEye.projectionMatrix,
+    moonEye.matrixWorldInverse);
+  flower.material = depthMaterial;
+  const kids = scene.children.filter(
+    (k) =&gt; k !== bloomHead &amp;&amp; k.visible);
+  const parts = bloomHead.children.filter(
+    (k) =&gt; k !== flower);
+  for (const k of [...kids, ...parts])
+    k.visible = false;
+  gl.setClearColor(0xffffff, 1);
+  gl.setRenderTarget(shadeMap);
+  gl.clear();
+  gl.render(scene, moonEye);
+  gl.setRenderTarget(null);
+  gl.setClearColor(0x000000, 1);
+  for (const k of [...kids, ...parts])
+    k.visible = true;
+  flower.material = petalMaterial;
+}
+
+// 300 threads, each with a grain of light
+const THREADS = 300;
+const threads = Array.from(
+  { length: THREADS }, (_, i) =&gt; {
+  const k = sqrt((i + .5) / THREADS);
+  return { turn: i * GOLDEN, k,
+    on: 0, any: random(),
+    start: LIGHT - 10 + 30 * k +
+      6 * random() }; });
+const THREAD = `
+attribute vec4 a; attribute float grow;
+uniform float f;
+vec3 thread(float u) {
+  float lean = .10 + .62 * a.y * a.y +
+    .10 * (a.z - .5);
+  float big = (.60 + .13 * a.z - .10 * a.y) *
+    grow;
+  float r = .012 + .05 * a.y, y = .03;
+  float th = lean * .4 + lean * 1.5 * u +
+    .03 * sin(f * .06 + a.z * 30.) * u;
+  r += sin(th) * big * u;
+  y += cos(lean * .4 + lean * .8 * u) *
+    big * u;
+  return vec3(cos(a.x) * r, y,
+    sin(a.x) * r); }`;
+const threadList = threads.flatMap(
+  (t) =&gt; [t.turn, t.k, t.any, 0]);
+const thin = new THREE.PlaneGeometry(
+  1, 1, 10, 1);
+const hairGeo =
+  new THREE.InstancedBufferGeometry();
+hairGeo.index = thin.index;
+hairGeo.attributes.position =
+  thin.attributes.position;
+hairGeo.attributes.uv = thin.attributes.uv;
+hairGeo.instanceCount = THREADS;
+inst(hairGeo, &#x27;a&#x27;, 4, threadList);
+const hairGrow = inst(hairGeo, &#x27;grow&#x27;, 1,
+  threads.map(() =&gt; 0));
+const hair = new THREE.Mesh(hairGeo,
+  new THREE.ShaderMaterial({
+  uniforms: night, side: THREE.DoubleSide,
+  vertexShader: `${THREAD}
+  varying float u1, w1;
+  void main() { float u = uv.x;
+    u1 = u; w1 = uv.y * 2. - 1.;
+    vec4 c = modelViewMatrix *
+      vec4(thread(u), 1.);
+    vec4 d = modelViewMatrix *
+      vec4(thread(u + .05), 1.);
+    vec2 t = normalize(d.xy - c.xy + 1e-6);
+    c.xy += vec2(-t.y, t.x) * w1 * .0052 *
+      step(.02, grow);
+    gl_Position = projectionMatrix * c; }`,
+  fragmentShader: `varying float u1, w1;
+  uniform float warm;
+  void main() {
+    float s = sqrt(max(0., 1. - w1 * w1));
+    vec3 c = mix(vec3(.75, .72, .36),
+      vec3(1., .93, .74), u1);
+    gl_FragColor = vec4(c * (.25 + .75 * s) *
+      mix(.16, .72, u1) * (.2 + .7 * warm),
+      1.); }` }));
+const grainGeo =
+  new THREE.InstancedBufferGeometry();
+const ball = new THREE.IcosahedronGeometry(
+  1, 2);
+grainGeo.attributes.position =
+  ball.attributes.position;
+grainGeo.instanceCount = THREADS;
+inst(grainGeo, &#x27;a&#x27;, 4, threadList);
+const grainGrow = inst(grainGeo, &#x27;grow&#x27;, 1,
+  threads.map(() =&gt; 0));
+const grains = new THREE.Mesh(grainGeo,
+  new THREE.ShaderMaterial({
+  uniforms: night,
+  vertexShader: `${THREAD}
+  varying vec3 n; varying float any;
+  void main() {
+    n = normalize(normalMatrix * position);
+    any = a.z;
+    vec3 c = thread(1.);
+    float s = .0135 * smoothstep(.15, .7,
+      grow) * (.8 + .5 * a.z);
+    c += position * s *
+      vec3(1.3, .8, 1.);
+    gl_Position = projectionMatrix *
+      modelViewMatrix * vec4(c, 1.); }`,
+  fragmentShader: `varying vec3 n;
+  varying float any; uniform float warm;
+  void main() {
+    float s = .35 + .65 * max(0., dot(
+      normalize(n), normalize(
+      vec3(-.4, .8, .6))));
+    vec3 c = mix(vec3(1., .66, .16),
+      vec3(1., .84, .40), any);
+    gl_FragColor = vec4(c * s *
+      (.3 + 1.05 * warm), 1.); }` }));
+for (const m of [hair, grains]) {
+  m.frustumCulled = false;
+  bloomHead.add(m); }
+
+// The white star in the middle
+const star = new THREE.Group();
+const pearl = new THREE.MeshBasicMaterial(
+  { color: 0xfff6dc });
+const tube = (pts, r, material, n = 20) =&gt;
+  new THREE.Mesh(new THREE.TubeGeometry(
+    new THREE.CatmullRomCurve3(pts), n, r,
+    8), material);
+star.add(tube([V3(0, 0, 0), V3(.01, .4, 0),
+  V3(0, .74, 0)], .011, pearl));
+for (let i = 0; i &lt; 13; i++) {
+  const t = i / 13 * 2 * PI;
+  const q = (r, y) =&gt; V3(cos(t) * r, y,
+    sin(t) * r);
+  star.add(tube([q(0, .73), q(.045, .765),
+    q(.10, .765 + .02 * sin(i * 5)),
+    q(.135, .735)], .0075, pearl, 8));
+}
+bloomHead.add(star);
+
+// Stem and leaves, only just out of the dark
+const skinOf = (r, g, b) =&gt;
+  new THREE.ShaderMaterial({
+  uniforms: { ...night, tint:
+    { value: V3(r, g, b) } },
+  side: THREE.DoubleSide,
+  vertexShader: `varying vec3 n, p;
+  void main() { vec4 g = modelMatrix *
+    vec4(position, 1.); p = g.xyz;
+    n = normalize(mat3(modelMatrix) *
+      normal);
+    gl_Position = projectionMatrix *
+      viewMatrix * g; }`,
+  fragmentShader: `uniform vec3 tint, moon,
+    heart; uniform float warm, sky;
+  varying vec3 n, p;
+  void main() { vec3 N = normalize(n);
+    vec3 eye = normalize(cameraPosition - p);
+    if (dot(N, eye) &lt; 0.) N = -N;
+    vec3 h = heart - p;
+    float near = 1. / (1. + 9. * dot(h, h));
+    float rim = pow(max(0., 1. -
+      abs(dot(N, eye))), 3.);
+    vec3 c = tint * (vec3(.42, .60, 1.) *
+      sky * (.36 * max(0., dot(N, moon)) +
+      .03) +
+      vec3(1., .74, .45) * warm * near * 1.4 *
+      max(0., .5 + .5 * dot(N,
+      normalize(h))));
+    c += vec3(.05, .08, .14) * rim * sky;
+    gl_FragColor = vec4(c * smoothstep(-2.3,
+      -.5, p.y), 1.); }` });
+const stem = new THREE.Group();
+scene.add(stem);
+const green = skinOf(.20, .34, .16);
+stem.add(tube([V3(0, .04, 0),
+  V3(-.02, -.25, -.04), V3(-.10, -.7, -.14),
+  V3(-.34, -1.3, -.3), V3(-.8, -2.1, -.5)],
+  .05, skinOf(.46, .26, .20), 40));
+function leaf(x, y, z, turn, tilt, size) {
+  const g = new THREE.PlaneGeometry(
+    1, 1, 60, 16);
+  const q = g.attributes.position;
+  for (let i = 0; i &lt; q.count; i++) {
+    const u = q.getX(i) + .5;
+    const v = q.getY(i) * 2;
+    const w = .30 * sin(PI * u ** .8) ** .6 *
+      (1 + .10 * sin(u * 34));
+    q.setXYZ(i, v * w, u * 2.1,
+      .10 * v * v - .5 * u * u +
+      .03 * exp(-v * v * 30));
+  }
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, green);
+  m.position.set(x, y, z);
+  m.rotation.set(tilt, turn, 0, &#x27;ZYX&#x27;);
+  m.rotation.z = turn;
+  m.scale.setScalar(size);
+  stem.add(m);
+}
+leaf(-.75, -2.0, -.7, .55, -.1, 1.05);
+leaf(-.5, -2.1, -.9, -.28, -.15, 1.15);
+leaf(.35, -2.2, -.8, -.75, -.1, 1.1);
+
+// The night behind it
+const backdrop = new THREE.Mesh(
+  new THREE.PlaneGeometry(2, 2),
+  new THREE.ShaderMaterial({
+  uniforms: night, depthWrite: false,
+  depthTest: false,
+  vertexShader: `varying vec2 u; void main() {
+    u = uv; gl_Position =
+      vec4(position.xy, 1., 1.); }`,
+  fragmentShader: `varying vec2 u;
+  uniform float f, warm, dark, sky;
+  float hash(vec2 p) { return fract(sin(
+    dot(p, vec2(127.1, 311.7))) * 43758.5); }
+  void main() {
+    vec2 e = vec2(u.x, (1. - u.y) * 1.076);
+    vec3 c = mix(vec3(.004, .012, .034),
+      vec3(.0025, .004, .010), e.y);
+    // moonlight from the upper left
+    c += vec3(.007, .017, .044) * sky *
+      exp(-2.2 * length((e - vec2(.12, .02)) *
+      vec2(1., .8)));
+    // what the flower lights up
+    float d = length(e - vec2(.5, .47));
+    c += vec3(.034, .015, .012) * warm *
+      exp(-d * d * 7.);
+    // far lights, out of focus
+    for (int i = 0; i &lt; 3; i++) {
+      float s = 4. + 2.6 * float(i);
+      vec2 g = e * s + float(i) * 3.7 +
+        vec2(f * .0009, -f * .0006) * s;
+      vec2 id = floor(g);
+      vec2 o = .3 + .4 * vec2(hash(id + .7),
+        hash(id + 5.3));
+      float r = .10 + .16 * hash(id + 2.2);
+      float q = length(fract(g) - o) / r;
+      float a = smoothstep(1., .45, q);
+      a *= step(.66, hash(id + 9.1));
+      vec3 tone = mix(vec3(.10, .22, .36),
+        vec3(.36, .20, .10), step(.6,
+        hash(id + 3.1)) * warm);
+      c += tone * a * (.02 + .12 * dark); }
+    c = mix(c, vec3(.0033, .0030, .0052),
+      smoothstep(.93, 1.07, e.y));
+    gl_FragColor = vec4(c, 1.); }` }));
+backdrop.frustumCulled = false;
+backdrop.renderOrder = -9;
+scene.add(backdrop);
+
+// 700 grains of pollen, carried upward
+const DUST = 700;
+const dustGeo = new THREE.BufferGeometry();
+const seeds = [];
+for (let i = 0; i &lt; DUST; i++)
+  seeds.push(random(), random(), random(),
+    random());
+dustGeo.setAttribute(&#x27;position&#x27;,
+  new THREE.BufferAttribute(
+  new Float32Array(DUST * 3), 3));
+dustGeo.setAttribute(&#x27;a&#x27;,
+  new THREE.BufferAttribute(
+  new Float32Array(seeds), 4));
+const dust = new THREE.Points(dustGeo,
+  new THREE.ShaderMaterial({
+  uniforms: night, transparent: true,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  vertexShader: `attribute vec4 a;
+  uniform float f; uniform vec3 heart;
+  varying float k;
+  void main() {
+    float t = (f - ${LIGHT + 10}. - 70. *
+      a.x) / (80. + 60. * a.y);
+    float u = clamp(t, 0., 1.);
+    float s = a.z * 6.283 + u * 3.2;
+    float r = .06 + 1.7 * pow(u, .7) *
+      (.25 + .75 * a.w);
+    vec3 c = heart + vec3(cos(s) * r,
+      .1 + u * (.1 + 1.3 * a.y) +
+      .05 * sin(f * .05 + a.x * 40.),
+      sin(s) * r * .7 + .2);
+    k = smoothstep(0., .08, u) *
+      (1. - smoothstep(.75, 1., u)) *
+      step(0., t) * (.55 + .45 *
+      sin(f * .22 + a.y * 60.));
+    gl_Position = projectionMatrix *
+      viewMatrix * vec4(c, 1.);
+    gl_PointSize = ${(26 * U).toFixed(2)} *
+      (.45 + pow(a.w, 6.) * 1.3);
+  }`,
+  fragmentShader: `varying float k;
+  void main() {
+    float d = length(gl_PointCoord - .5) * 2.;
+    float a = exp(-d * d * 26.) * 1.5 +
+      exp(-d * d * 5.) * .10;
+    a *= smoothstep(1., .7, d);
+    gl_FragColor = vec4(vec3(1., .74, .38) *
+      a * k, 1.); }` }));
+dust.frustumCulled = false;
+scene.add(dust);
+
+// The visitor. One wing, painted by hand
+const wing =
+  document.createElement(&#x27;canvas&#x27;);
+wing.width = 512; wing.height = 640;
+{ const c = wing.getContext(&#x27;2d&#x27;);
+  const fore = new Path2D(&#x27;M14 330 C60 250 &#x27; +
+    &#x27;150 90 330 30 C400 6 480 14 492 40 &#x27; +
+    &#x27;C500 70 452 110 440 170 C430 230 440 &#x27; +
+    &#x27;270 400 318 C330 372 150 372 14 350 Z&#x27;);
+  const hind = new Path2D(&#x27;M14 340 C120 330 &#x27;
+    +
+    &#x27;270 340 372 372 C430 400 420 470 372 &#x27; +
+    &#x27;520 C330 566 268 620 214 612 C170 600 &#x27; +
+    &#x27;180 550 150 500 C110 440 50 400 14 &#x27; +
+    &#x27;360 Z&#x27;);
+  const paintWing = (path, eyeAt) =&gt; {
+    c.save(); c.clip(path);
+    const g = c.createRadialGradient(
+      14, 345, 20, 14, 345, 520);
+    g.addColorStop(0, &#x27;#fff2cf&#x27;);
+    g.addColorStop(.30, &#x27;#ffd79a&#x27;);
+    g.addColorStop(.62, &#x27;#f2a35e&#x27;);
+    g.addColorStop(.86, &#x27;#b65a4a&#x27;);
+    g.addColorStop(1, &#x27;#5d2c3e&#x27;);
+    c.fillStyle = g;
+    c.fillRect(0, 0, 512, 640);
+    c.lineCap = &#x27;round&#x27;;
+    for (let i = 0; i &lt; 15; i++) {
+      const t = -1.25 + i * .19;
+      c.strokeStyle = &#x27;rgba(120,56,40,.35)&#x27;;
+      c.lineWidth = 3; c.beginPath();
+      c.moveTo(14, 345);
+      c.quadraticCurveTo(14 + 220 * cos(t),
+        345 + 200 * sin(t) - 30,
+        14 + 560 * cos(t),
+        345 + 560 * sin(t));
+      c.stroke(); }
+    for (const [r, w, tone] of [
+      [300, 12, &#x27;rgba(122,48,52,.55)&#x27;],
+      [330, 7, &#x27;rgba(255,238,205,.8)&#x27;],
+      [410, 5, &#x27;rgba(255,226,180,.55)&#x27;]]) {
+      c.strokeStyle = tone; c.lineWidth = w;
+      c.beginPath();
+      for (let t = -1.5; t &lt; 1.5; t += .02) {
+        const q = r + 7 * sin(t * 22);
+        c.lineTo(14 + q * cos(t),
+          345 + q * sin(t)); }
+      c.stroke(); }
+    const [x, y, r] = eyeAt;
+    for (const [k, tone] of [
+      [1.35, &#x27;#fff0cc&#x27;],
+      [1.1, &#x27;#5b2438&#x27;], [.8, &#x27;#f7b765&#x27;],
+      [.5, &#x27;#2a1626&#x27;], [.18, &#x27;#fffaf0&#x27;]]) {
+      c.fillStyle = tone; c.beginPath();
+      c.arc(x - (k &lt; .2 ? r * .16 : 0),
+        y - (k &lt; .2 ? r * .16 : 0), r * k,
+        0, 7); c.fill(); }
+    c.restore();
+    c.strokeStyle = &#x27;rgba(255,232,196,.75)&#x27;;
+    c.lineWidth = 5; c.stroke(path); };
+  paintWing(hind, [262, 446, 30]);
+  paintWing(fore, [300, 214, 34]); }
+const wingSkin =
+  new THREE.CanvasTexture(wing);
+wingSkin.colorSpace = THREE.SRGBColorSpace;
+wingSkin.generateMipmaps = true;
+wingSkin.anisotropy = 4;
+const wingMaterial =
+  new THREE.ShaderMaterial({
+  uniforms: { ...night, map:
+    { value: wingSkin } },
+  side: THREE.DoubleSide,
+  vertexShader: `varying vec2 u;
+  varying vec3 n, p; void main() { u = uv;
+    vec3 c = position;
+    c.z += .10 * c.x * c.x - .05 * c.x;
+    vec4 g = modelMatrix * vec4(c, 1.);
+    p = g.xyz; n = normalize(
+      mat3(modelMatrix) * normal);
+    gl_Position = projectionMatrix *
+      viewMatrix * g; }`,
+  fragmentShader: `uniform sampler2D map;
+  uniform vec3 heart, moon;
+  uniform float warm;
+  varying vec2 u; varying vec3 n, p;
+  void main() { vec4 t = texture2D(map, u);
+    if (t.a &lt; .5) discard;
+    vec3 N = normalize(n), h = heart - p;
+    float near = 1. / (1. + 2.2 *
+      dot(h, h));
+    float a = abs(dot(N, normalize(h)));
+    float m = max(0., dot(N, moon));
+    vec3 light = vec3(1., .80, .52) * warm *
+      near * (.45 + .75 * a) + vec3(.30,
+      .42, .75) * (.12 + .42 * m);
+    gl_FragColor = vec4(t.rgb * light * 1.5,
+      1.); }` });
+const moth = new THREE.Group();
+moth.wings = [1, -1].map((s) =&gt; {
+  const g = new THREE.PlaneGeometry(
+    .8, 1).translate(.4 - .02, .04, 0);
+  const hinge = new THREE.Group();
+  const m = new THREE.Mesh(g, wingMaterial);
+  m.scale.x = s;
+  hinge.add(m); moth.add(hinge);
+  hinge.s = s;
+  return hinge; });
+const fur = skinOf(1.5, .80, .36);
+const body = new THREE.Mesh(
+  new THREE.LatheGeometry([[0, -.30],
+    [.018, -.27], [.034, -.18], [.040, -.09],
+    [.036, -.02], [.056, .05], [.058, .11],
+    [.034, .165], [.036, .20], [.028, .235],
+    [0, .25]].map(([x, y]) =&gt;
+    new THREE.Vector2(x, y)), 18), fur);
+body.position.z = .02;
+moth.add(body);
+for (const s of [1, -1])
+  moth.add(tube([V3(.01 * s, .23, .03),
+    V3(.05 * s, .31, .05),
+    V3(.15 * s, .38, .03)], .0055, fur, 10));
+scene.add(moth);
+
+// Where it lands, and how it gets there
+const CM = 9; // one petal is 10 cm long
+const PERCH = V3(.46, .20, 1.0);
+const PATH = new THREE.CatmullRomCurve3([
+  V3(1.9, 1.6, .3), V3(1.0, 1.06, .8),
+  V3(-.1, .98, 1.1), V3(-.72, .62, 1.3),
+  V3(-.05, .36, 1.45), PERCH]);
+function fly(m, f) {
+  const u = min(1, max(0,
+    (f - CALL) / (LAND - CALL)));
+  const e = 1 - (1 - u) ** 1.35;
+  m.visible = f &gt;= CALL;
+  PATH.getPoint(e, m.position);
+  const air = 1 - part(f, LAND - 8, LAND + 3);
+  m.position.y += .05 * air *
+    sin((f - CALL) * .55 + 1);
+  const ahead = PATH.getPoint(
+    min(1, e + .04));
+  const side = ahead.x - m.position.x;
+  m.rotation.set(-.62 + .30 * air,
+    -.18 * (1 - air),
+    lerp(.62, -.2 - 1.6 * side, air));
+  const beat = .22 + .62 *
+    (.5 + .5 * sin((f - CALL) * .55));
+  const rest = .52 + .10 *
+    sin((f - LAND) * .09);
+  const fold = lerp(rest, beat, air);
+  for (const w of m.wings)
+    w.rotation.y = -w.s * fold;
+  m.scale.setScalar(.5);
+}
+
+const fx = new EffectComposer(gl,
+  new THREE.WebGLRenderTarget(W, H, {
+  type: THREE.HalfFloatType, samples: 4 }));
+fx.addPass(new RenderPass(scene, eye));
+const halo = new UnrealBloomPass(
+  new THREE.Vector2(W, H), .3, .7, .75);
+fx.addPass(halo);
+fx.addPass(new OutputPass());
+
+// Six words
+const sheet2 = document.createElement(
+  &#x27;canvas&#x27;);
+sheet2.width = W; sheet2.height = H;
+const ink = sheet2.getContext(&#x27;2d&#x27;);
+const words = new THREE.CanvasTexture(sheet2);
+words.colorSpace = THREE.SRGBColorSpace;
+const flat = new THREE.OrthographicCamera(
+  -1, 1, 1, -1, -1, 1);
+const glass = new THREE.Scene().add(
+  new THREE.Mesh(
+  new THREE.PlaneGeometry(2, 2),
+  new THREE.MeshBasicMaterial({
+  map: words, transparent: true,
+  toneMapped: false, depthTest: false })));
+function say(f) {
+  ink.setTransform(U, 0, 0, U, 0, 0);
+  ink.clearRect(0, 0, 1080, 1200);
+  ink.shadowColor = &#x27;rgba(3,4,10,.95)&#x27;;
+  ink.shadowBlur = 18 * U;
+  ink.textAlign = &#x27;center&#x27;;
+  ink.font = &#x27;600 66px Inter, sans-serif&#x27;;
+  ink.fillStyle = &#x27;#f6f4ee&#x27;;
+  ink.globalAlpha =
+    1 - part(f, LAND - 8, LAND - 2);
+  ink.fillText(&#x27;it only blooms tonight.&#x27;,
+    540, 1080);
+  const u = part(f, LAND - 3, LAND + 3);
+  ink.globalAlpha = u;
+  ink.font = &#x27;600 88px Inter, sans-serif&#x27;;
+  ink.fillStyle = &#x27;#ffdf9c&#x27;;
+  ink.fillText(`${WHO} came.`, 540,
+    1088 + 16 * (1 - u), 960);
+  ink.globalAlpha = 1;
+  words.needsUpdate = true;
+}
+
+const look = V3(0, 0, 0);
+function draw(f) {
+  const t = max(0, f - LAND);
+  // it turns to face us while it opens
+  const face = part(f, 8, 130);
+  const nod = .05 * exp(-t / 8) *
+    sin(t * .45);
+  bloomHead.rotation.set(
+    .16 + .72 * face + nod,
+    .30 - .30 * face + f * .0006,
+    -.10 + .04 * face);
+  bloomHead.position.y = -.62 + .56 * face;
+  bloomHead.updateMatrixWorld();
+  stem.position.copy(bloomHead.position);
+  opened.array.set(petals.map((p) =&gt;
+    p.on + .02 * sin(f * .16 + p.any * 9)
+    * (1 - p.on)));
+  opened.needsUpdate = true;
+  for (const a of [hairGrow, grainGrow]) {
+    a.array.set(threads.map((s) =&gt; s.on));
+    a.needsUpdate = true; }
+  const rise = part(f, LIGHT - 8, LIGHT + 40);
+  star.scale.setScalar(max(.001, rise));
+  night.f.value = f;
+  night.warm.value = .55 +
+    .10 * sin(f * .2) * (1 - rise) +
+    .15 * part(f, 20, 95) + .30 * rise +
+    .14 * t / 4 * exp(1 - t / 4);
+  night.dark.value = part(f, LIGHT, 156);
+  night.sky.value = lerp(.16, 1,
+    part(f, 4, 70));
+  night.heart.value.set(0, .36, 0)
+    .applyMatrix4(bloomHead.matrixWorld);
+  night.guest.value.copy(moth.position);
+  castShade();
+  const back = part(f, 6, 126);
+  eye.position.set(.25 * (1 - back),
+    lerp(.15, .62, back),
+    lerp(4.1, 6.5, back) -
+    .24 * part(f, 128, 240));
+  look.set(0, lerp(-.02, -.02, back), 0);
+  eye.lookAt(look);
+  halo.strength = .20 + .02 * rise +
+    .12 * t / 4 * exp(1 - t / 4);
+  say(f);
+  fx.render();
+  gl.autoClear = false;
+  gl.render(glass, flat);
+  gl.autoClear = true;
+}
+
+export function frame(f) {
+  unfold(f);
+  shine(f);
+  visit(f);
+  draw(f);
+  return { open, lit, far };
+}
+</textarea>
+<script>
+const SABLON = "<!DOCTYPE html><html><head><meta charset=\"utf-8\">\n<style>html,body{margin:0;height:100%;background:#0b0a10;overflow:hidden}canvas{display:block}\n#h{position:fixed;left:8px;bottom:8px;color:#ff8a8a;font:12px monospace;white-space:pre-wrap}\n#b{position:fixed;inset:0;display:grid;place-items:center;color:#8a90a2;font:15px system-ui,sans-serif}<\/style>\n<style>@font-face{font-family:Inter;font-weight:100 900;src:url('https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5/files/inter-latin-wght-normal.woff2')}<\/style>\n<script type=\"importmap\">{\"imports\": {\"three\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js\", \"three/addons/\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/\", \"post/\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/postprocessing/\"}}<\/script>\n<script>(function(){let s=60>>>0;Math.random=function(){s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);\nt=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}})();<\/script>\n<script type=\"module\">\ntry {\n  const kod = parent.document.getElementById('k').value;\n  if (kod.includes('px Inter')) await Promise.race([document.fonts.load('900 100px Inter'), new Promise((r) => setTimeout(r, 3000))]).catch(() => 0);\n  const m = await import(URL.createObjectURL(new Blob([kod], {type: 'text/javascript'})));\n  let f = 0, t0 = null;                       // 30 kare/sn: reelle ayn\u0131 h\u0131z\n  const adim = (t) => {\n    if (t0 === null) t0 = t;\n    let n = 0;                                // yava\u015f telefonda yeti\u015fmeye \u00e7al\u0131\u015f\u0131p donmas\u0131n: yava\u015f ama ak\u0131c\u0131\n    while (f < m.FRAMES && f <= (t - t0) * 0.03 && n++ < 2) { m.frame(f); f++; }\n    if (f <= (t - t0) * 0.03) t0 = t - f / 0.03;\n    if (f < m.FRAMES) requestAnimationFrame(adim);\n    document.getElementById('b')?.remove();   // ilk kare \u00e7izildi (a\u011f\u0131r sahne telefonda saniyelerce kurulur)\n  };\n  requestAnimationFrame(adim);\n  // kod sayfas\u0131n\u0131n s\u00fcrg\u00fcleri (reel.json `surgu`): program\u0131n d\u0131\u015fa a\u00e7t\u0131\u011f\u0131 i\u015flevi \u00e7a\u011f\u0131r\u0131r, son kareyi yeniden \u00e7izer\n  addEventListener('message', (e) => {\n    const d = e.data;\n    if (!d || typeof m[d.islev] !== 'function') return;\n    m[d.islev](...d.args);\n    if (f >= m.FRAMES) m.frame(m.FRAMES - 1);\n  });\n} catch (e) { document.getElementById('b')?.remove();\n  document.body.insertAdjacentHTML('beforeend', '<div id=h><\/div>'); h.textContent = String(e); }\n<\/script><\/head><body><div id=\"b\">building the scene\u2026<\/div><\/body><\/html>", ILK = "// in60lines #13\n// A flower that opens for one night.\nimport * as THREE from 'three';\nimport { EffectComposer } from\n  'post/EffectComposer.js';\nimport { RenderPass } from\n  'post/RenderPass.js';\nimport { UnrealBloomPass } from\n  'post/UnrealBloomPass.js';\nimport { OutputPass } from\n  'post/OutputPass.js';\n\nconst { sin, cos, exp, sqrt, abs, max, min,\n  round, random, PI } = Math;\nconst lerp = (a, b, u) => a + (b - a) * u;\nconst ease = (x) => { x = min(1,\n  max(0, x)); return x * x * (3 - 2*x); };\nconst part = (f, a, b) =>\n  ease((f - a) / (b - a));\n\n// who shows up for it?\nconst WHO = 'you';\n\nexport const FRAMES = 240; // 8 s\nconst LIGHT = 86, CALL = 106, LAND = 180;\nlet open = 0, lit = 0, far = 99;\n\n// 39 petals, one by one\nfunction unfold(f) {\n  petals.forEach(wake(f));\n  open = up(petals);\n}\n\n// 300 lights to find it by\nfunction shine(f) {\n  threads.forEach(wake(f));\n  lit = up(threads);\n}\n\n// somebody always stays up\nfunction visit(f) {\n  fly(moth, f);\n  far = gap(moth);\n}\n\n// Slow start, soft overshoot\nconst spring = (t) => t < 0 ? 0 :\n  1 - exp(-t / 9) * (cos(t * .14)\n    + sin(t * .14) / 1.26);\nconst wake = (f) => (p) => {\n  p.on = spring(f - p.start); };\nconst up = (list) =>\n  list.filter((p) => p.on > .5).length;\nconst gap = (m) => // in centimeters\n  round(m.position.distanceTo(PERCH) * CM);\n\n// Leaves of a real bud sit one golden angle\n// apart, the outer ones open first.\nconst GOLDEN = PI * (3 - sqrt(5));\nconst SEPALS = 12, WHITE = 27;\nconst petals = Array.from(\n  { length: SEPALS + WHITE }, (_, i) => {\n  const out = i < SEPALS;\n  const k = out ? i / SEPALS :\n    (i - SEPALS) / (WHITE - 1);\n  return { turn: i * GOLDEN, out, k, on: 0,\n    start: out ? i * 2.1 - 7 :\n      22 + 62 * k ** .92,\n    long: out ? 1.3 - .1 * k :\n      1.2 - .36 * k,\n    wide: out ? .062 + .03 * k :\n      .19 + .05 * sin(PI * k),\n    any: random() }; });\n\nconst W = innerWidth, H = innerHeight;\nconst U = W / 1080;\nconst gl = new THREE.WebGLRenderer(\n  { antialias: false });\ngl.setSize(W, H);\ngl.toneMapping =\n  THREE.ACESFilmicToneMapping;\ndocument.body.append(gl.domElement);\nconst scene = new THREE.Scene();\nconst eye = new THREE.PerspectiveCamera(\n  26, W / H, .1, 60);\nconst V3 = (x, y, z) =>\n  new THREE.Vector3(x, y, z);\n\n// Everything in the picture shares this light\nconst night = {\n  f: { value: 0 }, warm: { value: 0 },\n  heart: { value: V3(0, 0, 0) },\n  moon: { value: V3(-.55, .8, .35)\n    .normalize() },\n  shade: { value: null },\n  toMoon: { value: new THREE.Matrix4() },\n  dark: { value: 0 }, sky: { value: 0 },\n  guest: { value: V3(9, 9, 9) } };\n\n// One petal: a leaf-shaped sheet, rolled up\n// around the bud, then bent out and down.\nconst SHEET = `\nattribute vec4 a, b; attribute float open;\nuniform float f;\nvarying vec2 at; varying vec3 n, p, own;\nvarying vec4 sun;\nvarying float out1, way, ajar;\nuniform mat4 toMoon;\nvec3 sheet(float u, float v) {\n  float k = b.x, big = a.y, o = open;\n  float early = clamp(o, 0., 1.2);\n  // angle from the stem, at the foot, the\n  // middle and the tip\n  vec3 shut = mix(vec3(.74, .0, -.76),\n    vec3(.50, .0, -.52), k);\n  vec3 full = mix(vec3(.80, 1.30, 1.16),\n    vec3(.34, .60, .42), k);\n  if (a.w > .5) { shut = vec3(.86, .02, -.8);\n    full = vec3(.98, 1.72, 2.35) +\n      .22 * sin(b.y * 40.) *\n      vec3(.4, 1., 1.6); }\n  full += .10 * sin(b.y * 90.) *\n    vec3(.6, 1., 1.);\n  float r = mix(.075, .03, k), y = 0.;\n  float th = 0.;\n  for (int i = 0; i < 14; i++) {\n    float t = (float(i) + .5) / 14. * u;\n    // the tip lets go first\n    float g = mix(early, early * early,\n      .6 * (1. - t));\n    vec3 q = mix(shut, full, g);\n    th = mix(mix(q.x, q.y, t),\n      mix(q.y, q.z, t), t);\n    r += sin(th) * u * big / 14.;\n    y += cos(th) * u * big / 14.; }\n  float half1 = a.z * (2.22 * pow(u, .55) *\n    pow(1. - u, .72) + .30 * pow(1. - u, 3.));\n  float roll = mix(1. / max(r, .06),\n    mix(.9, 1.9, k), smoothstep(0., .9, o));\n  float w = v * half1 * roll;\n  float side = sin(w) / roll;\n  float lift = (1. - cos(w)) / roll;\n  // soft waves along the edge\n  lift += o * v * v * .022 * (1. - a.w) *\n    sin(u * 17. + b.y * 50. + v * 2.);\n  lift += o * .012 * sin(u * 7. + b.y * 20.)\n    - .020 * o * exp(-v * v * 22.) *\n    (1. - u);\n  vec3 c = vec3(r - cos(th) * lift,\n    y + sin(th) * lift, side);\n  float s = sin(a.x), z = cos(a.x);\n  return vec3(z * c.x - s * c.z, c.y,\n    s * c.x + z * c.z);\n}`;\nconst PLACE = `\n  float u = uv.x, v = uv.y * 2. - 1.;\n  vec3 c = sheet(u, v);`;\nconst LIGHTS = `\nuniform vec3 heart, moon;\nuniform vec3 guest;\nuniform float warm, f, sky;\nuniform sampler2D shade;\nfloat hash(vec2 p) { return fract(\n  52.98 * fract(dot(p, vec2(.0671, .00584))));\n}\n// 1 where the moon can see it\nfloat seen(vec4 s, float soft) {\n  vec3 q = s.xyz / s.w * .5 + .5;\n  float sum = 0.;\n  float t = 6.283 * hash(gl_FragCoord.xy);\n  for (int i = 0; i < 20; i++) {\n    float r = sqrt((float(i) + .5) / 20.);\n    float a = t + float(i) * 2.4;\n    float d = texture2D(shade, q.xy + soft *\n      r * vec2(cos(a), sin(a))).r;\n    sum += smoothstep(-.004, .0,\n      d - q.z + .006); }\n  return sum / 20.; }`;\nconst sheet = new THREE.PlaneGeometry(\n  1, 1, 34, 14);\nconst flowerGeo =\n  new THREE.InstancedBufferGeometry();\nflowerGeo.index = sheet.index;\nflowerGeo.attributes.position =\n  sheet.attributes.position;\nflowerGeo.attributes.uv =\n  sheet.attributes.uv;\nflowerGeo.instanceCount = petals.length;\nconst inst = (geo, name, size, list) => {\n  const a = new THREE\n    .InstancedBufferAttribute(\n    new Float32Array(list), size);\n  geo.setAttribute(name, a);\n  return a; };\ninst(flowerGeo, 'a', 4, petals.flatMap(\n  (p) => [p.turn, p.long, p.wide,\n    p.out ? 1 : 0]));\ninst(flowerGeo, 'b', 4, petals.flatMap(\n  (p) => [p.k, p.any, 0, 0]));\nconst opened = inst(flowerGeo, 'open', 1,\n  petals.map(() => 0));\nconst petalMaterial =\n  new THREE.ShaderMaterial({\n  uniforms: night, side: THREE.DoubleSide,\n  vertexShader: `${SHEET}\n  void main() { ${PLACE}\n    float e = .012;\n    vec3 du = sheet(min(u + e, .995), v) -\n      sheet(max(u - e, .0), v);\n    vec3 dv = sheet(u, v + e) -\n      sheet(u, v - e);\n    n = normalize(mat3(modelMatrix) *\n      cross(du, dv) + 1e-9);\n    vec4 g = modelMatrix * vec4(c, 1.);\n    own = c; p = g.xyz; at = vec2(u, v);\n    out1 = a.w; way = b.x; ajar = open;\n    sun = toMoon * g;\n    gl_Position = projectionMatrix *\n      viewMatrix * g; }`,\n  fragmentShader: `${LIGHTS}\n  varying vec2 at; varying vec3 n, p, own;\n  varying vec4 sun;\n  varying float out1, way, ajar;\n  void main() {\n    float u = at.x, v = at.y;\n    vec3 eye = normalize(cameraPosition - p);\n    vec3 N = normalize(n + 1e-9);\n    // fine veins, fanning out to the tip\n    float vein = sin(v * 21. + sin(u * 5. +\n      way * 40.) * .9) * .6 + .4 * sin(v * 47.\n      + way * 90. + 3. * sin(u * 4.));\n    vein *= smoothstep(1., .55, abs(v)) *\n      (.25 + .75 * clamp(ajar, 0., 1.));\n    float ribs = .5 + .5 * vein;\n    N = normalize(N + .035 * vein *\n      normalize(cross(N, eye) + 1e-6));\n    if (dot(N, eye) < 0.) N = -N;\n    vec3 white = mix(vec3(.86, .90, .74),\n      vec3(.95, .93, .95),\n      smoothstep(.0, .45, u));\n    white = mix(white, vec3(1., .66, .80),\n      (.62 - .30 * way) *\n      smoothstep(.45, 1., u));\n    vec3 rose = mix(vec3(.50, .42, .14),\n      vec3(.82, .20, .30),\n      smoothstep(.0, .55, u));\n    rose = mix(rose, vec3(1., .52, .36),\n      smoothstep(.6, 1., u));\n    vec3 skin = mix(white, rose, out1);\n    skin *= .94 + .06 * ribs;\n    skin *= 1. - .22 * exp(-v * v * 60.) *\n      (1. - u);\n    // the moon\n    float s = seen(sun, .012);\n    float m = dot(N, moon);\n    float front = max(0., m * .8 + .2);\n    float back = max(0., -m * .7 + .3);\n    vec3 cold = vec3(.50, .66, 1.);\n    vec3 light = cold * sky * (.62 * front *\n      mix(.08, 1., s) + .16 * back *\n      mix(.3, 1., s));\n    light += vec3(.022, .034, .078) *\n      (.35 + sky);\n    vec3 g0 = p - guest;\n    light *= 1. - .55 * exp(-dot(g0, g0) *\n      14.);\n    // the light inside\n    vec3 h = heart - p;\n    float d2 = dot(h, h);\n    float g = dot(N, normalize(h));\n    float near = 1. / (1. + 5.5 * d2);\n    float through = mix(.75, .28, ribs);\n    float in1 = max(0., g * .75 + .25) +\n      through * max(0., -g) * .9;\n    vec3 gold = mix(vec3(1., .44, .20),\n      vec3(1., .70, .34),\n      clamp(near * 1.3, 0., 1.));\n    light += gold * warm * 1.45 * near *\n      in1 * mix(.62, 1., way);\n    // still shut: a paper lantern\n    float shy = clamp(1. - ajar, 0., 1.) *\n      (1. - out1);\n    light += vec3(1., .60, .26) * warm *\n      shy * .85 * exp(-pow((own.y - .42) *\n      2.6, 2.)) * (.45 + .55 * abs(\n      dot(N, eye)));\n    vec3 c = skin * light;\n    // silver line where it turns away\n    float rim = pow(max(0., 1. -\n      abs(dot(N, eye))), 3.5);\n    c += cold * rim * .24 * mix(.3, 1., s) *\n      mix(skin, vec3(1.), .4);\n    c += gold * skin * warm * .10 *\n      exp(-pow((1. - abs(v)) * 9., 2.));\n    gl_FragColor = vec4(c, 1.);\n  }` });\nconst bloomHead = new THREE.Group();\nconst flower = new THREE.Mesh(\n  flowerGeo, petalMaterial);\nflower.frustumCulled = false;\nbloomHead.add(flower);\nscene.add(bloomHead);\n\n// The same petals, as the moon sees them\nconst shadeMap = new THREE.WebGLRenderTarget(\n  1024, 1024, { type: THREE.FloatType,\n  minFilter: THREE.NearestFilter,\n  magFilter: THREE.NearestFilter });\nnight.shade.value = shadeMap.texture;\nconst depthMaterial =\n  new THREE.ShaderMaterial({\n  uniforms: night, side: THREE.DoubleSide,\n  vertexShader: `${SHEET}\n  void main() { ${PLACE}\n    gl_Position = projectionMatrix *\n      modelViewMatrix * vec4(c, 1.); }`,\n  fragmentShader: `void main() {\n    gl_FragColor = vec4(gl_FragCoord.z); }`\n});\nconst moonEye = new THREE.OrthographicCamera(\n  -1.9, 1.9, 1.9, -1.9, .1, 9);\nfunction castShade() {\n  moonEye.position.copy(night.moon.value)\n    .multiplyScalar(4);\n  moonEye.lookAt(0, 0, 0);\n  moonEye.updateMatrixWorld();\n  night.toMoon.value.multiplyMatrices(\n    moonEye.projectionMatrix,\n    moonEye.matrixWorldInverse);\n  flower.material = depthMaterial;\n  const kids = scene.children.filter(\n    (k) => k !== bloomHead && k.visible);\n  const parts = bloomHead.children.filter(\n    (k) => k !== flower);\n  for (const k of [...kids, ...parts])\n    k.visible = false;\n  gl.setClearColor(0xffffff, 1);\n  gl.setRenderTarget(shadeMap);\n  gl.clear();\n  gl.render(scene, moonEye);\n  gl.setRenderTarget(null);\n  gl.setClearColor(0x000000, 1);\n  for (const k of [...kids, ...parts])\n    k.visible = true;\n  flower.material = petalMaterial;\n}\n\n// 300 threads, each with a grain of light\nconst THREADS = 300;\nconst threads = Array.from(\n  { length: THREADS }, (_, i) => {\n  const k = sqrt((i + .5) / THREADS);\n  return { turn: i * GOLDEN, k,\n    on: 0, any: random(),\n    start: LIGHT - 10 + 30 * k +\n      6 * random() }; });\nconst THREAD = `\nattribute vec4 a; attribute float grow;\nuniform float f;\nvec3 thread(float u) {\n  float lean = .10 + .62 * a.y * a.y +\n    .10 * (a.z - .5);\n  float big = (.60 + .13 * a.z - .10 * a.y) *\n    grow;\n  float r = .012 + .05 * a.y, y = .03;\n  float th = lean * .4 + lean * 1.5 * u +\n    .03 * sin(f * .06 + a.z * 30.) * u;\n  r += sin(th) * big * u;\n  y += cos(lean * .4 + lean * .8 * u) *\n    big * u;\n  return vec3(cos(a.x) * r, y,\n    sin(a.x) * r); }`;\nconst threadList = threads.flatMap(\n  (t) => [t.turn, t.k, t.any, 0]);\nconst thin = new THREE.PlaneGeometry(\n  1, 1, 10, 1);\nconst hairGeo =\n  new THREE.InstancedBufferGeometry();\nhairGeo.index = thin.index;\nhairGeo.attributes.position =\n  thin.attributes.position;\nhairGeo.attributes.uv = thin.attributes.uv;\nhairGeo.instanceCount = THREADS;\ninst(hairGeo, 'a', 4, threadList);\nconst hairGrow = inst(hairGeo, 'grow', 1,\n  threads.map(() => 0));\nconst hair = new THREE.Mesh(hairGeo,\n  new THREE.ShaderMaterial({\n  uniforms: night, side: THREE.DoubleSide,\n  vertexShader: `${THREAD}\n  varying float u1, w1;\n  void main() { float u = uv.x;\n    u1 = u; w1 = uv.y * 2. - 1.;\n    vec4 c = modelViewMatrix *\n      vec4(thread(u), 1.);\n    vec4 d = modelViewMatrix *\n      vec4(thread(u + .05), 1.);\n    vec2 t = normalize(d.xy - c.xy + 1e-6);\n    c.xy += vec2(-t.y, t.x) * w1 * .0052 *\n      step(.02, grow);\n    gl_Position = projectionMatrix * c; }`,\n  fragmentShader: `varying float u1, w1;\n  uniform float warm;\n  void main() {\n    float s = sqrt(max(0., 1. - w1 * w1));\n    vec3 c = mix(vec3(.75, .72, .36),\n      vec3(1., .93, .74), u1);\n    gl_FragColor = vec4(c * (.25 + .75 * s) *\n      mix(.16, .72, u1) * (.2 + .7 * warm),\n      1.); }` }));\nconst grainGeo =\n  new THREE.InstancedBufferGeometry();\nconst ball = new THREE.IcosahedronGeometry(\n  1, 2);\ngrainGeo.attributes.position =\n  ball.attributes.position;\ngrainGeo.instanceCount = THREADS;\ninst(grainGeo, 'a', 4, threadList);\nconst grainGrow = inst(grainGeo, 'grow', 1,\n  threads.map(() => 0));\nconst grains = new THREE.Mesh(grainGeo,\n  new THREE.ShaderMaterial({\n  uniforms: night,\n  vertexShader: `${THREAD}\n  varying vec3 n; varying float any;\n  void main() {\n    n = normalize(normalMatrix * position);\n    any = a.z;\n    vec3 c = thread(1.);\n    float s = .0135 * smoothstep(.15, .7,\n      grow) * (.8 + .5 * a.z);\n    c += position * s *\n      vec3(1.3, .8, 1.);\n    gl_Position = projectionMatrix *\n      modelViewMatrix * vec4(c, 1.); }`,\n  fragmentShader: `varying vec3 n;\n  varying float any; uniform float warm;\n  void main() {\n    float s = .35 + .65 * max(0., dot(\n      normalize(n), normalize(\n      vec3(-.4, .8, .6))));\n    vec3 c = mix(vec3(1., .66, .16),\n      vec3(1., .84, .40), any);\n    gl_FragColor = vec4(c * s *\n      (.3 + 1.05 * warm), 1.); }` }));\nfor (const m of [hair, grains]) {\n  m.frustumCulled = false;\n  bloomHead.add(m); }\n\n// The white star in the middle\nconst star = new THREE.Group();\nconst pearl = new THREE.MeshBasicMaterial(\n  { color: 0xfff6dc });\nconst tube = (pts, r, material, n = 20) =>\n  new THREE.Mesh(new THREE.TubeGeometry(\n    new THREE.CatmullRomCurve3(pts), n, r,\n    8), material);\nstar.add(tube([V3(0, 0, 0), V3(.01, .4, 0),\n  V3(0, .74, 0)], .011, pearl));\nfor (let i = 0; i < 13; i++) {\n  const t = i / 13 * 2 * PI;\n  const q = (r, y) => V3(cos(t) * r, y,\n    sin(t) * r);\n  star.add(tube([q(0, .73), q(.045, .765),\n    q(.10, .765 + .02 * sin(i * 5)),\n    q(.135, .735)], .0075, pearl, 8));\n}\nbloomHead.add(star);\n\n// Stem and leaves, only just out of the dark\nconst skinOf = (r, g, b) =>\n  new THREE.ShaderMaterial({\n  uniforms: { ...night, tint:\n    { value: V3(r, g, b) } },\n  side: THREE.DoubleSide,\n  vertexShader: `varying vec3 n, p;\n  void main() { vec4 g = modelMatrix *\n    vec4(position, 1.); p = g.xyz;\n    n = normalize(mat3(modelMatrix) *\n      normal);\n    gl_Position = projectionMatrix *\n      viewMatrix * g; }`,\n  fragmentShader: `uniform vec3 tint, moon,\n    heart; uniform float warm, sky;\n  varying vec3 n, p;\n  void main() { vec3 N = normalize(n);\n    vec3 eye = normalize(cameraPosition - p);\n    if (dot(N, eye) < 0.) N = -N;\n    vec3 h = heart - p;\n    float near = 1. / (1. + 9. * dot(h, h));\n    float rim = pow(max(0., 1. -\n      abs(dot(N, eye))), 3.);\n    vec3 c = tint * (vec3(.42, .60, 1.) *\n      sky * (.36 * max(0., dot(N, moon)) +\n      .03) +\n      vec3(1., .74, .45) * warm * near * 1.4 *\n      max(0., .5 + .5 * dot(N,\n      normalize(h))));\n    c += vec3(.05, .08, .14) * rim * sky;\n    gl_FragColor = vec4(c * smoothstep(-2.3,\n      -.5, p.y), 1.); }` });\nconst stem = new THREE.Group();\nscene.add(stem);\nconst green = skinOf(.20, .34, .16);\nstem.add(tube([V3(0, .04, 0),\n  V3(-.02, -.25, -.04), V3(-.10, -.7, -.14),\n  V3(-.34, -1.3, -.3), V3(-.8, -2.1, -.5)],\n  .05, skinOf(.46, .26, .20), 40));\nfunction leaf(x, y, z, turn, tilt, size) {\n  const g = new THREE.PlaneGeometry(\n    1, 1, 60, 16);\n  const q = g.attributes.position;\n  for (let i = 0; i < q.count; i++) {\n    const u = q.getX(i) + .5;\n    const v = q.getY(i) * 2;\n    const w = .30 * sin(PI * u ** .8) ** .6 *\n      (1 + .10 * sin(u * 34));\n    q.setXYZ(i, v * w, u * 2.1,\n      .10 * v * v - .5 * u * u +\n      .03 * exp(-v * v * 30));\n  }\n  g.computeVertexNormals();\n  const m = new THREE.Mesh(g, green);\n  m.position.set(x, y, z);\n  m.rotation.set(tilt, turn, 0, 'ZYX');\n  m.rotation.z = turn;\n  m.scale.setScalar(size);\n  stem.add(m);\n}\nleaf(-.75, -2.0, -.7, .55, -.1, 1.05);\nleaf(-.5, -2.1, -.9, -.28, -.15, 1.15);\nleaf(.35, -2.2, -.8, -.75, -.1, 1.1);\n\n// The night behind it\nconst backdrop = new THREE.Mesh(\n  new THREE.PlaneGeometry(2, 2),\n  new THREE.ShaderMaterial({\n  uniforms: night, depthWrite: false,\n  depthTest: false,\n  vertexShader: `varying vec2 u; void main() {\n    u = uv; gl_Position =\n      vec4(position.xy, 1., 1.); }`,\n  fragmentShader: `varying vec2 u;\n  uniform float f, warm, dark, sky;\n  float hash(vec2 p) { return fract(sin(\n    dot(p, vec2(127.1, 311.7))) * 43758.5); }\n  void main() {\n    vec2 e = vec2(u.x, (1. - u.y) * 1.076);\n    vec3 c = mix(vec3(.004, .012, .034),\n      vec3(.0025, .004, .010), e.y);\n    // moonlight from the upper left\n    c += vec3(.007, .017, .044) * sky *\n      exp(-2.2 * length((e - vec2(.12, .02)) *\n      vec2(1., .8)));\n    // what the flower lights up\n    float d = length(e - vec2(.5, .47));\n    c += vec3(.034, .015, .012) * warm *\n      exp(-d * d * 7.);\n    // far lights, out of focus\n    for (int i = 0; i < 3; i++) {\n      float s = 4. + 2.6 * float(i);\n      vec2 g = e * s + float(i) * 3.7 +\n        vec2(f * .0009, -f * .0006) * s;\n      vec2 id = floor(g);\n      vec2 o = .3 + .4 * vec2(hash(id + .7),\n        hash(id + 5.3));\n      float r = .10 + .16 * hash(id + 2.2);\n      float q = length(fract(g) - o) / r;\n      float a = smoothstep(1., .45, q);\n      a *= step(.66, hash(id + 9.1));\n      vec3 tone = mix(vec3(.10, .22, .36),\n        vec3(.36, .20, .10), step(.6,\n        hash(id + 3.1)) * warm);\n      c += tone * a * (.02 + .12 * dark); }\n    c = mix(c, vec3(.0033, .0030, .0052),\n      smoothstep(.93, 1.07, e.y));\n    gl_FragColor = vec4(c, 1.); }` }));\nbackdrop.frustumCulled = false;\nbackdrop.renderOrder = -9;\nscene.add(backdrop);\n\n// 700 grains of pollen, carried upward\nconst DUST = 700;\nconst dustGeo = new THREE.BufferGeometry();\nconst seeds = [];\nfor (let i = 0; i < DUST; i++)\n  seeds.push(random(), random(), random(),\n    random());\ndustGeo.setAttribute('position',\n  new THREE.BufferAttribute(\n  new Float32Array(DUST * 3), 3));\ndustGeo.setAttribute('a',\n  new THREE.BufferAttribute(\n  new Float32Array(seeds), 4));\nconst dust = new THREE.Points(dustGeo,\n  new THREE.ShaderMaterial({\n  uniforms: night, transparent: true,\n  depthWrite: false,\n  blending: THREE.AdditiveBlending,\n  vertexShader: `attribute vec4 a;\n  uniform float f; uniform vec3 heart;\n  varying float k;\n  void main() {\n    float t = (f - ${LIGHT + 10}. - 70. *\n      a.x) / (80. + 60. * a.y);\n    float u = clamp(t, 0., 1.);\n    float s = a.z * 6.283 + u * 3.2;\n    float r = .06 + 1.7 * pow(u, .7) *\n      (.25 + .75 * a.w);\n    vec3 c = heart + vec3(cos(s) * r,\n      .1 + u * (.1 + 1.3 * a.y) +\n      .05 * sin(f * .05 + a.x * 40.),\n      sin(s) * r * .7 + .2);\n    k = smoothstep(0., .08, u) *\n      (1. - smoothstep(.75, 1., u)) *\n      step(0., t) * (.55 + .45 *\n      sin(f * .22 + a.y * 60.));\n    gl_Position = projectionMatrix *\n      viewMatrix * vec4(c, 1.);\n    gl_PointSize = ${(26 * U).toFixed(2)} *\n      (.45 + pow(a.w, 6.) * 1.3);\n  }`,\n  fragmentShader: `varying float k;\n  void main() {\n    float d = length(gl_PointCoord - .5) * 2.;\n    float a = exp(-d * d * 26.) * 1.5 +\n      exp(-d * d * 5.) * .10;\n    a *= smoothstep(1., .7, d);\n    gl_FragColor = vec4(vec3(1., .74, .38) *\n      a * k, 1.); }` }));\ndust.frustumCulled = false;\nscene.add(dust);\n\n// The visitor. One wing, painted by hand\nconst wing =\n  document.createElement('canvas');\nwing.width = 512; wing.height = 640;\n{ const c = wing.getContext('2d');\n  const fore = new Path2D('M14 330 C60 250 ' +\n    '150 90 330 30 C400 6 480 14 492 40 ' +\n    'C500 70 452 110 440 170 C430 230 440 ' +\n    '270 400 318 C330 372 150 372 14 350 Z');\n  const hind = new Path2D('M14 340 C120 330 '\n    +\n    '270 340 372 372 C430 400 420 470 372 ' +\n    '520 C330 566 268 620 214 612 C170 600 ' +\n    '180 550 150 500 C110 440 50 400 14 ' +\n    '360 Z');\n  const paintWing = (path, eyeAt) => {\n    c.save(); c.clip(path);\n    const g = c.createRadialGradient(\n      14, 345, 20, 14, 345, 520);\n    g.addColorStop(0, '#fff2cf');\n    g.addColorStop(.30, '#ffd79a');\n    g.addColorStop(.62, '#f2a35e');\n    g.addColorStop(.86, '#b65a4a');\n    g.addColorStop(1, '#5d2c3e');\n    c.fillStyle = g;\n    c.fillRect(0, 0, 512, 640);\n    c.lineCap = 'round';\n    for (let i = 0; i < 15; i++) {\n      const t = -1.25 + i * .19;\n      c.strokeStyle = 'rgba(120,56,40,.35)';\n      c.lineWidth = 3; c.beginPath();\n      c.moveTo(14, 345);\n      c.quadraticCurveTo(14 + 220 * cos(t),\n        345 + 200 * sin(t) - 30,\n        14 + 560 * cos(t),\n        345 + 560 * sin(t));\n      c.stroke(); }\n    for (const [r, w, tone] of [\n      [300, 12, 'rgba(122,48,52,.55)'],\n      [330, 7, 'rgba(255,238,205,.8)'],\n      [410, 5, 'rgba(255,226,180,.55)']]) {\n      c.strokeStyle = tone; c.lineWidth = w;\n      c.beginPath();\n      for (let t = -1.5; t < 1.5; t += .02) {\n        const q = r + 7 * sin(t * 22);\n        c.lineTo(14 + q * cos(t),\n          345 + q * sin(t)); }\n      c.stroke(); }\n    const [x, y, r] = eyeAt;\n    for (const [k, tone] of [\n      [1.35, '#fff0cc'],\n      [1.1, '#5b2438'], [.8, '#f7b765'],\n      [.5, '#2a1626'], [.18, '#fffaf0']]) {\n      c.fillStyle = tone; c.beginPath();\n      c.arc(x - (k < .2 ? r * .16 : 0),\n        y - (k < .2 ? r * .16 : 0), r * k,\n        0, 7); c.fill(); }\n    c.restore();\n    c.strokeStyle = 'rgba(255,232,196,.75)';\n    c.lineWidth = 5; c.stroke(path); };\n  paintWing(hind, [262, 446, 30]);\n  paintWing(fore, [300, 214, 34]); }\nconst wingSkin =\n  new THREE.CanvasTexture(wing);\nwingSkin.colorSpace = THREE.SRGBColorSpace;\nwingSkin.generateMipmaps = true;\nwingSkin.anisotropy = 4;\nconst wingMaterial =\n  new THREE.ShaderMaterial({\n  uniforms: { ...night, map:\n    { value: wingSkin } },\n  side: THREE.DoubleSide,\n  vertexShader: `varying vec2 u;\n  varying vec3 n, p; void main() { u = uv;\n    vec3 c = position;\n    c.z += .10 * c.x * c.x - .05 * c.x;\n    vec4 g = modelMatrix * vec4(c, 1.);\n    p = g.xyz; n = normalize(\n      mat3(modelMatrix) * normal);\n    gl_Position = projectionMatrix *\n      viewMatrix * g; }`,\n  fragmentShader: `uniform sampler2D map;\n  uniform vec3 heart, moon;\n  uniform float warm;\n  varying vec2 u; varying vec3 n, p;\n  void main() { vec4 t = texture2D(map, u);\n    if (t.a < .5) discard;\n    vec3 N = normalize(n), h = heart - p;\n    float near = 1. / (1. + 2.2 *\n      dot(h, h));\n    float a = abs(dot(N, normalize(h)));\n    float m = max(0., dot(N, moon));\n    vec3 light = vec3(1., .80, .52) * warm *\n      near * (.45 + .75 * a) + vec3(.30,\n      .42, .75) * (.12 + .42 * m);\n    gl_FragColor = vec4(t.rgb * light * 1.5,\n      1.); }` });\nconst moth = new THREE.Group();\nmoth.wings = [1, -1].map((s) => {\n  const g = new THREE.PlaneGeometry(\n    .8, 1).translate(.4 - .02, .04, 0);\n  const hinge = new THREE.Group();\n  const m = new THREE.Mesh(g, wingMaterial);\n  m.scale.x = s;\n  hinge.add(m); moth.add(hinge);\n  hinge.s = s;\n  return hinge; });\nconst fur = skinOf(1.5, .80, .36);\nconst body = new THREE.Mesh(\n  new THREE.LatheGeometry([[0, -.30],\n    [.018, -.27], [.034, -.18], [.040, -.09],\n    [.036, -.02], [.056, .05], [.058, .11],\n    [.034, .165], [.036, .20], [.028, .235],\n    [0, .25]].map(([x, y]) =>\n    new THREE.Vector2(x, y)), 18), fur);\nbody.position.z = .02;\nmoth.add(body);\nfor (const s of [1, -1])\n  moth.add(tube([V3(.01 * s, .23, .03),\n    V3(.05 * s, .31, .05),\n    V3(.15 * s, .38, .03)], .0055, fur, 10));\nscene.add(moth);\n\n// Where it lands, and how it gets there\nconst CM = 9; // one petal is 10 cm long\nconst PERCH = V3(.46, .20, 1.0);\nconst PATH = new THREE.CatmullRomCurve3([\n  V3(1.9, 1.6, .3), V3(1.0, 1.06, .8),\n  V3(-.1, .98, 1.1), V3(-.72, .62, 1.3),\n  V3(-.05, .36, 1.45), PERCH]);\nfunction fly(m, f) {\n  const u = min(1, max(0,\n    (f - CALL) / (LAND - CALL)));\n  const e = 1 - (1 - u) ** 1.35;\n  m.visible = f >= CALL;\n  PATH.getPoint(e, m.position);\n  const air = 1 - part(f, LAND - 8, LAND + 3);\n  m.position.y += .05 * air *\n    sin((f - CALL) * .55 + 1);\n  const ahead = PATH.getPoint(\n    min(1, e + .04));\n  const side = ahead.x - m.position.x;\n  m.rotation.set(-.62 + .30 * air,\n    -.18 * (1 - air),\n    lerp(.62, -.2 - 1.6 * side, air));\n  const beat = .22 + .62 *\n    (.5 + .5 * sin((f - CALL) * .55));\n  const rest = .52 + .10 *\n    sin((f - LAND) * .09);\n  const fold = lerp(rest, beat, air);\n  for (const w of m.wings)\n    w.rotation.y = -w.s * fold;\n  m.scale.setScalar(.5);\n}\n\nconst fx = new EffectComposer(gl,\n  new THREE.WebGLRenderTarget(W, H, {\n  type: THREE.HalfFloatType, samples: 4 }));\nfx.addPass(new RenderPass(scene, eye));\nconst halo = new UnrealBloomPass(\n  new THREE.Vector2(W, H), .3, .7, .75);\nfx.addPass(halo);\nfx.addPass(new OutputPass());\n\n// Six words\nconst sheet2 = document.createElement(\n  'canvas');\nsheet2.width = W; sheet2.height = H;\nconst ink = sheet2.getContext('2d');\nconst words = new THREE.CanvasTexture(sheet2);\nwords.colorSpace = THREE.SRGBColorSpace;\nconst flat = new THREE.OrthographicCamera(\n  -1, 1, 1, -1, -1, 1);\nconst glass = new THREE.Scene().add(\n  new THREE.Mesh(\n  new THREE.PlaneGeometry(2, 2),\n  new THREE.MeshBasicMaterial({\n  map: words, transparent: true,\n  toneMapped: false, depthTest: false })));\nfunction say(f) {\n  ink.setTransform(U, 0, 0, U, 0, 0);\n  ink.clearRect(0, 0, 1080, 1200);\n  ink.shadowColor = 'rgba(3,4,10,.95)';\n  ink.shadowBlur = 18 * U;\n  ink.textAlign = 'center';\n  ink.font = '600 66px Inter, sans-serif';\n  ink.fillStyle = '#f6f4ee';\n  ink.globalAlpha =\n    1 - part(f, LAND - 8, LAND - 2);\n  ink.fillText('it only blooms tonight.',\n    540, 1080);\n  const u = part(f, LAND - 3, LAND + 3);\n  ink.globalAlpha = u;\n  ink.font = '600 88px Inter, sans-serif';\n  ink.fillStyle = '#ffdf9c';\n  ink.fillText(`${WHO} came.`, 540,\n    1088 + 16 * (1 - u), 960);\n  ink.globalAlpha = 1;\n  words.needsUpdate = true;\n}\n\nconst look = V3(0, 0, 0);\nfunction draw(f) {\n  const t = max(0, f - LAND);\n  // it turns to face us while it opens\n  const face = part(f, 8, 130);\n  const nod = .05 * exp(-t / 8) *\n    sin(t * .45);\n  bloomHead.rotation.set(\n    .16 + .72 * face + nod,\n    .30 - .30 * face + f * .0006,\n    -.10 + .04 * face);\n  bloomHead.position.y = -.62 + .56 * face;\n  bloomHead.updateMatrixWorld();\n  stem.position.copy(bloomHead.position);\n  opened.array.set(petals.map((p) =>\n    p.on + .02 * sin(f * .16 + p.any * 9)\n    * (1 - p.on)));\n  opened.needsUpdate = true;\n  for (const a of [hairGrow, grainGrow]) {\n    a.array.set(threads.map((s) => s.on));\n    a.needsUpdate = true; }\n  const rise = part(f, LIGHT - 8, LIGHT + 40);\n  star.scale.setScalar(max(.001, rise));\n  night.f.value = f;\n  night.warm.value = .55 +\n    .10 * sin(f * .2) * (1 - rise) +\n    .15 * part(f, 20, 95) + .30 * rise +\n    .14 * t / 4 * exp(1 - t / 4);\n  night.dark.value = part(f, LIGHT, 156);\n  night.sky.value = lerp(.16, 1,\n    part(f, 4, 70));\n  night.heart.value.set(0, .36, 0)\n    .applyMatrix4(bloomHead.matrixWorld);\n  night.guest.value.copy(moth.position);\n  castShade();\n  const back = part(f, 6, 126);\n  eye.position.set(.25 * (1 - back),\n    lerp(.15, .62, back),\n    lerp(4.1, 6.5, back) -\n    .24 * part(f, 128, 240));\n  look.set(0, lerp(-.02, -.02, back), 0);\n  eye.lookAt(look);\n  halo.strength = .20 + .02 * rise +\n    .12 * t / 4 * exp(1 - t / 4);\n  say(f);\n  fx.render();\n  gl.autoClear = false;\n  gl.render(glass, flat);\n  gl.autoClear = true;\n}\n\nexport function frame(f) {\n  unfold(f);\n  shine(f);\n  visit(f);\n  draw(f);\n  return { open, lit, far };\n}\n";
+let n = 0;
+function calistir() { document.getElementById('v').srcdoc = SABLON + '<!-- ' + (n++) + ' -->'; }
+function adKoy(yazi) { const k = document.getElementById('k');
+  const ad = [...yazi.replace(/['"`\\<>$\u0000-\u001f\u2028\u2029]/g, '')].slice(0, 14).join('').trim(); if (!ad) return false;
+  k.value = k.value.replace(/const WHO = '[^']*'/, () => "const WHO = '" + ad + "'");
+  document.getElementById('ad').value = ad; history.replaceState(null, '', '#' + encodeURIComponent(ad)); return true; }
+function adYaz(e) { e.preventDefault(); if (adKoy(document.getElementById('ad').value)) calistir(); }
+function adGonder(d) { adKoy(document.getElementById('ad').value); const url = location.href;
+  if (navigator.share) navigator.share({ url }).catch(() => {});
+  else navigator.clipboard.writeText(url).then(() => { d.textContent = 'Link copied'; }); }
+try { adKoy(decodeURIComponent(location.hash.slice(1))); } catch (e) {}
+function geri() { document.getElementById('k').value = ILK; calistir(); }
+calistir();
+</script>
+<p class="alt">License: 0BSD (use it for anything). Keeping the first line is a kind request, not a condition.
+More: <a href="../">all programs</a>.</p>
+</body></html>

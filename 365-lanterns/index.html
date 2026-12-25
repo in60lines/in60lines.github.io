@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A lantern for every night of 2027 · in60lines</title>
+<style>
+body{background:#0b0a10;color:#d7dae2;font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:24px}
+h1{font-size:22px;margin:0 0 4px} .alt{color:#8a90a2;margin:0 0 18px}
+iframe{width:100%;max-width:520px;aspect-ratio:4/4.1;border:0;border-radius:10px;display:block;background:#0b0a10}
+textarea{width:100%;box-sizing:border-box;min-height:60vh;background:#14131c;color:#d7dae2;border:0;border-radius:8px;
+padding:16px;font:14px/1.45 "JetBrains Mono",Consolas,monospace;tab-size:2}
+button{background:#ffc45c;color:#0b0a10;border:0;border-radius:6px;padding:8px 16px;font-weight:600;cursor:pointer;
+margin:12px 8px 12px 0}
+code{color:#c3e88d} a{color:#82aaff}
+</style></head><body>
+<h1>A lantern for every night of 2027</h1>
+<p class="alt">661 lines of JavaScript (three.js) · <code>365_lanterns.js</code> · running live below</p>
+<iframe id="v" title="the program, running"></iframe>
+<form class="n" onsubmit="adYaz(event)"><input id="ad" maxlength="14" autocomplete="off" placeholder="a name, or you" aria-label="Type a name"> <button>Light 365 for them</button></form>
+<p style="margin:0"><button onclick="adGonder(this)">Send it with this name</button></p>
+<style>.n{display:flex;gap:8px;align-items:center;max-width:520px}.n input{flex:1;min-width:0;background:#14131c;color:#d7dae2;border:1px solid #3a3850;border-radius:6px;padding:9px 12px;font-size:16px}</style>
+<p><button onclick="calistir()">▶ Run</button><button onclick="geri()">Reset code</button>
+<button onclick="navigator.clipboard.writeText(document.getElementById('k').value);this.textContent='Copied'">Copy code</button></p>
+<p><b>Type a name: all 365 lanterns turn around and say it.</b></p>
+<p class="alt">This is the exact program from the reel. Change a number (try the ones in CAPITALS), press Run, and it
+redraws in your browser. Same seed, so the first run is the reel's picture.</p>
+<textarea id="k" spellcheck="false">// in60lines #18
+// 365 paper lanterns, one for every night.
+import * as THREE from &#x27;three&#x27;;
+import { EffectComposer } from
+  &#x27;post/EffectComposer.js&#x27;;
+import { RenderPass } from
+  &#x27;post/RenderPass.js&#x27;;
+import { UnrealBloomPass } from
+  &#x27;post/UnrealBloomPass.js&#x27;;
+import { ShaderPass } from
+  &#x27;post/ShaderPass.js&#x27;;
+import { OutputPass } from
+  &#x27;post/OutputPass.js&#x27;;
+
+const { sin, cos, exp, sqrt, max, min, abs,
+  floor, random, hypot, PI } = Math;
+const ease = (x) =&gt; { x = min(1,
+  max(0, x)); return x * x * (3 - 2*x); };
+const part = (f, a, b) =&gt;
+  ease((f - a) / (b - a));
+
+export const FRAMES = 345; // 11.5 s
+const NIGHTS = 365;
+const TURN = 180; // the first one turns
+let lit = 0, facing = 0;
+
+// one flame, handed on 364 times
+function light(l, f) {
+  l.on = part(f, l.at, l.at + 26);
+  if (l.at &lt;= f) lit++;
+}
+
+// hot air is light: up they go
+function rise(l, f) {
+  const a = max(0, f - l.at - 38) / 30;
+  l.y = l.top * (1 - exp(-.24 * a * a));
+}
+
+// now look at the other side
+function turn(l, f) {
+  const k = part(f, l.turn, l.turn + 46);
+  l.spin = l.face + l.away * (1 - k);
+  if (k &gt; .9) facing++;
+}
+
+// my wish for all 365 nights
+const WISH = &#x27;you&#x27;;
+
+// ---- where they stand, where they go ----
+// Each lantern gets a place in the last
+// picture first; the snow below it is where
+// it starts. All 365 end up in the frame.
+const EYE = 11; // height of the camera at end
+const TILT = .13; // it looks up a little
+const BACK = 3.35; // from camera to first one
+const WIDE = .345, TALL = .364;
+const L = [{ x: 0, z: 0, top: EYE - .37,
+  at: -7, away: -PI, turn: TURN, face: 0,
+  seed: .3 }];
+const free = (x, z, u, v, d) =&gt; {
+  const r = .72 / d;
+  if (abs(u) &lt; .17 + r &amp;&amp; v &gt; -.36 - r &amp;&amp;
+    v &lt; .10 + r * .6 &amp;&amp; d &lt; 14) return false;
+  // big ones stay clear of the words on top
+  if (d &lt; 15 &amp;&amp; v &lt; .25 &amp;&amp; v + 1 / d &gt; .11)
+    return false;
+  return L.every((l) =&gt; {
+    if (hypot(l.x - x, l.z - z) &lt; .92)
+      return false;
+    const e = BACK - l.z;
+    const gap = .62 * (.8 / d + .8 / e);
+    return l === L[0] || hypot(l.u - u,
+      (l.v - v) * .8) &gt; gap * (d &lt; 16 ? 1.15
+      : .55); });
+};
+for (let k = 0; L.length &lt; NIGHTS; k++) {
+  const i = L.length;
+  // near ones first, then deeper and deeper
+  const d = 5.2 + 44 * (i / NIGHTS) ** .62 *
+    (.93 + .14 * random());
+  const u = (2 * random() - 1) * (WIDE -
+    .28 / d);
+  const v = -.30 + (.65 - 1/d) * random();
+  const x = u * d, z = BACK - d;
+  const top = EYE + d * (v + TILT);
+  if (top &lt; 1.2 || (k &lt; 4e4 &amp;&amp;
+    !free(x, z, u, v, d))) continue;
+  L.push({ x, z, u, v, top, seed: random() });
+}
+// the flame walks: each lantern is lit by the
+// nearest one that already burns
+const far = (a, b) =&gt; hypot(a.x - b.x,
+  a.z - b.z);
+const order = [...L].sort((a, b) =&gt;
+  far(a, L[0]) - far(b, L[0]));
+order.forEach((l, i) =&gt; {
+  if (!i) return;
+  let from = L[0];
+  for (let j = 0; j &lt; i; j++) if (
+    far(order[j], l) &lt; far(from, l))
+    from = order[j];
+  l.at = max(13, from.at) + 2 +
+    far(from, l) * (1.1 + 2.2 * random());
+  l.away = -PI + (random() &lt; .5 ? -1 : 1) *
+    (.75 + .5 * random());
+  l.face = Math.atan2(-l.x, BACK - l.z);
+  l.turn = TURN + 52 + 12 * random() +
+    (BACK - l.z) * .3;
+});
+const last = max(...L.map((l) =&gt; l.at));
+for (const l of L) if (l.at &gt; 20) l.at = 20 +
+  (l.at - 20) * 92 / (last - 20);
+
+// ---- handwriting ----
+// every letter is one or two pen strokes:
+// x, y pairs, 10 = height of a small letter
+const PEN = {
+  a: [9,
+    &#x27;8,8 5,10 1,6 2,1 5,0 8,4 8,9 8,3 9,0&#x27;],
+  b: [9, &#x27;1,19 1,9 1,1 1,6 5,10 8,6 6,0 1,1&#x27;],
+  c: [8, &#x27;7,8 4,10 1,5 3,0 7,1&#x27;],
+  d: [9,
+    &#x27;8,7 5,10 1,5 3,0 7,3 8,10 8,19 8,6 9,0&#x27;],
+  e: [8, &#x27;1,5 6,6 6,9 3,10 1,5 3,0 7,2&#x27;],
+  f: [6,
+    &#x27;7,17 5,19 3,15 3,6 3,0&#x27;, &#x27;0,9 6,10&#x27;],
+  g: [9,
+    &#x27;8,8 5,10 1,6 3,1 7,4 8,9 8,-3 5,-8 1,-6&#x27;
+  ],
+  h: [9, &#x27;1,19 1,8 1,0 1,5 5,10 8,7 8,0&#x27;],
+  i: [4, &#x27;2,10 2,4 3,0&#x27;, &#x27;2,14 2.2,14.4&#x27;],
+  j: [5,
+    &#x27;4,10 4,0 3,-7 0,-6&#x27;, &#x27;4,14 4.2,14.4&#x27;],
+  k: [8, &#x27;1,19 1,8 1,0&#x27;, &#x27;7,10 2,5 7,0&#x27;],
+  l: [4, &#x27;2,19 2,8 3,0&#x27;],
+  m: [13,
+    &#x27;1,10 1,0 1,6 4,10 6,7 6,0&#x27;,
+    &#x27;6,6 9,10 11,7 12,0&#x27;],
+  n: [9, &#x27;1,10 1,0 1,5 5,10 8,7 8,0&#x27;],
+  o: [9, &#x27;5,10 1,6 3,0 7,1 8,6 5,10 3,9&#x27;],
+  p: [9,
+    &#x27;1,10 1,0 1,-8&#x27;, &#x27;1,6 5,10 8,6 5,0 1,2&#x27;],
+  q: [9,
+    &#x27;8,8 5,10 1,6 3,1 7,4 8,9 8,-3 9,-8&#x27;],
+  r: [7, &#x27;1,10 1,0 1,5 4,10 7,9&#x27;],
+  s: [7, &#x27;6,9 3,10 1,8 5,4 5,1 1,0&#x27;],
+  t: [6, &#x27;3,16 3,6 4,0 6,1&#x27;, &#x27;0,10 6,11&#x27;],
+  u: [9, &#x27;1,10 1,4 3,0 7,3 8,10 8,3 10,0&#x27;],
+  v: [8, &#x27;1,10 4,0 7,10&#x27;],
+  w: [12, &#x27;1,10 3,0 6,8 9,0 11,10&#x27;],
+  x: [8, &#x27;1,10 7,0&#x27;, &#x27;7,10 1,0&#x27;],
+  y: [9, &#x27;1,10 2,4 5,3 8,10 7,1 5,-7 1,-7&#x27;],
+  z: [8, &#x27;1,10 7,10 1,0 7,0&#x27;],
+  &#x27; &#x27;: [6], &#x27;-&#x27;: [7, &#x27;1,5 6,5.5&#x27;],
+  &#x27;&amp;&#x27;: [10, &#x27;9,0 2,12 5,15 6,11 1,4 4,0 9,6&#x27;],
+};
+const page = document.createElement(&#x27;canvas&#x27;);
+page.width = 1024; page.height = 640;
+const ink = page.getContext(&#x27;2d&#x27;);
+function write(text) {
+  ink.fillStyle = &#x27;#000&#x27;;
+  ink.fillRect(0, 0, 1024, 640);
+  ink.fillStyle = &#x27;#fff&#x27;;
+  const s = text.toLowerCase().normalize(
+    &#x27;NFD&#x27;).replace(/[\u0300-\u036f]/g, &#x27;&#x27;)
+    .replace(/ı/g, &#x27;i&#x27;);
+  if ([...s].some((c) =&gt; !PEN[c])) {
+    ink.font = &#x27;600 200px Inter&#x27;;
+    const w = ink.measureText(text).width;
+    ink.setTransform(min(1, 880 / w), 0, 0,
+      min(1, 880 / w), 512, 380);
+    ink.textAlign = &#x27;center&#x27;;
+    ink.fillText(text, 0, 0);
+    ink.setTransform(1, 0, 0, 1, 0, 0);
+    return;
+  }
+  const wide = [...s].reduce((a, c) =&gt;
+    a + PEN[c][0] + 1.6, -1.6);
+  const k = min(28, 860 / wide);
+  let x = 512 - wide * k / 2;
+  for (const c of s) {
+    const [w, ...strokes] = PEN[c];
+    for (const q of strokes) stroke(q.split(
+      &#x27; &#x27;).map((p) =&gt; p.split(&#x27;,&#x27;).map(
+      Number)), x, 400 + 20 * (k / 28), k);
+    x += (w + 1.6) * k;
+  }
+}
+// a brush: wide going down, thin going up
+function stroke(p, x, y, k) {
+  const at = (i) =&gt; p[max(0,
+    min(p.length - 1, i))];
+  let w = 1.05;
+  for (let i = 0; i &lt; p.length - 1; i++)
+    for (let t = 0; t &lt; 1; t += .012) {
+      const [a, b, c, d] = [-1, 0, 1, 2]
+        .map((j) =&gt; at(i + j));
+      const mix = (n) =&gt; .5 * (2 * b[n] +
+        (c[n] - a[n]) * t + (2 * a[n] -
+        5 * b[n] + 4 * c[n] - d[n]) * t * t +
+        (3 * b[n] - a[n] - 3 * c[n] + d[n])
+        * t ** 3);
+      const down = (b[1] - c[1]) /
+        (hypot(b[0] - c[0], b[1] - c[1]) +
+        .01);
+      w += (1.02 + .34 * down - w) * .03;
+      ink.beginPath();
+      ink.arc(x + mix(0) * k, y - mix(1) * k,
+        w * k, 0, 7);
+      ink.fill();
+    }
+}
+write(WISH);
+const wish = new THREE.CanvasTexture(page);
+wish.generateMipmaps = true;
+wish.minFilter =
+  THREE.LinearMipmapLinearFilter;
+wish.anisotropy = 8;
+
+// ---- drawing ----
+const W = innerWidth, H = innerHeight;
+const gl = new THREE.WebGLRenderer(
+  { antialias: false });
+gl.setSize(W, H);
+gl.toneMapping =
+  THREE.ACESFilmicToneMapping;
+document.body.append(gl.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(
+  40, W / H, .1, 400);
+const time = { value: 0 };
+
+const NOISE = `
+float hash(vec2 p) { p = fract(p *
+  vec2(123.34, 456.21)); p += dot(p,
+  p + 45.32); return fract(p.x * p.y); }
+float noise(vec2 x) { vec2 i = floor(x),
+  f = fract(x); f = f * f * (3. - 2. * f);
+  return mix(mix(hash(i), hash(i +
+    vec2(1., 0.)), f.x), mix(hash(i +
+    vec2(0., 1.)), hash(i + vec2(1.)), f.x),
+    f.y); }
+float fbm(vec2 p) { float s = 0., a = .5;
+  for (int i = 0; i &lt; 5; i++) {
+    s += a * noise(p); p = mat2(1.6, 1.2,
+    -1.2, 1.6) * p + 3.1; a *= .5; }
+  return s; }`;
+// the blue hour, and the haze it leaves
+const SKY = `
+vec3 dusk(float e) {
+  vec3 c = mix(vec3(.030, .046, .125),
+    vec3(.0045, .0060, .022),
+    smoothstep(.0, .62, e));
+  c += vec3(.125, .040, .062) *
+    exp(-max(e, 0.) * 11.);
+  c += vec3(.085, .034, .010) *
+    exp(-max(e, 0.) * 34.);
+  return c; }
+const vec3 HAZE = vec3(.034, .036, .078);`;
+
+// light on the snow: every lantern leaves a
+// pool that widens and fades as it climbs
+const place = new Float32Array(NIGHTS * 3);
+const state = new Float32Array(NIGHTS * 4);
+const spots = new THREE.BufferGeometry();
+const POS = new THREE.BufferAttribute(place,
+  3).setUsage(THREE.DynamicDrawUsage);
+const ST = new THREE.BufferAttribute(state,
+  4).setUsage(THREE.DynamicDrawUsage);
+spots.setAttribute(&#x27;position&#x27;, POS);
+spots.setAttribute(&#x27;st&#x27;, ST);
+const add = { transparent: true,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending };
+const pools = new THREE.Points(spots,
+  new THREE.ShaderMaterial({ ...add,
+  depthTest: false, vertexShader: `
+  attribute vec4 st;
+  varying float h, on, big;
+  void main() {
+    h = .24 + position.y; on = st.y;
+    big = 2. + 7. * h;
+    gl_Position = vec4(position.x / 24.,
+      (position.z + 22.) / 32., 0., 1.);
+    gl_PointSize = big * 2. / 48. * 768.; }`,
+  fragmentShader: `
+  varying float h, on, big;
+  void main() {
+    vec2 q = (gl_PointCoord - .5) * big * 2.;
+    q.y *= 1.; float r2 = dot(q, q);
+    float a = h / pow(r2 + h * h, 1.5);
+    a *= smoothstep(big, big * .5, sqrt(r2));
+    gl_FragColor = vec4(vec3(a * on * .055 /
+      (1. + .25 * h)), 1.); }` }));
+pools.frustumCulled = false;
+const ground = new THREE.Scene().add(pools);
+const pool = new THREE.WebGLRenderTarget(768,
+  1024, { type: THREE.HalfFloatType });
+const none = new THREE.Camera();
+
+const snow = new THREE.Mesh(
+  new THREE.PlaneGeometry(400, 260)
+    .rotateX(-PI / 2).translate(0, 0, -122),
+  new THREE.ShaderMaterial({
+  uniforms: { pool: { value: pool.texture } },
+  vertexShader: `varying vec3 p;
+  void main() { p = position;
+    gl_Position = projectionMatrix *
+      viewMatrix * vec4(p, 1.); }`,
+  fragmentShader: `varying vec3 p;
+  uniform sampler2D pool; ${NOISE} ${SKY}
+  float lamp(vec2 q) { return texture2D(pool,
+    vec2(q.x / 48. + .5, (q.y + 54.) / 64.))
+    .r * step(abs(q.x), 23.9) *
+    step(-53.9, q.y); }
+  float drift(vec2 q) { return
+    1.5 * noise(q * .42) + .5 *
+    noise(q * 1.1 + 7.) + .10 *
+    noise(q * 3.7) + .012 *
+    noise(q * 17.); }
+  void main() {
+    vec2 q = p.xz;
+    float d = length(cameraPosition - p);
+    float e = .09;
+    float b = drift(q);
+    vec2 n = vec2(drift(q + vec2(e, 0.)) - b,
+      drift(q + vec2(0., e)) - b) / e;
+    n *= exp(-d * .05);
+    float a = lamp(q);
+    vec2 g = vec2(lamp(q + vec2(.12, 0.)) - a,
+      lamp(q + vec2(0., .12)) - a) / .12;
+    // slopes that face a flame are brighter
+    float lean = 1. - 1.1 * dot(n, g) /
+      (a + .02);
+    vec3 c = vec3(.040, .056, .118) *
+      clamp(.78 + .16 * b - .34 * n.y +
+      .22 * n.x, .3, 1.7);
+    c += vec3(1., .40, .10) * a *
+      clamp(lean, .25, 2.2);
+    vec2 z = fract(q * 34.) - .5;
+    float s = pow(hash(floor(q * 34.)), 50.)
+      * exp(-dot(z, z) * 40.);
+    c += s * (vec3(.10, .13, .2) +
+      vec3(2., 1., .4) * a) * exp(-d * .25);
+    c = mix(HAZE, c, exp(-d * .017) *
+      smoothstep(-55., -36., q.y));
+    gl_FragColor = vec4(c, 1.); }` }));
+
+// sky, two ranges of mountains
+const dome = new THREE.Mesh(
+  new THREE.SphereGeometry(300, 48, 32),
+  new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false,
+  vertexShader: `varying vec3 p;
+  void main() { p = position;
+    gl_Position = projectionMatrix *
+      viewMatrix * vec4(p + cameraPosition,
+      1.); }`,
+  fragmentShader: `varying vec3 p;
+  ${NOISE} ${SKY}
+  void main() {
+    vec3 v = normalize(p);
+    float e = v.y / length(v.xz);
+    float x = atan(v.x, -v.z);
+    vec3 c = dusk(e);
+    vec2 g = vec2(x, e) * 46.;
+    vec2 id = floor(g);
+    vec2 w = fract(g) - .2 - .6 * vec2(
+      hash(id), hash(id + 7.));
+    c += vec3(.8, .9, 1.1) * exp(-dot(w, w)
+      * 420.) * pow(hash(id + 3.), 9.) *
+      smoothstep(.08, .4, e);
+    for (int i = 0; i &lt; 3; i++) {
+      float k = float(i);
+      float r = fbm(vec2(x * (3.4 + 2. * k) +
+        9. * k + 1.7, k * 3.));
+      r = abs(r - .47) * 1.6;
+      float top = .115 - .036 * k - r *
+        (.20 - .03 * k) + .012 *
+        noise(vec2(x * 60., k));
+      float in1 = smoothstep(top + .0016,
+        top, e);
+      float sn = fbm(vec2(x * 38. + e *
+        46., e * 60. - x * 9. + k * 9.));
+      vec3 m = mix(vec3(.052, .046, .098),
+        vec3(.013, .018, .045), k / 2.);
+      m += vec3(.030, .026, .045) * (1. -
+        k * .33) * smoothstep(.40, .62, sn)
+        * smoothstep(top - .075, top, e);
+      m = mix(HAZE, m, smoothstep(-.03,
+        top + .02, e));
+      c = mix(c, m, in1); }
+    gl_FragColor = vec4(c, 1.); }` }));
+dome.frustumCulled = false;
+dome.renderOrder = 2; // behind: drawn last
+
+// the edge of the forest
+const wood = new THREE.Mesh(
+  new THREE.PlaneGeometry(120, 9)
+    .translate(0, 4.4, -53),
+  new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false,
+  vertexShader: `varying vec3 p;
+  void main() { p = position;
+    gl_Position = projectionMatrix *
+      viewMatrix * vec4(p, 1.); }`,
+  fragmentShader: `varying vec3 p;
+  ${NOISE} ${SKY}
+  void main() {
+    float a = 0., shade = 0.;
+    for (int i = 0; i &lt; 4; i++) {
+      float k = float(i);
+      float w = 1.5 - .16 * k;
+      float x = p.x / w + k * .37;
+      float id = floor(x);
+      float r = hash(vec2(id, k));
+      float h = (2.2 + 4.6 * r * (.5 + .9 *
+        noise(vec2(id * .16, k + 4.)))) *
+        (1. - .13 * k);
+      float dx = abs(fract(x) - .5 - .3 *
+        (r - .5)) * w;
+      float y = h - p.y;
+      float saw = fract(y * 1.9 + r);
+      float edge = y * .15 * (.55 + .5 *
+        saw) + .02;
+      float in1 = smoothstep(.05, -.05, dx -
+        edge) * step(0., y);
+      a = max(a, in1);
+      shade = mix(shade, .25 * k + .3 * (1. -
+        saw), in1); }
+    if (a &lt; .02) discard;
+    vec3 c = mix(vec3(.0055, .0085, .021),
+      vec3(.020, .026, .056), shade * .6);
+    c = mix(c, HAZE, .28 + .4 *
+      exp(-p.y * 1.1));
+    gl_FragColor = vec4(c, a); }` }));
+
+// one paper lantern, 365 times
+const shape = [[.235, 0], [.262, .07],
+  [.30, .2], [.335, .36], [.36, .52],
+  [.372, .66], [.366, .78], [.338, .875],
+  [.285, .94], [.20, .98], [.10, .997],
+  [0, 1]].map(([x, y]) =&gt;
+  new THREE.Vector2(x, y));
+const smooth = new THREE.SplineCurve(shape)
+  .getPoints(16);
+const body = new THREE.LatheGeometry(smooth,
+  32);
+const paper = new THREE
+  .InstancedBufferGeometry();
+paper.index = body.index;
+paper.setAttribute(&#x27;position&#x27;,
+  body.attributes.position);
+paper.setAttribute(&#x27;normal&#x27;,
+  body.attributes.normal);
+const IP = new THREE
+  .InstancedBufferAttribute(place, 3)
+  .setUsage(THREE.DynamicDrawUsage);
+const IS = new THREE
+  .InstancedBufferAttribute(state, 4)
+  .setUsage(THREE.DynamicDrawUsage);
+paper.setAttribute(&#x27;o&#x27;, IP);
+paper.setAttribute(&#x27;st&#x27;, IS);
+paper.instanceCount = NIGHTS;
+const lamps = new THREE.Mesh(paper,
+  new THREE.ShaderMaterial({
+  side: THREE.DoubleSide,
+  uniforms: { wish: { value: wish }, time,
+    pool: { value: pool.texture } },
+  vertexShader: `
+  attribute vec3 o; attribute vec4 st;
+  uniform sampler2D pool;
+  varying vec3 p, n, eye;
+  varying float on, seed, near, dist;
+  vec3 spin(vec3 v, float a) {
+    float c = cos(a), s = sin(a);
+    return vec3(c * v.x + s * v.z, v.y,
+      c * v.z - s * v.x); }
+  vec3 lean(vec3 v, float a) {
+    float c = cos(a), s = sin(a);
+    return vec3(c * v.x - s * v.y,
+      s * v.x + c * v.y, v.z); }
+  void main() {
+    p = position; n = normal;
+    on = st.y; seed = st.z;
+    vec3 w = o + lean(spin(p, st.x), st.w);
+    eye = spin(lean(cameraPosition - o,
+      -st.w), -st.x);
+    near = texture2D(pool, vec2(o.x / 48. +
+      .5, (o.z + 54.) / 64.)).r *
+      exp(-o.y * .8);
+    vec4 v = viewMatrix * vec4(w, 1.);
+    dist = -v.z;
+    gl_Position = projectionMatrix * v; }`,
+  fragmentShader: `
+  varying vec3 p, n, eye;
+  varying float on, seed, near, dist;
+  uniform sampler2D wish; uniform float time;
+  ${NOISE} ${SKY}
+  float word(vec3 q, float soft) {
+    vec2 uv = vec2(atan(q.x, q.z) / 1.86 +
+      .5, (q.y - .235) / .45);
+    vec2 in1 = step(vec2(0.), uv) *
+      step(uv, vec2(1.));
+    return textureLod(wish, uv, soft).r *
+      in1.x * in1.y; }
+  void main() {
+    vec3 ray = normalize(p - eye);
+    float out1 = gl_FrontFacing ? 1. : 0.;
+    float t = time + seed * 40.;
+    float flick = 1. + .05 * sin(t * 9.1) +
+      .04 * sin(t * 14.3 + 2.);
+    // the flame, seen through the paper
+    vec3 fire = vec3(.008 * sin(t * 6.), .10,
+      0.);
+    vec3 k = vec3(1., .5, 1.);
+    vec3 a = (p - fire) * k, b = ray * k;
+    float gap = length(a - b * dot(a, b) /
+      dot(b, b));
+    float core = exp(-gap * gap * 900.);
+    float glow = exp(-gap * gap * 38.);
+    // paper lights up from the bottom
+    float wake = smoothstep(p.y - .25,
+      p.y + .25, on * 1.35 - .12);
+    float up = exp(-p.y * 1.15);
+    vec3 c = mix(vec3(.40, .062, .006),
+      vec3(1.02, .335, .050), up);
+    float fine = noise(vec2(atan(p.x, p.z) *
+      26., p.y * 9.) + seed * 50.);
+    float fibre = .80 + .22 * fine + .20 *
+      noise(p.xy * 60. + p.z * 41.);
+    float side = abs(dot(ray, n));
+    c *= fibre * (.34 + .74 * side);
+    // four seams
+    float s = abs(fract(atan(p.x, p.z) /
+      1.5708 + .5 + .5) - .5);
+    c *= 1. - .30 * exp(-s * s * 5200.);
+    c += vec3(1.35, .56, .12) * glow * .62 *
+      out1;
+    c *= wake * flick;
+    c += vec3(2.6, 1.7, .75) * core * flick *
+      smoothstep(0., .12, on);
+    // before that: grey paper in blue dusk
+    vec3 cold = vec3(.034, .044, .088) *
+      (.45 + .55 * n.y + .25 * side) * fibre;
+    cold += vec3(1., .42, .12) * near * .35 *
+      (.6 - .4 * n.y);
+    c += cold * (1. - wake * .8);
+    // ink on this side; and the ink of the
+    // far side, a mirrored shadow
+    vec2 h = ray.xz;
+    vec3 q = p - ray * 2. * dot(p.xz, h) /
+      dot(h, h);
+    float lod = log2(max(1., 900. / (1520. *
+      .7 / dist)));
+    float ink = word(p, lod) *
+      smoothstep(.08, .34, side);
+    float ghost = word(q, max(lod, 4.));
+    c *= 1. - out1 * (.93 * ink + (1. - ink)
+      * .36 * ghost * wake);
+    // bamboo hoop
+    c = mix(c, vec3(.05, .018, .006) * (.4 +
+      on * 2.), smoothstep(.020, .012, p.y));
+    if (out1 &lt; .5) c = mix(cold, vec3(1.5,
+      .62, .15) * exp(-p.y * 1.6) * flick,
+      wake);
+    c = mix(HAZE, c, exp(-dist * .0085));
+    gl_FragColor = vec4(c, 1.); }` }));
+lamps.frustumCulled = false;
+lamps.renderOrder = -1;
+
+// the air around each of them glows
+const air = new THREE.Points(spots,
+  new THREE.ShaderMaterial({ ...add,
+  vertexShader: `attribute vec4 st;
+  varying float on;
+  void main() {
+    vec4 v = viewMatrix * vec4(position +
+      vec3(0., .42, 0.), 1.);
+    on = st.y * exp(v.z * .012);
+    gl_Position = projectionMatrix * v;
+    gl_PointSize = ${(H * 2.6 / .728)
+      .toFixed(1)} / -v.z; }`,
+  fragmentShader: `varying float on;
+  void main() {
+    float d = length(gl_PointCoord - .5) *
+      2.;
+    float a = exp(-d * d * 5.) * .011 +
+      exp(-d * d * 18.) * .035;
+    gl_FragColor = vec4(vec3(1., .40, .11) *
+      a * on * smoothstep(1., .7, d), 1.);
+  }` }));
+air.frustumCulled = false;
+air.renderOrder = 3;
+scene.add(dome, snow, wood, lamps, air);
+
+const fx = new EffectComposer(gl,
+  new THREE.WebGLRenderTarget(W, H, {
+  type: THREE.HalfFloatType, samples: 4 }));
+fx.addPass(new RenderPass(scene, camera));
+fx.addPass(new UnrealBloomPass(
+  new THREE.Vector2(W, H), .30, .65, .62));
+fx.addPass(new ShaderPass({
+  uniforms: { tDiffuse: { value: null } },
+  vertexShader: `varying vec2 u;
+  void main() { u = uv;
+    gl_Position = vec4(position.xy, 0.,
+    1.); }`,
+  fragmentShader: `varying vec2 u;
+  uniform sampler2D tDiffuse;
+  void main() {
+    vec3 c = texture2D(tDiffuse, u).rgb;
+    vec3 dark = vec3(.0033, .0030, .0052);
+    c = mix(dark, c, smoothstep(0., .13,
+      u.y) * smoothstep(1., .93, u.y));
+    gl_FragColor = vec4(c, 1.); }` }));
+fx.addPass(new OutputPass());
+
+// the camera stands in the snow, then rises
+// with the first lantern
+function look(f) {
+  const l = L[0];
+  const up = part(f, 104, 172);
+  const down = part(f, 40, 92) * (1 - up);
+  // slope of the view: the snow, then the sky
+  const s = .055 - .40 * down +
+    (TILT - .055) * up;
+  const d = BACK + .55 * part(f, 40, 100) -
+    .55 * part(f, 150, 232) + .25 *
+    part(f, 236, 300);
+  const y = l.y + .5 - d * (s - .09);
+  camera.position.set(0, y, d);
+  camera.lookAt(0, y + s * d, 0);
+}
+
+export function frame(f) {
+  lit = facing = 0;
+  time.value = f / 30;
+  L.forEach((l, i) =&gt; {
+    light(l, f); rise(l, f); turn(l, f);
+    const go = min(1, l.y);
+    const s = l.seed * 60 + f / 30;
+    if (!i) l.spin -= 1.15 * (1 -
+      part(f, 45, 150));
+    place.set([l.x + .10 * go * sin(s * .7),
+      l.y + .04 * go * sin(s), l.z], 3 * i);
+    state.set([l.spin + .10 * go * sin(s *
+      .9) * (i ? 1 : .5), l.on, l.seed, .045 *
+      go * sin(s * 1.1)], 4 * i);
+  });
+  for (const a of [POS, ST, IP, IS])
+    a.needsUpdate = true;
+  look(f);
+  gl.setRenderTarget(pool);
+  gl.setClearColor(0, 0);
+  gl.clear();
+  gl.render(ground, none);
+  gl.setRenderTarget(null);
+  fx.render();
+  return { lit, facing };
+}
+</textarea>
+<script>
+const SABLON = "<!DOCTYPE html><html><head><meta charset=\"utf-8\">\n<style>html,body{margin:0;height:100%;background:#0b0a10;overflow:hidden}canvas{display:block}\n#h{position:fixed;left:8px;bottom:8px;color:#ff8a8a;font:12px monospace;white-space:pre-wrap}\n#b{position:fixed;inset:0;display:grid;place-items:center;color:#8a90a2;font:15px system-ui,sans-serif}<\/style>\n<style>@font-face{font-family:Inter;font-weight:100 900;src:url('https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5/files/inter-latin-wght-normal.woff2')}<\/style>\n<script type=\"importmap\">{\"imports\": {\"three\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js\", \"three/addons/\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/\", \"post/\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/postprocessing/\"}}<\/script>\n<script>(function(){let s=60>>>0;Math.random=function(){s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);\nt=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}})();<\/script>\n<script type=\"module\">\ntry {\n  const kod = parent.document.getElementById('k').value;\n  if (kod.includes('px Inter')) await Promise.race([document.fonts.load('900 100px Inter'), new Promise((r) => setTimeout(r, 3000))]).catch(() => 0);\n  const m = await import(URL.createObjectURL(new Blob([kod], {type: 'text/javascript'})));\n  let f = 0, t0 = null;                       // 30 kare/sn: reelle ayn\u0131 h\u0131z\n  const adim = (t) => {\n    if (t0 === null) t0 = t;\n    let n = 0;                                // yava\u015f telefonda yeti\u015fmeye \u00e7al\u0131\u015f\u0131p donmas\u0131n: yava\u015f ama ak\u0131c\u0131\n    while (f < m.FRAMES && f <= (t - t0) * 0.03 && n++ < 2) { m.frame(f); f++; }\n    if (f <= (t - t0) * 0.03) t0 = t - f / 0.03;\n    if (f < m.FRAMES) requestAnimationFrame(adim);\n    document.getElementById('b')?.remove();   // ilk kare \u00e7izildi (a\u011f\u0131r sahne telefonda saniyelerce kurulur)\n  };\n  requestAnimationFrame(adim);\n  // kod sayfas\u0131n\u0131n s\u00fcrg\u00fcleri (reel.json `surgu`): program\u0131n d\u0131\u015fa a\u00e7t\u0131\u011f\u0131 i\u015flevi \u00e7a\u011f\u0131r\u0131r, son kareyi yeniden \u00e7izer\n  addEventListener('message', (e) => {\n    const d = e.data;\n    if (!d || typeof m[d.islev] !== 'function') return;\n    m[d.islev](...d.args);\n    if (f >= m.FRAMES) m.frame(m.FRAMES - 1);\n  });\n} catch (e) { document.getElementById('b')?.remove();\n  document.body.insertAdjacentHTML('beforeend', '<div id=h><\/div>'); h.textContent = String(e); }\n<\/script><\/head><body><div id=\"b\">building the scene\u2026<\/div><\/body><\/html>", ILK = "// in60lines #18\n// 365 paper lanterns, one for every night.\nimport * as THREE from 'three';\nimport { EffectComposer } from\n  'post/EffectComposer.js';\nimport { RenderPass } from\n  'post/RenderPass.js';\nimport { UnrealBloomPass } from\n  'post/UnrealBloomPass.js';\nimport { ShaderPass } from\n  'post/ShaderPass.js';\nimport { OutputPass } from\n  'post/OutputPass.js';\n\nconst { sin, cos, exp, sqrt, max, min, abs,\n  floor, random, hypot, PI } = Math;\nconst ease = (x) => { x = min(1,\n  max(0, x)); return x * x * (3 - 2*x); };\nconst part = (f, a, b) =>\n  ease((f - a) / (b - a));\n\nexport const FRAMES = 345; // 11.5 s\nconst NIGHTS = 365;\nconst TURN = 180; // the first one turns\nlet lit = 0, facing = 0;\n\n// one flame, handed on 364 times\nfunction light(l, f) {\n  l.on = part(f, l.at, l.at + 26);\n  if (l.at <= f) lit++;\n}\n\n// hot air is light: up they go\nfunction rise(l, f) {\n  const a = max(0, f - l.at - 38) / 30;\n  l.y = l.top * (1 - exp(-.24 * a * a));\n}\n\n// now look at the other side\nfunction turn(l, f) {\n  const k = part(f, l.turn, l.turn + 46);\n  l.spin = l.face + l.away * (1 - k);\n  if (k > .9) facing++;\n}\n\n// my wish for all 365 nights\nconst WISH = 'you';\n\n// ---- where they stand, where they go ----\n// Each lantern gets a place in the last\n// picture first; the snow below it is where\n// it starts. All 365 end up in the frame.\nconst EYE = 11; // height of the camera at end\nconst TILT = .13; // it looks up a little\nconst BACK = 3.35; // from camera to first one\nconst WIDE = .345, TALL = .364;\nconst L = [{ x: 0, z: 0, top: EYE - .37,\n  at: -7, away: -PI, turn: TURN, face: 0,\n  seed: .3 }];\nconst free = (x, z, u, v, d) => {\n  const r = .72 / d;\n  if (abs(u) < .17 + r && v > -.36 - r &&\n    v < .10 + r * .6 && d < 14) return false;\n  // big ones stay clear of the words on top\n  if (d < 15 && v < .25 && v + 1 / d > .11)\n    return false;\n  return L.every((l) => {\n    if (hypot(l.x - x, l.z - z) < .92)\n      return false;\n    const e = BACK - l.z;\n    const gap = .62 * (.8 / d + .8 / e);\n    return l === L[0] || hypot(l.u - u,\n      (l.v - v) * .8) > gap * (d < 16 ? 1.15\n      : .55); });\n};\nfor (let k = 0; L.length < NIGHTS; k++) {\n  const i = L.length;\n  // near ones first, then deeper and deeper\n  const d = 5.2 + 44 * (i / NIGHTS) ** .62 *\n    (.93 + .14 * random());\n  const u = (2 * random() - 1) * (WIDE -\n    .28 / d);\n  const v = -.30 + (.65 - 1/d) * random();\n  const x = u * d, z = BACK - d;\n  const top = EYE + d * (v + TILT);\n  if (top < 1.2 || (k < 4e4 &&\n    !free(x, z, u, v, d))) continue;\n  L.push({ x, z, u, v, top, seed: random() });\n}\n// the flame walks: each lantern is lit by the\n// nearest one that already burns\nconst far = (a, b) => hypot(a.x - b.x,\n  a.z - b.z);\nconst order = [...L].sort((a, b) =>\n  far(a, L[0]) - far(b, L[0]));\norder.forEach((l, i) => {\n  if (!i) return;\n  let from = L[0];\n  for (let j = 0; j < i; j++) if (\n    far(order[j], l) < far(from, l))\n    from = order[j];\n  l.at = max(13, from.at) + 2 +\n    far(from, l) * (1.1 + 2.2 * random());\n  l.away = -PI + (random() < .5 ? -1 : 1) *\n    (.75 + .5 * random());\n  l.face = Math.atan2(-l.x, BACK - l.z);\n  l.turn = TURN + 52 + 12 * random() +\n    (BACK - l.z) * .3;\n});\nconst last = max(...L.map((l) => l.at));\nfor (const l of L) if (l.at > 20) l.at = 20 +\n  (l.at - 20) * 92 / (last - 20);\n\n// ---- handwriting ----\n// every letter is one or two pen strokes:\n// x, y pairs, 10 = height of a small letter\nconst PEN = {\n  a: [9,\n    '8,8 5,10 1,6 2,1 5,0 8,4 8,9 8,3 9,0'],\n  b: [9, '1,19 1,9 1,1 1,6 5,10 8,6 6,0 1,1'],\n  c: [8, '7,8 4,10 1,5 3,0 7,1'],\n  d: [9,\n    '8,7 5,10 1,5 3,0 7,3 8,10 8,19 8,6 9,0'],\n  e: [8, '1,5 6,6 6,9 3,10 1,5 3,0 7,2'],\n  f: [6,\n    '7,17 5,19 3,15 3,6 3,0', '0,9 6,10'],\n  g: [9,\n    '8,8 5,10 1,6 3,1 7,4 8,9 8,-3 5,-8 1,-6'\n  ],\n  h: [9, '1,19 1,8 1,0 1,5 5,10 8,7 8,0'],\n  i: [4, '2,10 2,4 3,0', '2,14 2.2,14.4'],\n  j: [5,\n    '4,10 4,0 3,-7 0,-6', '4,14 4.2,14.4'],\n  k: [8, '1,19 1,8 1,0', '7,10 2,5 7,0'],\n  l: [4, '2,19 2,8 3,0'],\n  m: [13,\n    '1,10 1,0 1,6 4,10 6,7 6,0',\n    '6,6 9,10 11,7 12,0'],\n  n: [9, '1,10 1,0 1,5 5,10 8,7 8,0'],\n  o: [9, '5,10 1,6 3,0 7,1 8,6 5,10 3,9'],\n  p: [9,\n    '1,10 1,0 1,-8', '1,6 5,10 8,6 5,0 1,2'],\n  q: [9,\n    '8,8 5,10 1,6 3,1 7,4 8,9 8,-3 9,-8'],\n  r: [7, '1,10 1,0 1,5 4,10 7,9'],\n  s: [7, '6,9 3,10 1,8 5,4 5,1 1,0'],\n  t: [6, '3,16 3,6 4,0 6,1', '0,10 6,11'],\n  u: [9, '1,10 1,4 3,0 7,3 8,10 8,3 10,0'],\n  v: [8, '1,10 4,0 7,10'],\n  w: [12, '1,10 3,0 6,8 9,0 11,10'],\n  x: [8, '1,10 7,0', '7,10 1,0'],\n  y: [9, '1,10 2,4 5,3 8,10 7,1 5,-7 1,-7'],\n  z: [8, '1,10 7,10 1,0 7,0'],\n  ' ': [6], '-': [7, '1,5 6,5.5'],\n  '&': [10, '9,0 2,12 5,15 6,11 1,4 4,0 9,6'],\n};\nconst page = document.createElement('canvas');\npage.width = 1024; page.height = 640;\nconst ink = page.getContext('2d');\nfunction write(text) {\n  ink.fillStyle = '#000';\n  ink.fillRect(0, 0, 1024, 640);\n  ink.fillStyle = '#fff';\n  const s = text.toLowerCase().normalize(\n    'NFD').replace(/[\\u0300-\\u036f]/g, '')\n    .replace(/\u0131/g, 'i');\n  if ([...s].some((c) => !PEN[c])) {\n    ink.font = '600 200px Inter';\n    const w = ink.measureText(text).width;\n    ink.setTransform(min(1, 880 / w), 0, 0,\n      min(1, 880 / w), 512, 380);\n    ink.textAlign = 'center';\n    ink.fillText(text, 0, 0);\n    ink.setTransform(1, 0, 0, 1, 0, 0);\n    return;\n  }\n  const wide = [...s].reduce((a, c) =>\n    a + PEN[c][0] + 1.6, -1.6);\n  const k = min(28, 860 / wide);\n  let x = 512 - wide * k / 2;\n  for (const c of s) {\n    const [w, ...strokes] = PEN[c];\n    for (const q of strokes) stroke(q.split(\n      ' ').map((p) => p.split(',').map(\n      Number)), x, 400 + 20 * (k / 28), k);\n    x += (w + 1.6) * k;\n  }\n}\n// a brush: wide going down, thin going up\nfunction stroke(p, x, y, k) {\n  const at = (i) => p[max(0,\n    min(p.length - 1, i))];\n  let w = 1.05;\n  for (let i = 0; i < p.length - 1; i++)\n    for (let t = 0; t < 1; t += .012) {\n      const [a, b, c, d] = [-1, 0, 1, 2]\n        .map((j) => at(i + j));\n      const mix = (n) => .5 * (2 * b[n] +\n        (c[n] - a[n]) * t + (2 * a[n] -\n        5 * b[n] + 4 * c[n] - d[n]) * t * t +\n        (3 * b[n] - a[n] - 3 * c[n] + d[n])\n        * t ** 3);\n      const down = (b[1] - c[1]) /\n        (hypot(b[0] - c[0], b[1] - c[1]) +\n        .01);\n      w += (1.02 + .34 * down - w) * .03;\n      ink.beginPath();\n      ink.arc(x + mix(0) * k, y - mix(1) * k,\n        w * k, 0, 7);\n      ink.fill();\n    }\n}\nwrite(WISH);\nconst wish = new THREE.CanvasTexture(page);\nwish.generateMipmaps = true;\nwish.minFilter =\n  THREE.LinearMipmapLinearFilter;\nwish.anisotropy = 8;\n\n// ---- drawing ----\nconst W = innerWidth, H = innerHeight;\nconst gl = new THREE.WebGLRenderer(\n  { antialias: false });\ngl.setSize(W, H);\ngl.toneMapping =\n  THREE.ACESFilmicToneMapping;\ndocument.body.append(gl.domElement);\nconst scene = new THREE.Scene();\nconst camera = new THREE.PerspectiveCamera(\n  40, W / H, .1, 400);\nconst time = { value: 0 };\n\nconst NOISE = `\nfloat hash(vec2 p) { p = fract(p *\n  vec2(123.34, 456.21)); p += dot(p,\n  p + 45.32); return fract(p.x * p.y); }\nfloat noise(vec2 x) { vec2 i = floor(x),\n  f = fract(x); f = f * f * (3. - 2. * f);\n  return mix(mix(hash(i), hash(i +\n    vec2(1., 0.)), f.x), mix(hash(i +\n    vec2(0., 1.)), hash(i + vec2(1.)), f.x),\n    f.y); }\nfloat fbm(vec2 p) { float s = 0., a = .5;\n  for (int i = 0; i < 5; i++) {\n    s += a * noise(p); p = mat2(1.6, 1.2,\n    -1.2, 1.6) * p + 3.1; a *= .5; }\n  return s; }`;\n// the blue hour, and the haze it leaves\nconst SKY = `\nvec3 dusk(float e) {\n  vec3 c = mix(vec3(.030, .046, .125),\n    vec3(.0045, .0060, .022),\n    smoothstep(.0, .62, e));\n  c += vec3(.125, .040, .062) *\n    exp(-max(e, 0.) * 11.);\n  c += vec3(.085, .034, .010) *\n    exp(-max(e, 0.) * 34.);\n  return c; }\nconst vec3 HAZE = vec3(.034, .036, .078);`;\n\n// light on the snow: every lantern leaves a\n// pool that widens and fades as it climbs\nconst place = new Float32Array(NIGHTS * 3);\nconst state = new Float32Array(NIGHTS * 4);\nconst spots = new THREE.BufferGeometry();\nconst POS = new THREE.BufferAttribute(place,\n  3).setUsage(THREE.DynamicDrawUsage);\nconst ST = new THREE.BufferAttribute(state,\n  4).setUsage(THREE.DynamicDrawUsage);\nspots.setAttribute('position', POS);\nspots.setAttribute('st', ST);\nconst add = { transparent: true,\n  depthWrite: false,\n  blending: THREE.AdditiveBlending };\nconst pools = new THREE.Points(spots,\n  new THREE.ShaderMaterial({ ...add,\n  depthTest: false, vertexShader: `\n  attribute vec4 st;\n  varying float h, on, big;\n  void main() {\n    h = .24 + position.y; on = st.y;\n    big = 2. + 7. * h;\n    gl_Position = vec4(position.x / 24.,\n      (position.z + 22.) / 32., 0., 1.);\n    gl_PointSize = big * 2. / 48. * 768.; }`,\n  fragmentShader: `\n  varying float h, on, big;\n  void main() {\n    vec2 q = (gl_PointCoord - .5) * big * 2.;\n    q.y *= 1.; float r2 = dot(q, q);\n    float a = h / pow(r2 + h * h, 1.5);\n    a *= smoothstep(big, big * .5, sqrt(r2));\n    gl_FragColor = vec4(vec3(a * on * .055 /\n      (1. + .25 * h)), 1.); }` }));\npools.frustumCulled = false;\nconst ground = new THREE.Scene().add(pools);\nconst pool = new THREE.WebGLRenderTarget(768,\n  1024, { type: THREE.HalfFloatType });\nconst none = new THREE.Camera();\n\nconst snow = new THREE.Mesh(\n  new THREE.PlaneGeometry(400, 260)\n    .rotateX(-PI / 2).translate(0, 0, -122),\n  new THREE.ShaderMaterial({\n  uniforms: { pool: { value: pool.texture } },\n  vertexShader: `varying vec3 p;\n  void main() { p = position;\n    gl_Position = projectionMatrix *\n      viewMatrix * vec4(p, 1.); }`,\n  fragmentShader: `varying vec3 p;\n  uniform sampler2D pool; ${NOISE} ${SKY}\n  float lamp(vec2 q) { return texture2D(pool,\n    vec2(q.x / 48. + .5, (q.y + 54.) / 64.))\n    .r * step(abs(q.x), 23.9) *\n    step(-53.9, q.y); }\n  float drift(vec2 q) { return\n    1.5 * noise(q * .42) + .5 *\n    noise(q * 1.1 + 7.) + .10 *\n    noise(q * 3.7) + .012 *\n    noise(q * 17.); }\n  void main() {\n    vec2 q = p.xz;\n    float d = length(cameraPosition - p);\n    float e = .09;\n    float b = drift(q);\n    vec2 n = vec2(drift(q + vec2(e, 0.)) - b,\n      drift(q + vec2(0., e)) - b) / e;\n    n *= exp(-d * .05);\n    float a = lamp(q);\n    vec2 g = vec2(lamp(q + vec2(.12, 0.)) - a,\n      lamp(q + vec2(0., .12)) - a) / .12;\n    // slopes that face a flame are brighter\n    float lean = 1. - 1.1 * dot(n, g) /\n      (a + .02);\n    vec3 c = vec3(.040, .056, .118) *\n      clamp(.78 + .16 * b - .34 * n.y +\n      .22 * n.x, .3, 1.7);\n    c += vec3(1., .40, .10) * a *\n      clamp(lean, .25, 2.2);\n    vec2 z = fract(q * 34.) - .5;\n    float s = pow(hash(floor(q * 34.)), 50.)\n      * exp(-dot(z, z) * 40.);\n    c += s * (vec3(.10, .13, .2) +\n      vec3(2., 1., .4) * a) * exp(-d * .25);\n    c = mix(HAZE, c, exp(-d * .017) *\n      smoothstep(-55., -36., q.y));\n    gl_FragColor = vec4(c, 1.); }` }));\n\n// sky, two ranges of mountains\nconst dome = new THREE.Mesh(\n  new THREE.SphereGeometry(300, 48, 32),\n  new THREE.ShaderMaterial({\n  side: THREE.BackSide, depthWrite: false,\n  vertexShader: `varying vec3 p;\n  void main() { p = position;\n    gl_Position = projectionMatrix *\n      viewMatrix * vec4(p + cameraPosition,\n      1.); }`,\n  fragmentShader: `varying vec3 p;\n  ${NOISE} ${SKY}\n  void main() {\n    vec3 v = normalize(p);\n    float e = v.y / length(v.xz);\n    float x = atan(v.x, -v.z);\n    vec3 c = dusk(e);\n    vec2 g = vec2(x, e) * 46.;\n    vec2 id = floor(g);\n    vec2 w = fract(g) - .2 - .6 * vec2(\n      hash(id), hash(id + 7.));\n    c += vec3(.8, .9, 1.1) * exp(-dot(w, w)\n      * 420.) * pow(hash(id + 3.), 9.) *\n      smoothstep(.08, .4, e);\n    for (int i = 0; i < 3; i++) {\n      float k = float(i);\n      float r = fbm(vec2(x * (3.4 + 2. * k) +\n        9. * k + 1.7, k * 3.));\n      r = abs(r - .47) * 1.6;\n      float top = .115 - .036 * k - r *\n        (.20 - .03 * k) + .012 *\n        noise(vec2(x * 60., k));\n      float in1 = smoothstep(top + .0016,\n        top, e);\n      float sn = fbm(vec2(x * 38. + e *\n        46., e * 60. - x * 9. + k * 9.));\n      vec3 m = mix(vec3(.052, .046, .098),\n        vec3(.013, .018, .045), k / 2.);\n      m += vec3(.030, .026, .045) * (1. -\n        k * .33) * smoothstep(.40, .62, sn)\n        * smoothstep(top - .075, top, e);\n      m = mix(HAZE, m, smoothstep(-.03,\n        top + .02, e));\n      c = mix(c, m, in1); }\n    gl_FragColor = vec4(c, 1.); }` }));\ndome.frustumCulled = false;\ndome.renderOrder = 2; // behind: drawn last\n\n// the edge of the forest\nconst wood = new THREE.Mesh(\n  new THREE.PlaneGeometry(120, 9)\n    .translate(0, 4.4, -53),\n  new THREE.ShaderMaterial({\n  transparent: true, depthWrite: false,\n  vertexShader: `varying vec3 p;\n  void main() { p = position;\n    gl_Position = projectionMatrix *\n      viewMatrix * vec4(p, 1.); }`,\n  fragmentShader: `varying vec3 p;\n  ${NOISE} ${SKY}\n  void main() {\n    float a = 0., shade = 0.;\n    for (int i = 0; i < 4; i++) {\n      float k = float(i);\n      float w = 1.5 - .16 * k;\n      float x = p.x / w + k * .37;\n      float id = floor(x);\n      float r = hash(vec2(id, k));\n      float h = (2.2 + 4.6 * r * (.5 + .9 *\n        noise(vec2(id * .16, k + 4.)))) *\n        (1. - .13 * k);\n      float dx = abs(fract(x) - .5 - .3 *\n        (r - .5)) * w;\n      float y = h - p.y;\n      float saw = fract(y * 1.9 + r);\n      float edge = y * .15 * (.55 + .5 *\n        saw) + .02;\n      float in1 = smoothstep(.05, -.05, dx -\n        edge) * step(0., y);\n      a = max(a, in1);\n      shade = mix(shade, .25 * k + .3 * (1. -\n        saw), in1); }\n    if (a < .02) discard;\n    vec3 c = mix(vec3(.0055, .0085, .021),\n      vec3(.020, .026, .056), shade * .6);\n    c = mix(c, HAZE, .28 + .4 *\n      exp(-p.y * 1.1));\n    gl_FragColor = vec4(c, a); }` }));\n\n// one paper lantern, 365 times\nconst shape = [[.235, 0], [.262, .07],\n  [.30, .2], [.335, .36], [.36, .52],\n  [.372, .66], [.366, .78], [.338, .875],\n  [.285, .94], [.20, .98], [.10, .997],\n  [0, 1]].map(([x, y]) =>\n  new THREE.Vector2(x, y));\nconst smooth = new THREE.SplineCurve(shape)\n  .getPoints(16);\nconst body = new THREE.LatheGeometry(smooth,\n  32);\nconst paper = new THREE\n  .InstancedBufferGeometry();\npaper.index = body.index;\npaper.setAttribute('position',\n  body.attributes.position);\npaper.setAttribute('normal',\n  body.attributes.normal);\nconst IP = new THREE\n  .InstancedBufferAttribute(place, 3)\n  .setUsage(THREE.DynamicDrawUsage);\nconst IS = new THREE\n  .InstancedBufferAttribute(state, 4)\n  .setUsage(THREE.DynamicDrawUsage);\npaper.setAttribute('o', IP);\npaper.setAttribute('st', IS);\npaper.instanceCount = NIGHTS;\nconst lamps = new THREE.Mesh(paper,\n  new THREE.ShaderMaterial({\n  side: THREE.DoubleSide,\n  uniforms: { wish: { value: wish }, time,\n    pool: { value: pool.texture } },\n  vertexShader: `\n  attribute vec3 o; attribute vec4 st;\n  uniform sampler2D pool;\n  varying vec3 p, n, eye;\n  varying float on, seed, near, dist;\n  vec3 spin(vec3 v, float a) {\n    float c = cos(a), s = sin(a);\n    return vec3(c * v.x + s * v.z, v.y,\n      c * v.z - s * v.x); }\n  vec3 lean(vec3 v, float a) {\n    float c = cos(a), s = sin(a);\n    return vec3(c * v.x - s * v.y,\n      s * v.x + c * v.y, v.z); }\n  void main() {\n    p = position; n = normal;\n    on = st.y; seed = st.z;\n    vec3 w = o + lean(spin(p, st.x), st.w);\n    eye = spin(lean(cameraPosition - o,\n      -st.w), -st.x);\n    near = texture2D(pool, vec2(o.x / 48. +\n      .5, (o.z + 54.) / 64.)).r *\n      exp(-o.y * .8);\n    vec4 v = viewMatrix * vec4(w, 1.);\n    dist = -v.z;\n    gl_Position = projectionMatrix * v; }`,\n  fragmentShader: `\n  varying vec3 p, n, eye;\n  varying float on, seed, near, dist;\n  uniform sampler2D wish; uniform float time;\n  ${NOISE} ${SKY}\n  float word(vec3 q, float soft) {\n    vec2 uv = vec2(atan(q.x, q.z) / 1.86 +\n      .5, (q.y - .235) / .45);\n    vec2 in1 = step(vec2(0.), uv) *\n      step(uv, vec2(1.));\n    return textureLod(wish, uv, soft).r *\n      in1.x * in1.y; }\n  void main() {\n    vec3 ray = normalize(p - eye);\n    float out1 = gl_FrontFacing ? 1. : 0.;\n    float t = time + seed * 40.;\n    float flick = 1. + .05 * sin(t * 9.1) +\n      .04 * sin(t * 14.3 + 2.);\n    // the flame, seen through the paper\n    vec3 fire = vec3(.008 * sin(t * 6.), .10,\n      0.);\n    vec3 k = vec3(1., .5, 1.);\n    vec3 a = (p - fire) * k, b = ray * k;\n    float gap = length(a - b * dot(a, b) /\n      dot(b, b));\n    float core = exp(-gap * gap * 900.);\n    float glow = exp(-gap * gap * 38.);\n    // paper lights up from the bottom\n    float wake = smoothstep(p.y - .25,\n      p.y + .25, on * 1.35 - .12);\n    float up = exp(-p.y * 1.15);\n    vec3 c = mix(vec3(.40, .062, .006),\n      vec3(1.02, .335, .050), up);\n    float fine = noise(vec2(atan(p.x, p.z) *\n      26., p.y * 9.) + seed * 50.);\n    float fibre = .80 + .22 * fine + .20 *\n      noise(p.xy * 60. + p.z * 41.);\n    float side = abs(dot(ray, n));\n    c *= fibre * (.34 + .74 * side);\n    // four seams\n    float s = abs(fract(atan(p.x, p.z) /\n      1.5708 + .5 + .5) - .5);\n    c *= 1. - .30 * exp(-s * s * 5200.);\n    c += vec3(1.35, .56, .12) * glow * .62 *\n      out1;\n    c *= wake * flick;\n    c += vec3(2.6, 1.7, .75) * core * flick *\n      smoothstep(0., .12, on);\n    // before that: grey paper in blue dusk\n    vec3 cold = vec3(.034, .044, .088) *\n      (.45 + .55 * n.y + .25 * side) * fibre;\n    cold += vec3(1., .42, .12) * near * .35 *\n      (.6 - .4 * n.y);\n    c += cold * (1. - wake * .8);\n    // ink on this side; and the ink of the\n    // far side, a mirrored shadow\n    vec2 h = ray.xz;\n    vec3 q = p - ray * 2. * dot(p.xz, h) /\n      dot(h, h);\n    float lod = log2(max(1., 900. / (1520. *\n      .7 / dist)));\n    float ink = word(p, lod) *\n      smoothstep(.08, .34, side);\n    float ghost = word(q, max(lod, 4.));\n    c *= 1. - out1 * (.93 * ink + (1. - ink)\n      * .36 * ghost * wake);\n    // bamboo hoop\n    c = mix(c, vec3(.05, .018, .006) * (.4 +\n      on * 2.), smoothstep(.020, .012, p.y));\n    if (out1 < .5) c = mix(cold, vec3(1.5,\n      .62, .15) * exp(-p.y * 1.6) * flick,\n      wake);\n    c = mix(HAZE, c, exp(-dist * .0085));\n    gl_FragColor = vec4(c, 1.); }` }));\nlamps.frustumCulled = false;\nlamps.renderOrder = -1;\n\n// the air around each of them glows\nconst air = new THREE.Points(spots,\n  new THREE.ShaderMaterial({ ...add,\n  vertexShader: `attribute vec4 st;\n  varying float on;\n  void main() {\n    vec4 v = viewMatrix * vec4(position +\n      vec3(0., .42, 0.), 1.);\n    on = st.y * exp(v.z * .012);\n    gl_Position = projectionMatrix * v;\n    gl_PointSize = ${(H * 2.6 / .728)\n      .toFixed(1)} / -v.z; }`,\n  fragmentShader: `varying float on;\n  void main() {\n    float d = length(gl_PointCoord - .5) *\n      2.;\n    float a = exp(-d * d * 5.) * .011 +\n      exp(-d * d * 18.) * .035;\n    gl_FragColor = vec4(vec3(1., .40, .11) *\n      a * on * smoothstep(1., .7, d), 1.);\n  }` }));\nair.frustumCulled = false;\nair.renderOrder = 3;\nscene.add(dome, snow, wood, lamps, air);\n\nconst fx = new EffectComposer(gl,\n  new THREE.WebGLRenderTarget(W, H, {\n  type: THREE.HalfFloatType, samples: 4 }));\nfx.addPass(new RenderPass(scene, camera));\nfx.addPass(new UnrealBloomPass(\n  new THREE.Vector2(W, H), .30, .65, .62));\nfx.addPass(new ShaderPass({\n  uniforms: { tDiffuse: { value: null } },\n  vertexShader: `varying vec2 u;\n  void main() { u = uv;\n    gl_Position = vec4(position.xy, 0.,\n    1.); }`,\n  fragmentShader: `varying vec2 u;\n  uniform sampler2D tDiffuse;\n  void main() {\n    vec3 c = texture2D(tDiffuse, u).rgb;\n    vec3 dark = vec3(.0033, .0030, .0052);\n    c = mix(dark, c, smoothstep(0., .13,\n      u.y) * smoothstep(1., .93, u.y));\n    gl_FragColor = vec4(c, 1.); }` }));\nfx.addPass(new OutputPass());\n\n// the camera stands in the snow, then rises\n// with the first lantern\nfunction look(f) {\n  const l = L[0];\n  const up = part(f, 104, 172);\n  const down = part(f, 40, 92) * (1 - up);\n  // slope of the view: the snow, then the sky\n  const s = .055 - .40 * down +\n    (TILT - .055) * up;\n  const d = BACK + .55 * part(f, 40, 100) -\n    .55 * part(f, 150, 232) + .25 *\n    part(f, 236, 300);\n  const y = l.y + .5 - d * (s - .09);\n  camera.position.set(0, y, d);\n  camera.lookAt(0, y + s * d, 0);\n}\n\nexport function frame(f) {\n  lit = facing = 0;\n  time.value = f / 30;\n  L.forEach((l, i) => {\n    light(l, f); rise(l, f); turn(l, f);\n    const go = min(1, l.y);\n    const s = l.seed * 60 + f / 30;\n    if (!i) l.spin -= 1.15 * (1 -\n      part(f, 45, 150));\n    place.set([l.x + .10 * go * sin(s * .7),\n      l.y + .04 * go * sin(s), l.z], 3 * i);\n    state.set([l.spin + .10 * go * sin(s *\n      .9) * (i ? 1 : .5), l.on, l.seed, .045 *\n      go * sin(s * 1.1)], 4 * i);\n  });\n  for (const a of [POS, ST, IP, IS])\n    a.needsUpdate = true;\n  look(f);\n  gl.setRenderTarget(pool);\n  gl.setClearColor(0, 0);\n  gl.clear();\n  gl.render(ground, none);\n  gl.setRenderTarget(null);\n  fx.render();\n  return { lit, facing };\n}\n";
+let n = 0;
+function calistir() { document.getElementById('v').srcdoc = SABLON + '<!-- ' + (n++) + ' -->'; }
+function adKoy(yazi) { const k = document.getElementById('k');
+  const ad = [...yazi.replace(/['"`\\<>$\u0000-\u001f\u2028\u2029]/g, '')].slice(0, 14).join('').trim(); if (!ad) return false;
+  k.value = k.value.replace(/const WISH = '[^']*'/, () => "const WISH = '" + ad + "'");
+  document.getElementById('ad').value = ad; history.replaceState(null, '', '#' + encodeURIComponent(ad)); return true; }
+function adYaz(e) { e.preventDefault(); if (adKoy(document.getElementById('ad').value)) calistir(); }
+function adGonder(d) { adKoy(document.getElementById('ad').value); const url = location.href;
+  if (navigator.share) navigator.share({ url }).catch(() => {});
+  else navigator.clipboard.writeText(url).then(() => { d.textContent = 'Link copied'; }); }
+try { adKoy(decodeURIComponent(location.hash.slice(1))); } catch (e) {}
+function geri() { document.getElementById('k').value = ILK; calistir(); }
+calistir();
+</script>
+<p class="alt">License: 0BSD (use it for anything). Keeping the first line is a kind request, not a condition.
+More: <a href="../">all programs</a>.</p>
+</body></html>

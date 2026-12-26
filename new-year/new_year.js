@@ -1,5 +1,5 @@
 // in60lines #16
-// The last three seconds of the year.
+// The last four seconds of the year.
 import * as THREE from 'three';
 import { EffectComposer } from
   'post/EffectComposer.js';
@@ -93,6 +93,7 @@ const RED = [1, .035, .06];
 const GREEN = [.03, 1, .22];
 const BLUE = [.06, .26, 1];
 const PINK = [1, .06, .36];
+const VIOLET = [.46, .12, 1];
 const AQUA = [.03, .62, 1];
 const GOLD = [1, .42, .07];
 const DIM = [.62, .22, .03];
@@ -132,7 +133,8 @@ function word(text, tall, wide, gap) {
 }
 
 // the countdown: number, place, colour
-const SHOW = { 3: [372, 372, RED],
+const SHOW = { 4: [728, 352, VIOLET],
+  3: [372, 372, RED],
   2: [728, 352, GREEN], 1: [540, 372, BLUE] };
 function digit(d) {
   const [x, y, color] = SHOW[d];
@@ -236,9 +238,10 @@ function rocket(x, y, up, from = x) {
   }
 }
 function rockets(f) {
-  if (f === 0) { // already on its way
-    t = -.3; rocket(372, 372, .3 + 21/30,
-      290); t = 0; }
+  if (f === 0) { // the 4 is already open
+    t = -.3; digit(4);
+    rocket(372, 372, .3 + 21/30, 290);
+    t = 0; }
   f -= FIRST; const up = 31 / 30;
   if (f === -2) rocket(728, 352, up, 780);
   if (f === 27) rocket(540, 372, up, 500);

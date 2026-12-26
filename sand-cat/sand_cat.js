@@ -23,8 +23,8 @@ export const FRAMES = 330; // 11 s
 
 // the clock: which frame does what
 const OPEN = 24;  // sand finds the way in
-const LAST = 166; // the ears are full
-const WAKE = 178, HIT = 204;
+const LAST = 146; // the ears are full
+const WAKE = 140, HIT = 204;
 const HOME = 218, BLINK = 273;
 
 // the cat, as one soft distance field
@@ -221,7 +221,7 @@ function again(g) {
   const o = DOOR.filter(wide);
   const k = grains < .94 * ROOM ? 0 :
     -1 - floor(random() * o.length * .9);
-  if (o.length) drop(g, ...o.at(k), .025, 0);
+  if (o.length) drop(g, ...o.at(k), .05, 0);
 }
 // a thin stream draws the tail
 const spot = (u) => {
@@ -255,7 +255,7 @@ function drop(g, x, z, r, out) {
   gz[g] = round((z + k * sin(a) - BOX[2]) /
     S);
   gy[g] = round(rnd(4.9, 5.35) / S);
-  speed[g] = 8;
+  speed[g] = grains < ROOM ? 8 : 26;
   roll[g] = out ? rnd(3, 60) : 39;
   lost[g] = out; wag[g] = -out;
   turn(g); dye(g);
@@ -328,7 +328,7 @@ const stuck = (g) => !lost[g] &&
       NX * gz[g]], gz[g])]);
 function flow(f) {
   live = live.filter((g) => {
-    speed[g] = min(speed[g] + .62, 18);
+    speed[g] = min(speed[g] + .62, 26);
     let still = false;
     for (let k = 0; k < speed[g]; k++) {
       const y = gy[g];
@@ -360,7 +360,7 @@ function fill(n, ears) {
   for (; open.length && n > 0; n--) {
     const [x, z] = open.at(
       -floor(random() * open.length));
-    pour(x, z, x ? .025 : .13, 0);
+    pour(x, z, x ? .05 : .13, 0);
   }
 }
 const wide = ([x, z]) => {
@@ -732,7 +732,7 @@ function wake(f) {
   const peek = hump(f, HOME + 20,
     BLINK - 4, 8);
   const look = .75 * peek +
-    hump(f, WAKE + 8, HOME + 9, 9);
+    hump(f, WAKE + 13, HIT - 17, 8);
   const warm = ease((f - HOME) / 14);
   const m = new THREE.Matrix4()
     .makeTranslation(0, 1.6, 0);
@@ -745,8 +745,8 @@ function wake(f) {
   pose.head.value.copy(m);
   face.matrix.copy(m);
   blink(f);
-  pose.open.value = lids *
-    ease((f - WAKE) / 5);
+  pose.open.value = ease((f - WAKE) / 5) *
+    (lids - .3 * hump(f, HIT - 9, HOME, 5));
   face.visible = f >= WAKE;
   glass.uniforms.gaze.value.set(
     -.16 * look, -.1 * look - .06 * peek);
@@ -757,7 +757,7 @@ function wake(f) {
   pose.lift.value = .5 * hump(f, HIT - 13,
     HIT + 20, 8);
   pose.flick.value = .5 * sin((f - WAKE) *
-    1.1) * (hump(f, WAKE - 2, WAKE + 9, 3) +
+    1.1) * (hump(f, LAST + 7, LAST + 18, 3) +
       hump(f, HOME + 28, HOME + 42, 3));
   pose.puff.value = .02 * sin(f / 14) *
     ease((f - WAKE) / 20);
@@ -775,9 +775,14 @@ export function frame(f) {
     heap.attributes[k].needsUpdate = true;
   heap.setDrawRange(0, grains + spilt);
   const a = -.05 + .1 * f / FRAMES;
-  camera.position.set(-.62 + 12.4 * sin(a),
-    3.3, 12.4 * cos(a));
-  camera.lookAt(-.62, 2.2, 0);
+  // lean in while he wakes, then step back
+  const lean = ease((f - 100) / 42) *
+    ease((184 - f) / 28);
+  const away = 12.4 - 2.6 * lean;
+  const mid = -.62 - .06 * lean;
+  camera.position.set(mid + away * sin(a),
+    3.3, away * cos(a));
+  camera.lookAt(mid, 2.2 + .14 * lean, 0);
   pose.size.value = 1.8 * S * H / 2 /
     Math.tan(12 * PI / 180);
   fx.render();

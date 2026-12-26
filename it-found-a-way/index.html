@@ -1,0 +1,1363 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>it found a way · in60lines</title>
+<style>
+body{background:#0b0a10;color:#d7dae2;font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:24px}
+h1{font-size:22px;margin:0 0 4px} .alt{color:#8a90a2;margin:0 0 18px}
+iframe{width:100%;max-width:400px;aspect-ratio:4/7.11;border:0;border-radius:10px;display:block;background:#0b0a10}
+textarea{width:100%;box-sizing:border-box;min-height:60vh;background:#14131c;color:#d7dae2;border:0;border-radius:8px;
+padding:16px;font:14px/1.45 "JetBrains Mono",Consolas,monospace;tab-size:2}
+button{background:#ffc45c;color:#0b0a10;border:0;border-radius:6px;padding:8px 16px;font-weight:600;cursor:pointer;
+margin:12px 8px 12px 0}
+code{color:#c3e88d} a{color:#82aaff}
+</style></head><body>
+<h1>it found a way</h1>
+<p class="alt">1331 lines of JavaScript (three.js) · <code>it_found_a_way.js</code> · running live below</p>
+<iframe id="v" title="the program, running"></iframe>
+<p><button onclick="calistir()">▶ Run</button><button onclick="geri()">Reset code</button>
+<button onclick="navigator.clipboard.writeText(document.getElementById('k').value);this.textContent='Copied'">Copy code</button></p>
+<p><b>Change the rule: add your own line inside judge(), set SEED to any number except 0 and press Run. Your browser breeds its own creatures; it takes a minute or two.</b></p>
+<p class="alt">This is the exact program from the reel. Change a number (try the ones in CAPITALS), press Run, and it
+redraws in your browser. Same seed, so the first run is the reel's picture.</p>
+<textarea id="k" spellcheck="false">// in60lines
+// I told it: go far, you have 3 seconds.
+// Nobody drew how it moves. It copies the
+// best try, changes a little, tries again.
+const LEGS = 4.8; // m, max
+const TIME = 3; // seconds
+// 0 plays the reel. Any other number: your
+// browser breeds its own (a minute or two)
+const SEED = 0;
+
+function judge(how_far, fell, rule) {
+  let score = how_far;
+  if (rule)
+    if (fell) score = 0;
+  return score;
+}
+
+import * as THREE from &#x27;three&#x27;;
+import { EffectComposer } from
+  &#x27;post/EffectComposer.js&#x27;;
+import { RenderPass } from
+  &#x27;post/RenderPass.js&#x27;;
+import { OutputPass } from
+  &#x27;post/OutputPass.js&#x27;;
+
+const { sin, cos, sqrt, hypot, min, max, abs,
+  exp, floor, round, atan2, PI } = Math;
+const TAU = PI * 2;
+const clamp = (x, a = 0, b = 1) =&gt;
+  min(b, max(a, x));
+const ease = (x) =&gt; { x = clamp(x);
+  return x * x * (3 - 2 * x); };
+const part = (f, a, b) =&gt;
+  ease((f - a) / (b - a));
+const mix = (a, b, k) =&gt; a + (b - a) * k;
+
+// ---- the creature: 15 numbers, 0 to 999 --
+const HALF = LEGS / 2; // a thigh or a shin
+const GENES = [
+  [.18, HALF], [.18, HALF], // leg 1
+  [.18, HALF], [.18, HALF], // leg 2
+  [.4, 2.2], // steps per second
+  [0, .9], [0, 6.283], // hip 1: swing, when
+  [0, .9], [0, 6.283], // hip 2
+  [0, .45], [0, 6.283], // knee 1: bend, when
+  [0, .45], [0, 6.283], // knee 2
+  [-.6, .6], [-.6, .6], // lean
+];
+const grow = (dna) =&gt; dna.map((v, i) =&gt; {
+  const [a, b] = GENES[i];
+  return a + (b - a) * v / 999;
+});
+const legs = (dna) =&gt; { const b = grow(dna);
+  return max(b[0] + b[1], b[2] + b[3]); };
+
+// ---- its world: 8 points, 10 bones -------
+// 0-3 body, 4 knee 5 foot, 6 knee 7 foot
+const MASS = [1.2, 1.2, 1.2, 1.2,
+  .35, .35, .35, .35];
+const INV = MASS.map((m) =&gt; 1 / m);
+const BODY = [0, 0, .5, 0, .5, .36, 0, .36];
+const BONES = [[0, 1], [1, 2], [2, 3], [3, 0],
+  [0, 2], [1, 3],
+  [0, 4], [4, 5], [1, 6], [6, 7]];
+const LIMBS = [
+  { hip: 0, knee: 4, foot: 5, g: 0,
+    sw: 5, be: 9, off: 13, hold: [1, 3] },
+  { hip: 1, knee: 6, foot: 7, g: 2,
+    sw: 7, be: 11, off: 14, hold: [0, 2] },
+];
+const DT = 1 / 200;
+
+function stand(b) {
+  const h = .985 *
+    max(b[0] + b[1], b[2] + b[3]);
+  const x = new Float64Array(16);
+  for (let i = 0; i &lt; 4; i++) {
+    x[i * 2] = BODY[i * 2] - .25;
+    x[i * 2 + 1] = h + BODY[i * 2 + 1];
+  }
+  for (const L of LIMBS) {
+    const u = b[L.g], s = b[L.g + 1];
+    const d = min(h, (u + s) * .985);
+    const c = clamp((u * u + d * d - s * s) /
+      (2 * u * d), -1, 1);
+    const at = L.hip ? .25 : -.25;
+    x[L.knee * 2] = at + u * sqrt(1 - c * c);
+    x[L.knee * 2 + 1] = h - u * c;
+    x[L.foot * 2] = at;
+    x[L.foot * 2 + 1] = h - d;
+  }
+  return x;
+}
+
+// one life. film: keep every moment of it
+function live(dna, secs, rule, film) {
+  const b = grow(dna);
+  let x = stand(b), old = x.slice();
+  const len = BONES.map(([p, q], i) =&gt; i &lt; 6
+    ? hypot(x[p * 2] - x[q * 2],
+      x[p * 2 + 1] - x[q * 2 + 1])
+    : b[i - 6]);
+  const w = b[4] * TAU;
+  const mid = () =&gt;
+    (x[0] + x[2] + x[4] + x[6]) / 4;
+  const start = mid();
+  let fell = false;
+  // a muscle: a spring with a limited pull
+  const pull = (p, q, l) =&gt; {
+    const dx = x[q * 2] - x[p * 2];
+    const dy = x[q * 2 + 1] - x[p * 2 + 1];
+    const m = sqrt(dx * dx + dy * dy) + 1e-9;
+    const vx = x[q * 2] - old[q * 2]
+      - (x[p * 2] - old[p * 2]);
+    const vy = x[q * 2 + 1] - old[q * 2 + 1]
+      - (x[p * 2 + 1] - old[p * 2 + 1]);
+    const v = (dx * vx + dy * vy) / m / DT;
+    const f = clamp((m - l) * 1800 + v * 18,
+      -110, 110);
+    const k = f / m * DT * DT;
+    x[p * 2] += k * dx * INV[p];
+    x[p * 2 + 1] += k * dy * INV[p];
+    x[q * 2] -= k * dx * INV[q];
+    x[q * 2 + 1] -= k * dy * INV[q];
+  };
+  const steps = floor(secs / DT + 1e-9);
+  for (let i = 0; i &lt; steps; i++) {
+    const t = i * DT, r = min(1, t / .4);
+    const now = x.slice();
+    for (let j = 0; j &lt; 16; j++) {
+      x[j] += (x[j] - old[j]) * .9985;
+      if (j % 2) x[j] -= 9.81 * DT * DT;
+    }
+    old = now;
+    for (const L of LIMBS) {
+      const u = b[L.g], s = b[L.g + 1];
+      const beat = sin(w * t + b[L.sw + 1]);
+      const a = clamp(b[L.off] * r +
+        b[L.sw] * r * beat, -1.3, 1.3);
+      for (const c of L.hold) {
+        const vx = BODY[c * 2]
+          - BODY[L.hip * 2];
+        const vy = BODY[c * 2 + 1];
+        pull(L.knee, c, hypot(u * sin(a) - vx,
+          -u * cos(a) - vy));
+      }
+      const k = .08 + b[L.be] * r
+        * (1 + sin(w * t + b[L.be + 1]));
+      pull(L.hip, L.foot, sqrt(u * u + s * s
+        + 2 * u * s * cos(k)));
+    }
+    for (let n = 0; n &lt; 14; n++) {
+      for (let j = 0; j &lt; 10; j++) {
+        const [p, q] = BONES[j];
+        const dx = x[q * 2] - x[p * 2];
+        const dy = x[q * 2 + 1]
+          - x[p * 2 + 1];
+        const m = sqrt(dx * dx + dy * dy)
+          + 1e-9;
+        const e = (m - len[j]) / m;
+        const wp = INV[p] / (INV[p] + INV[q]);
+        x[p * 2] += e * dx * wp;
+        x[p * 2 + 1] += e * dy * wp;
+        x[q * 2] -= e * dx * (1 - wp);
+        x[q * 2 + 1] -= e * dy * (1 - wp);
+      }
+      for (let j = 1; j &lt; 16; j += 2)
+        if (x[j] &lt; 0) x[j] = 0;
+    }
+    for (let j = 0; j &lt; 8; j++) { // friction
+      if (x[j * 2 + 1] &gt; 1e-6) continue;
+      old[j * 2] = x[j * 2]
+        - (x[j * 2] - old[j * 2]) * .12;
+      old[j * 2 + 1] = x[j * 2 + 1];
+    }
+    if (min(x[1], x[3], x[5], x[7]) &lt; .05)
+      fell = true; // the body, on the ground
+    if (film) film.push(x.slice());
+    else if (fell &amp;&amp; rule) break;
+  }
+  if (!x.every((v) =&gt; abs(v) &lt; 60)) return -9;
+  return judge(mid() - start, fell, rule);
+}
+
+// ---- copy the best, change a little ------
+function dice(s) { // same seed, same run
+  return () =&gt; {
+    s = s + 0x6D2B79F5 | 0;
+    let t = Math.imul(s ^ s &gt;&gt;&gt; 15, 1 | s);
+    t = t + Math.imul(t ^ t &gt;&gt;&gt; 7, 61 | t)
+      ^ t;
+    return ((t ^ t &gt;&gt;&gt; 14) &gt;&gt;&gt; 0) / 2 ** 32;
+  };
+}
+function evolve(seed, rule, rounds) {
+  const N = 160, r = dice(seed), best = [];
+  const bell = () =&gt;
+    sqrt(-2 * Math.log(1 - r())) *
+    cos(TAU * r());
+  let all = Array.from({ length: N }, () =&gt;
+    // born with short legs
+    GENES.map((_, i) =&gt;
+      round(r() * (i &lt; 4 ? 120 : 999))));
+  for (let g = 0; g &lt; rounds; g++) {
+    const s = all.map((d) =&gt;
+      live(d, TIME, rule));
+    const o = s.map((_, i) =&gt; i)
+      .sort((p, q) =&gt; s[q] - s[p] || p - q);
+    best.push([g * N + o[0] + 1, all[o[0]],
+      s[o[0]]]);
+    const top = o.slice(0, N / 6 | 0)
+      .map((i) =&gt; all[i]);
+    const pick = () =&gt;
+      top[floor(r() * top.length)];
+    all = all.map(() =&gt; {
+      const p = pick(), q = pick();
+      return p.map((v, i) =&gt; clamp(
+        (r() &lt; .5 ? v : q[i]) + round(
+          r() &lt; .45 ? bell() * 70 : 0),
+        0, 999));
+    });
+    all[0] = top[0];
+  }
+  return best;
+}
+
+// ---- the four lives you see --------------
+// They really happened, in the evolution
+// above. evolve(15, false, 21) and
+// evolve(4, true, 79) find them again.
+// try number, its 15 numbers
+const OLD = [
+  [543, &#x27;112152000000999283913&#x27;,
+    &#x27;999998254215458850022726&#x27;],
+  [823, &#x27;475170038071930397229&#x27;,
+    &#x27;999054872290719953221869&#x27;],
+  [1264, &#x27;597353038000924895061&#x27;,
+    &#x27;983915274386838878000819&#x27;],
+  [1321, &#x27;559298173106702971085&#x27;,
+    &#x27;199000790446662941000826&#x27;],
+  [1447, &#x27;701380000000980758000&#x27;,
+    &#x27;708000986386768827008958&#x27;],
+  [1645, &#x27;559545171084318999110&#x27;,
+    &#x27;838147759352707814000850&#x27;],
+  [2624, &#x27;865783351071171796783&#x27;,
+    &#x27;772854999536581760000980&#x27;],
+  [2935, &#x27;920994171058151840810&#x27;,
+    &#x27;725144978639921857000850&#x27;],
+  [3292, &#x27;999908362042343928129&#x27;,
+    &#x27;715804985826899832000872&#x27;],
+];
+// the same, with the new rule
+const NEW = [
+  [76, &#x27;094058073050611486800&#x27;,
+    &#x27;999065528147750839115817&#x27;],
+  [175, &#x27;026086093081870192213&#x27;,
+    &#x27;849227347806597947043487&#x27;],
+  [810, &#x27;345124286000877479800&#x27;,
+    &#x27;437167694672626524000812&#x27;],
+  [1460, &#x27;497000177060629514754&#x27;,
+    &#x27;670093531385718345016892&#x27;],
+  [2664, &#x27;231084181016999666912&#x27;,
+    &#x27;773177500511730258000768&#x27;],
+  [6380, &#x27;794190404164999839877&#x27;,
+    &#x27;518000485239862274071890&#x27;],
+  [6874, &#x27;999291534108938907926&#x27;,
+    &#x27;625249411120656399021804&#x27;],
+  [8769, &#x27;991521634280663844999&#x27;,
+    &#x27;596000549030936301012999&#x27;],
+  [9319, &#x27;993999634549999844776&#x27;,
+    &#x27;768000549000936443017999&#x27;],
+  [9723, &#x27;950999608508999844776&#x27;,
+    &#x27;858000549000936443017999&#x27;],
+  [11499, &#x27;974994645450781909999&#x27;,
+    &#x27;645000882000929167000999&#x27;],
+  [12543, &#x27;999883727516787846999&#x27;,
+    &#x27;532000970000892231000999&#x27;],
+];
+const read = (s) =&gt;
+  s.match(/\d{3}/g).map(Number);
+let free = OLD.map(([n, a, b]) =&gt;
+  [n, read(a + b)]);
+let ruled = NEW.map(([n, a, b]) =&gt;
+  [n, read(a + b)]);
+if (SEED) { // only the tries that did better
+  const news = (l) =&gt; l.filter((b, i) =&gt;
+    !i || b[0] % 160 !== 1);
+  free = news(evolve(SEED, false, 30));
+  ruled = news(evolve(SEED, true, 96));
+}
+const films = new Map();
+function film(dna) { // 5 s of its life
+  const key = dna.join();
+  if (!films.has(key)) {
+    const reel = [stand(grow(dna))];
+    live(dna, 5, false, reel);
+    films.set(key, reel);
+  }
+  return films.get(key);
+}
+function moment(dna, t) {
+  const r = film(dna);
+  const i = clamp(t / DT, 0,
+    r.length - 1.001);
+  const a = r[floor(i)], b = r[floor(i) + 1];
+  return Array.from(a, (v, j) =&gt;
+    mix(v, b[j], i % 1));
+}
+const midX = (p) =&gt;
+  (p[0] + p[2] + p[4] + p[6]) / 4;
+const midY = (p) =&gt;
+  (p[1] + p[3] + p[5] + p[7]) / 4;
+const start = (dna) =&gt; midX(film(dna)[0]);
+
+// ---- when things happen, in frames -------
+export const FRAMES = 357; // 11.9 s
+const GROW = 31, GIANT = 61, FALL = 114;
+const RULE = 132, ZERO = 154, AGAIN = 180;
+const SHORT = 188, DONE = 213, LONGER = 224;
+const LAST = 246, STOP = 271, DROP = 307;
+// a life: from, to, who, its seconds a to b
+const first = free[0];
+const giant = free.at(-1);
+const cheat = ruled.at(-1);
+const small = ruled.filter((b) =&gt;
+  legs(b[1]) &lt; 1.5).at(-1) || ruled[0];
+const upto = ruled.indexOf(small);
+const some = (l) =&gt; l.filter((_, i) =&gt; !i ||
+  (l.length - i) % 2); // every other one
+const LIVES = [
+  [0, GROW, [first], .95, 3],
+  [GROW, GIANT, some(free), .95, 1.9],
+  [GIANT, FALL, [giant], .35, 2.8],
+  [FALL, RULE, [giant], 2.8, 3.25],
+  [RULE, AGAIN, [giant], 3.25, 4.2],
+  [AGAIN, SHORT, [...ruled.slice(0, min(2,
+    upto)), small], 0, .5],
+  [SHORT, DONE, [small], .5, 3],
+  [DONE, LONGER, [small], 3, 3.25],
+  [LONGER, LAST, some(ruled.slice(upto)),
+    .6, 1.9],
+  [LAST, STOP, [cheat], 1.9, 3],
+  [STOP, DROP, [cheat], 3, 3],
+  [DROP, FRAMES + 1, [cheat], 3, 4.1],
+];
+// what the picture knows at frame f
+const track = [];
+for (const [a, b, who, t0, t1] of LIVES) {
+  const run = [];
+  for (let f = a; f &lt; b; f++) {
+    const u = (f - a) / (b - a);
+    const n = who.length;
+    // slow at first, then faster and faster
+    const k = n &lt; 2 ? 0 :
+      min(n - 1, floor(u * n));
+    const t = mix(t0, t1, u), dna = who[k][1];
+    let p = moment(dna, t);
+    if (n &gt; 1 &amp;&amp; k) { // two frames to change
+      const q = moment(who[k - 1][1], t);
+      const s = clamp((u * n - k) *
+        (b - a) / n / 2 + .35);
+      const dx = midX(p) - midX(q);
+      p = p.map((v, i) =&gt; mix(
+        q[i] + (i % 2 ? 0 : dx), v, s)); }
+    // a new rule starts counting at try 1
+    const from = a === AGAIN &amp;&amp; !k ? 1 :
+      who[k][0];
+    const tries = n &lt; 2 ? who[0][0] : round(
+      mix(from, who[min(n - 1,
+        k + 1)][0], u * n - k));
+    run.push({ f, t, p, tries, dna,
+      far: midX(p) - start(dna), slide: 0,
+      cast: n &gt; 1 });
+  }
+  if (who.length &gt; 1) // no jumps sideways
+    for (let i = run.length - 1; i--;) {
+      const now = run[i], next = run[i + 1];
+      const v = midX(moment(next.dna, next.t))
+        - midX(moment(next.dna, now.t));
+      now.slide = midX(next.p) + next.slide
+        - v - midX(now.p); }
+  track.push(...run);
+}
+const at = (f) =&gt; track[clamp(round(f), 0,
+  track.length - 1)];
+
+// ---- the stage ---------------------------
+const W = innerWidth, H = innerHeight;
+const U = W / 1080;
+const gl = new THREE.WebGLRenderer(
+  { antialias: true,
+    preserveDrawingBuffer: true });
+gl.setSize(W, H);
+gl.shadowMap.enabled = true;
+gl.shadowMap.type = THREE.PCFShadowMap;
+gl.toneMapping = THREE.NeutralToneMapping;
+gl.toneMappingExposure = 1.0;
+document.body.appendChild(gl.domElement);
+const scene = new THREE.Scene();
+const eye = new THREE.PerspectiveCamera(24,
+  W / H, .5, 400);
+const V3 = (x, y, z) =&gt;
+  new THREE.Vector3(x, y, z);
+const SUN = V3(-.42, .80, .52).normalize();
+const sun = new THREE.DirectionalLight(
+  &#x27;#fff0d2&#x27;, 3.1);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.bias = -.0006;
+sun.shadow.normalBias = .02;
+sun.shadow.intensity = .72;
+scene.add(sun, sun.target,
+  new THREE.HemisphereLight(&#x27;#bfe0ff&#x27;,
+    &#x27;#c98a6a&#x27;, 1.55));
+const AIR = new THREE.Color(&#x27;#cfeaff&#x27;);
+scene.fog = new THREE.Fog(AIR, 45, 190);
+
+const paint = (w, h, draw) =&gt; {
+  const c = document.createElement(&#x27;canvas&#x27;);
+  c.width = w; c.height = h;
+  draw(c.getContext(&#x27;2d&#x27;), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t; };
+const solid = (color, more = {}) =&gt;
+  new THREE.MeshStandardMaterial({ color,
+    roughness: .8, ...more });
+const put = (geo, mat, x = 0, y = 0, z = 0,
+  to = scene) =&gt; {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  m.castShadow = m.receiveShadow = true;
+  to.add(m);
+  return m; };
+
+// sky: deep blue on top, pale at the bottom
+scene.background = paint(8, 512,
+  (c, w, h) =&gt; {
+  const g = c.createLinearGradient(0, 0, 0,
+    h);
+  g.addColorStop(0, &#x27;#2f8df0&#x27;);
+  g.addColorStop(.38, &#x27;#7cc4fb&#x27;);
+  g.addColorStop(.60, &#x27;#d6f0ff&#x27;);
+  g.addColorStop(1, &#x27;#d6f0ff&#x27;);
+  c.fillStyle = g; c.fillRect(0, 0, w, h); });
+
+// the running track, and grass behind it
+const rubber = paint(512, 512, (c, w) =&gt; {
+  c.fillStyle = &#x27;#d8593f&#x27;;
+  c.fillRect(0, 0, w, w);
+  for (let i = 0; i &lt; 9000; i++) {
+    c.fillStyle = [&#x27;#c44a34&#x27;, &#x27;#e56a4d&#x27;,
+      &#x27;#cf5139&#x27;, &#x27;#ec7a5b&#x27;][i % 4];
+    const s = 1 + 2.4 * Math.random();
+    c.fillRect(Math.random() * w,
+      Math.random() * w, s, s); } });
+rubber.wrapS = rubber.wrapT =
+  THREE.RepeatWrapping;
+rubber.repeat.set(75, 20);
+const EDGE = -2.7; // where the grass starts
+const flat = (w, d, mat, x, y, z) =&gt; {
+  const m = put(new THREE.PlaneGeometry(w, d),
+    mat, x, y, z);
+  m.rotation.x = -PI / 2;
+  m.castShadow = false;
+  return m; };
+flat(150, 40, solid(&#x27;#fff&#x27;,
+  { map: rubber, roughness: .95 }),
+  20, 0, EDGE + 20);
+const white = solid(&#x27;#fff8ee&#x27;);
+for (let i = 0; i &lt; 12; i++)
+  flat(150, .055, white, 20, .004,
+    EDGE + .12 + i * 1.5);
+flat(.09, 3, white, 0, .005, EDGE + 1.62);
+const turf = paint(512, 512, (c, w) =&gt; {
+  c.fillStyle = &#x27;#6cc04a&#x27;;
+  c.fillRect(0, 0, w, w);
+  for (let i = 0; i &lt; 14000; i++) {
+    c.fillStyle = [&#x27;#5bb03f&#x27;, &#x27;#7ccd55&#x27;,
+      &#x27;#64b945&#x27;, &#x27;#8ad862&#x27;][i % 4];
+    c.fillRect(Math.random() * w,
+      Math.random() * w, 1.6,
+      3 + 5 * Math.random()); } });
+turf.wrapS = turf.wrapT =
+  THREE.RepeatWrapping;
+turf.repeat.set(60, 40);
+flat(300, 160, solid(&#x27;#fff&#x27;, { map: turf }),
+  20, -.01, EDGE - 80);
+
+// a board at every meter: small and calm,
+// so that they don&#x27;t flicker as they pass
+const faint = solid(&#x27;#e07f58&#x27;);
+const boards = [];
+for (let i = 1; i &lt;= 14; i++) {
+  const face = paint(256, 256, (c, w) =&gt; {
+    c.fillStyle = i % 5 ? &#x27;#f1ead8&#x27; :
+      &#x27;#ffcf3a&#x27;;
+    c.fillRect(0, 0, w, w);
+    c.fillStyle = &#x27;#3d4d78&#x27;;
+    c.textAlign = &#x27;center&#x27;;
+    c.font = &#x27;900 170px Inter, sans-serif&#x27;;
+    c.fillText(i, w / 2, 190, 220); });
+  const m = solid(&#x27;#f4f4f4&#x27;);
+  const g = new THREE.Group();
+  g.position.set(i, 0, -2.35);
+  scene.add(g); boards.push(g);
+  g.add(put(
+    new THREE.BoxGeometry(.52, .52, .05),
+    [m, m, m, m, solid(&#x27;#fff&#x27;, { map: face,
+      emissive: &#x27;#fff&#x27;, emissiveMap: face,
+      emissiveIntensity: .15 }), m],
+    0, .62, 0));
+  g.add(put(new THREE.BoxGeometry(
+    .05, .4, .05), solid(&#x27;#2a3a5e&#x27;),
+    0, .2, -.01));
+  flat(.03, 2.6, faint, i, .004, EDGE + 1.6);
+}
+
+// hedge, trees, hills, clouds: far and soft
+const blob = new THREE.IcosahedronGeometry(1,
+  4);
+const bush = new THREE.SphereGeometry(1, 64,
+  40);
+{ const a = bush.attributes.position;
+  const v = V3(0, 0, 0);
+  for (let i = 0; i &lt; a.count; i++) {
+    v.fromBufferAttribute(a, i);
+    const n = sin(v.x * 9 + 2 * sin(v.y * 7))
+      * sin(v.y * 10 + 1) * sin(v.z * 9 + 4);
+    v.multiplyScalar(1 + .10 * n);
+    a.setXYZ(i, v.x, v.y, v.z); }
+  bush.computeVertexNormals(); }
+const leaf = paint(512, 512, (c, w) =&gt; {
+  c.fillStyle = &#x27;#d2dcc2&#x27;;
+  c.fillRect(0, 0, w, w);
+  for (let i = 0; i &lt; 5200; i++) {
+    c.fillStyle = [&#x27;#ffffff&#x27;, &#x27;#b4c6a0&#x27;,
+      &#x27;#e6efd4&#x27;, &#x27;#9db68a&#x27;][i % 4];
+    c.beginPath();
+    c.ellipse(Math.random() * w, Math.random()
+      * w, 7, 3.4, Math.random() * PI, 0,
+      TAU); c.fill(); } });
+leaf.wrapS = leaf.wrapT =
+  THREE.RepeatWrapping;
+leaf.repeat.set(3, 2);
+const tones = (m, n, list) =&gt; {
+  for (let i = 0; i &lt; n; i++) m.setColorAt(i,
+    new THREE.Color(list[i * 7 %
+      list.length])); };
+const many = (n, geo, mat, list, place) =&gt; {
+  const m = new THREE.InstancedMesh(geo, mat,
+    n), o = new THREE.Object3D();
+  for (let i = 0; i &lt; n; i++) {
+    place(o, i, Math.random);
+    o.updateMatrix();
+    m.setMatrixAt(i, o.matrix); }
+  tones(m, n, list);
+  m.castShadow = m.receiveShadow = false;
+  m.frustumCulled = false;
+  scene.add(m); };
+const green = solid(&#x27;#fff&#x27;, { map: leaf });
+many(170, bush, green, [&#x27;#4fae4c&#x27;, &#x27;#5dbb52&#x27;,
+  &#x27;#46a34e&#x27;], (o, i, r) =&gt; {
+  const s = .42 + .22 * r();
+  o.rotation.y = 6 * r();
+  o.position.set(-22 + i * .46, .25,
+    -9 - .5 * r());
+  o.scale.set(s, s, s); });
+many(120, bush, green, [&#x27;#3f9d57&#x27;, &#x27;#57b05a&#x27;,
+  &#x27;#6cc06a&#x27;, &#x27;#4aa765&#x27;], (o, i, r) =&gt; {
+  const n = floor(i / 3), s = .8 + .55 * r();
+  o.rotation.y = 6 * r();
+  o.position.set(-42 + n * 3.1 + (i % 3 - 1) *
+    .9 + r(), .9 + 1.1 * r(), -30 - 4 * r());
+  o.scale.set(s, s * 1.05, s); });
+many(16, blob, solid(&#x27;#fff&#x27;),
+  [&#x27;#8ed08a&#x27;, &#x27;#a2d991&#x27;],
+  (o, i, r) =&gt; {
+  const s = 13 + 8 * r();
+  o.position.set(-75 + i * 13, -7, -85 -
+    18 * r());
+  o.scale.set(s * 1.3, s * .72, s); });
+many(66, blob,
+  new THREE.MeshStandardMaterial({
+  color: &#x27;#fff&#x27;, roughness: 1, fog: false,
+  emissive: &#x27;#a9c8ea&#x27;, emissiveIntensity: .45
+}), [&#x27;#fff&#x27;], (o, i, r) =&gt; {
+  const n = floor(i / 6), k = i % 6 - 2.5;
+  const s = [1.3, 2.5, 3.1, 2, 2.6, 1.2][
+    i % 6] + .5 * r();
+  o.position.set(-70 + n * 16 + k * 2.1,
+    11.5 + 3.4 * ((n * 5) % 3) + s * .55,
+    -128 - n % 4);
+  o.scale.set(s * 1.25, s * .82, s); });
+
+// ---- the creature&#x27;s looks: drawn by hand -
+// (only the way it moves was evolved)
+const R = .31;
+const it = new THREE.Group();
+const face = new THREE.Group();
+it.add(face); scene.add(it);
+const wind = { value: V3(0, 0, 0) };
+const furMat = new THREE.ShaderMaterial({
+  uniforms: { sun: { value: SUN }, wind },
+  vertexShader: `
+  attribute float shell; uniform vec3 wind;
+  varying vec3 b, n, p; varying float layer;
+  void main() {
+    b = position; layer = shell;
+    vec3 m = normalize(position);
+    float top = smoothstep(.72, 1., m.y);
+    float len = .085 + .15 * top;
+    // short around the eyes
+    len *= 1. - .55 * smoothstep(.55, .95,
+      m.z) * (1. - top);
+    vec3 comb = vec3(.18 * sin(m.y * 9.),
+      -.55 + 1.1 * top, -.35) + wind;
+    comb -= m * min(0., dot(comb, m)) +
+      m * dot(comb, m) * .6;
+    vec3 q = position + len * (m * shell +
+      comb * shell * shell);
+    vec4 g = modelMatrix * vec4(q, 1.);
+    p = g.xyz;
+    n = normalize(mat3(modelMatrix) * m);
+    gl_Position = projectionMatrix *
+      viewMatrix * g; }`,
+  fragmentShader: `
+  uniform vec3 sun;
+  varying vec3 b, n, p; varying float layer;
+  vec3 hash3(vec3 q) { q = fract(q * vec3(
+    .1031, .1030, .0973)); q += dot(q, q.yxz
+    + 33.33); return fract((q.xxy + q.yxx) *
+    q.zyx); }
+  void main() {
+    vec3 q = b * mat3(.36, .48, -.80, -.80,
+      .60, 0., .48, .64, .60);
+    q += .012 * sin(q.yzx * 41. + 2.);
+    q *= 58.;
+    vec3 r = hash3(floor(q));
+    if (layer &gt; .001) {
+      vec3 d = fract(q) - .5 - (r - .5) * .6;
+      float tall = .4 + .6 * r.x;
+      float thick = .64 * (1. - layer / tall);
+      if (thick &lt;= 0. || length(d) &gt;
+        thick + .10) discard; }
+    vec3 N = normalize(n);
+    vec3 v = normalize(cameraPosition - p);
+    vec3 c = mix(vec3(.20, .085, .50),
+      vec3(.42, .22, .80), layer);
+    c = mix(c, vec3(.62, .36, .95),
+      .55 * smoothstep(.1, .34, b.y) * layer);
+    c *= .86 + .28 * r.z;
+    float s = dot(N, sun);
+    vec3 light = vec3(.50, .62, .85) *
+      (.62 + .38 * N.y);
+    light += vec3(.42, .16, .10) *
+      max(0., -N.y) * .8;
+    light += vec3(1.5, 1.32, 1.06) *
+      smoothstep(-.25, 1., s) * 1.25;
+    vec3 col = c * light *
+      mix(.42, 1.1, layer);
+    float rim = pow(1. - max(0., dot(N, v)),
+      3.);
+    col += vec3(.55, .60, .95) * rim * .35 *
+      layer * (.5 + .5 * N.y);
+    gl_FragColor = vec4(col, 1.); }` });
+{ const ball = new THREE.SphereGeometry(R,
+    72, 48);
+  ball.scale(1.06, .98, .98);
+  const g = new THREE
+    .InstancedBufferGeometry();
+  g.index = ball.index;
+  g.attributes.position =
+    ball.attributes.position;
+  const n = 26;
+  g.instanceCount = n;
+  g.setAttribute(&#x27;shell&#x27;, new THREE
+    .InstancedBufferAttribute(Float32Array
+    .from({ length: n }, (_, i) =&gt; i / n),
+    1));
+  const fur = new THREE.Mesh(g, furMat);
+  fur.frustumCulled = false;
+  face.add(fur);
+  const core = put(ball, solid(&#x27;#4a2a90&#x27;),
+    0, 0, 0, face); // it casts the shadow
+  core.scale.setScalar(.99); }
+
+// eyes: white, a pupil that looks, a lid
+const eyes = [-1, 1].map((s) =&gt; {
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { sun: { value: SUN },
+      look: { value: V3(0, 0, 1) },
+      lid: { value: 0 }, wide: { value: 1 } },
+    vertexShader: `varying vec3 b, n, p;
+    void main() { b = normalize(position);
+      n = normalize(mat3(modelMatrix) * b);
+      vec4 g = modelMatrix * vec4(position,
+        1.); p = g.xyz;
+      gl_Position = projectionMatrix *
+        viewMatrix * g; }`,
+    fragmentShader: `uniform vec3 sun, look;
+    uniform float lid, wide;
+    varying vec3 b, n, p;
+    void main() {
+      vec3 N = normalize(n);
+      float d = acos(clamp(dot(normalize(b),
+        normalize(look)), -1., 1.));
+      float w = fwidth(d) + .004;
+      float pup = .56 * wide;
+      vec3 c = vec3(.97);
+      c = mix(c, vec3(.10, .36, .62),
+        smoothstep(pup + .13 + w, pup + .13 -
+        w, d));
+      c = mix(c, vec3(.012, .010, .03),
+        smoothstep(pup + w, pup - w, d));
+      float s = .72 + .38 *
+        max(0., dot(N, sun));
+      c *= s;
+      vec3 v = normalize(cameraPosition - p);
+      vec3 h = normalize(look + vec3(-.42,
+        .46, .0));
+      float g = acos(clamp(dot(normalize(b),
+        h), -1., 1.));
+      c += smoothstep(.17, .13, g) * 1.1;
+      vec3 h2 = normalize(look + vec3(.34,
+        -.34, .0));
+      c += smoothstep(.09, .06, acos(clamp(
+        dot(normalize(b), h2), -1., 1.))) *
+        .6;
+      float edge = mix(1.05, -.25, lid);
+      float y = normalize(b).y;
+      if (y &gt; edge) c = vec3(.30, .15, .62) *
+        s * (y &gt; edge + .07 ? 1.1 : .5);
+      if (y &lt; mix(-1.05, -.35, lid)) c =
+        vec3(.30, .15, .62) * s;
+      gl_FragColor = vec4(c, 1.); }` });
+  const m = new THREE.Mesh(
+    new THREE.SphereGeometry(.128, 40, 28),
+    mat);
+  m.position.set(s * .128, .085, .268);
+  face.add(m);
+  return m; });
+
+// the mouth: a grin with teeth, bent onto
+// the ball. open 0..1, smile -1..1
+const mouth = (() =&gt; {
+  const g = new THREE.PlaneGeometry(.36, .22,
+    24, 16);
+  const a = g.attributes.position;
+  for (let i = 0; i &lt; a.count; i++) {
+    const x = a.getX(i), y = a.getY(i) - .135;
+    a.setXYZ(i, x, y, sqrt(max(0, .392 ** 2 -
+      x * x - y * y))); }
+  const mat = new THREE.ShaderMaterial({
+    transparent: true,
+    uniforms: { open: { value: 0 },
+      smile: { value: 1 },
+      grin: { value: 0 } },
+    vertexShader: `varying vec2 q;
+    void main() { q = (uv - .5) *
+      vec2(.36, .22);
+      gl_Position = projectionMatrix *
+        modelViewMatrix * vec4(position, 1.);
+    }`,
+    fragmentShader: `varying vec2 q;
+    uniform float open, smile, grin;
+    void main() {
+      float wide = mix(.062, .150, grin);
+      float x = q.x / wide;
+      float bend = smile * mix(.030, .070,
+        grin) * (x * x - .5);
+      float up = bend + .010;
+      float deep = open * mix(.075, .062,
+        grin) * sqrt(max(0., 1. - x * x));
+      float w = fwidth(q.y) + .0012;
+      float in1 = smoothstep(up + w, up - w,
+        q.y) * smoothstep(up - deep - .013 -
+        w, up - deep - .013 + w, q.y) *
+        smoothstep(1. + w * 12., 1. - w * 12.,
+        abs(x));
+      vec3 c = vec3(.10, .012, .05);
+      float tooth = step(up - deep * .62 -
+        .003, q.y) * grin * step(.02, deep);
+      float gap = smoothstep(.035, .075,
+        abs(fract(x * 3. + .5) - .5) * 2.);
+      gap = 1. - (1. - gap) * .8;
+      c = mix(c, vec3(.98, .98, .95) *
+        (.35 + .65 * step(.07, abs(fract(x *
+        3.) - .5) * 2.)), tooth);
+      c = mix(c, vec3(.92, .28, .36), (1. -
+        tooth) * smoothstep(up - deep * .55,
+        up - deep * .8, q.y) *
+        step(.03, deep));
+      gl_FragColor = vec4(c, in1); }` });
+  const m = new THREE.Mesh(g, mat);
+  m.renderOrder = 3;
+  face.add(m);
+  return mat.uniforms; })();
+
+// legs: bare thigh, striped sock, red shoe
+const tube = new THREE.CylinderGeometry(1, 1,
+  1, 20, 1);
+const joint = new THREE.SphereGeometry(1, 20,
+  14);
+const skin = solid(&#x27;#8a5fd6&#x27;,
+  { roughness: .7 });
+const SOCK = [&#x27;#ff8a4c&#x27;, &#x27;#19b7b0&#x27;,
+  &#x27;#ffffff&#x27;, &#x27;#ffc531&#x27;];
+const shoeMat = {
+  red: solid(&#x27;#ef2b2d&#x27;, { roughness: .45 }),
+  sole: solid(&#x27;#f3e6d2&#x27;, { roughness: .6 }),
+  lace: solid(&#x27;#fff4e2&#x27;, { roughness: .7 }) };
+function shoe() {
+  const g = new THREE.Group();
+  const m = shoeMat;
+  const add = (geo, mat, x, y, z,
+    a, b, c) =&gt; {
+    const o = put(geo, mat, x, y, z, g);
+    o.scale.set(a, b, c); return o; };
+  add(joint, m.sole, .24, .10, 0, .66, .13,
+    .34);
+  add(joint, m.red, .20, .24, 0, .58, .27,
+    .30);
+  add(joint, m.sole, .62, .19, 0, .27, .18,
+    .27);
+  add(joint, m.red, -.08, .38, 0, .30, .34,
+    .27);
+  add(new THREE.TorusGeometry(1, .22, 10, 22),
+    m.sole, -.07, .64, 0, .21, .21, .21)
+    .rotation.x = PI / 2;
+  for (let i = 0; i &lt; 3; i++)
+    add(joint, m.lace, .24 + i * .13,
+      .50 - i * .045, 0, .035, .035, .17);
+  scene.add(g);
+  return g; }
+const limbs = LIMBS.map((L, i) =&gt; {
+  const stripes = paint(8, 256, (c, w, h) =&gt; {
+    SOCK.forEach((k, j) =&gt; {
+      c.fillStyle = k;
+      c.fillRect(0, j * h / 4, w, h / 4); });
+  });
+  stripes.wrapS = stripes.wrapT =
+    THREE.RepeatWrapping;
+  return { ...L, z: i ? .15 : -.15, stripes,
+    thigh: put(tube, skin),
+    shin: put(tube, skin),
+    sock: put(tube, solid(&#x27;#fff&#x27;,
+      { map: stripes })),
+    cuff: put(joint, solid(&#x27;#ffc531&#x27;)),
+    cap: put(joint, skin), shoe: shoe() };
+});
+const UP = V3(0, 1, 0);
+const span = (m, a, b, r) =&gt; {
+  const d = b.clone().sub(a);
+  m.position.copy(a).addScaledVector(d, .5);
+  m.quaternion.setFromUnitVectors(UP,
+    d.clone().normalize());
+  m.scale.set(r, d.length(), r); };
+
+// how it feels: frame, yaw, look x y, lid,
+// open, smile, grin, pupil size
+const MOOD = [
+  [0, .75, .4, .0, 0, .25, 1, .2, 1],
+  [30, .75, .4, .1, 0, .3, 1, .3, 1],
+  [36, .7, .2, -.7, 0, .7, .4, .1, .8],
+  [60, .7, .3, -.6, 0, .6, .8, .4, .8],
+  [66, .75, .5, .1, .1, .8, 1, .8, 1],
+  [98, .7, .5, .1, .1, .9, 1, .9, 1],
+  [106, .5, .3, -.8, 0, 1, -.8, 0, .6],
+  [115, .4, .1, -.5, .9, .5, -1, .3, .7],
+  [124, .3, 0, .2, .55, .1, -1, .3, .9],
+  [138, .25, -.2, -.1, .3, .1, -1, .3, 1],
+  // it reads the new rule. zero?!
+  [145, .3, -.25, -.85, .1, .1, -.4, .2, 1.1],
+  [152, .3, -.25, -.85, .1, .1, -.4, .2, 1.1],
+  [157, .1, .25, .75, 0, .9, -1, 0, 1.3],
+  [168, .1, .25, .75, 0, .8, -1, 0, 1.3],
+  [174, .1, 0, 0, .5, .1, -1, .3, 1],
+  [179, .1, 0, 0, .5, .1, -1, .3, 1],
+  [180, .7, .4, 0, .15, .2, .6, .3, 1],
+  [193, .75, .5, .1, .15, .5, 1, .5, 1],
+  // and again. then it reads you
+  [197, .5, -.25, -.85, .2, .1, .1, .2, 1],
+  [203, .5, -.25, -.85, .3, .1, .3, .3, 1],
+  [212, .12, .05, .0, .1, .7, 1, .9, 1],
+  [216, .12, .05, .0, .1, .7, 1, .9, 1],
+  [220, .12, .05, .0, .45, .5, 1, .9, 1],
+  [230, .2, .05, .05, .4, .5, 1, .9, 1],
+  [246, .6, .3, .1, .3, .5, 1, .9, 1],
+  [267, .5, .4, .1, .1, .8, 1, .9, 1],
+  [275, .3, .3, -.7, 0, .3, .6, .4, 1.1],
+  [282, .3, .3, -.7, 0, .3, .9, .6, 1.1],
+  [287, .05, 0, .02, .42, 1, 1, 1, 1],
+  [306, .05, 0, .02, .42, 1, 1, 1, 1],
+  [310, .1, .1, -.8, 0, 1, -.6, .2, .6],
+  [316, .15, 0, 0, .95, .4, -1, .4, .8],
+  [326, .1, .0, .1, .35, .5, 1, .8, 1],
+  [357, .05, 0, .05, .4, 1, 1, 1, 1],
+];
+const row = (list, f) =&gt; {
+  let i = list.findIndex((k) =&gt; k[0] &gt; f);
+  if (i &lt; 0) return list.at(-1);
+  if (!i) return list[0];
+  const a = list[i - 1], b = list[i];
+  const u = part(f, a[0], b[0]);
+  return a.map((v, j) =&gt; mix(v, b[j], u)); };
+
+// put the 8 points into the picture
+function pose(f) {
+  const now = at(f), p = now.p;
+  const was = at(max(0, f - 1));
+  const x = midX(p) + now.slide;
+  let y = midY(p);
+  const turn = atan2(p[3] - p[1],
+    p[2] - p[0]);
+  // the belly rests on the ground, not in it
+  const belly = R * .93;
+  const squash = clamp((belly - y) / belly, 0,
+    .42);
+  const lift = max(0, belly * (1 - squash *
+    .35) - y);
+  y += lift;
+  it.position.set(x, y, 0);
+  it.rotation.z = turn;
+  it.scale.set(1 + squash * .16,
+    1 - squash * .25, 1 + squash * .16);
+  const [, yaw, lx, ly, lid, open, smile,
+    grin, wide] = row(MOOD, f);
+  face.rotation.y = yaw;
+  // it tries to keep its eyes level
+  const up = f &lt; STOP ? .55 :
+    .55 + .45 * part(f, STOP + 2, STOP + 14);
+  face.rotation.z = -turn * up;
+  let v = (midX(p) - midX(was.p)) * 30;
+  if (now.cast || abs(v) &gt; 20) v = 4;
+  const vy = (midY(p) - midY(was.p)) * 30;
+  const b = V3(-clamp(v * .10, -.9, .9),
+    -clamp(vy * .12, -.8, .8), 0);
+  if (f &gt;= STOP &amp;&amp; f &lt; DROP)
+    b.set(-.3, .5, 0);
+  wind.value.lerp(b.applyAxisAngle(UP, -yaw),
+    f ? .4 : 1);
+  const blink = [18, 143, 191, 343]
+    .some((k) =&gt; abs(f - k) &lt; 2) ? 1 : 0;
+  for (const e of eyes) {
+    const u = e.material.uniforms;
+    u.look.value.set(lx, ly, 1);
+    u.lid.value = max(lid, blink);
+    u.wide.value = wide; }
+  mouth.open.value = open;
+  mouth.smile.value = smile;
+  mouth.grin.value = grin;
+  const long = legs(now.dna);
+  const fat = .042 + .011 * long;
+  for (const L of limbs) {
+    const g = (i, z, up = 0) =&gt; V3(p[i * 2] +
+      now.slide, p[i * 2 + 1] + up, z);
+    const hip = g(L.hip, L.z * .8, lift);
+    const knee = g(L.knee, L.z * 1.25);
+    const foot = g(L.foot, L.z * 1.35);
+    const size = .20 + .055 * long;
+    // the ankle sits above the sole
+    const shin = foot.clone().sub(knee);
+    const len = shin.length();
+    const slope = atan2(shin.x, -shin.y);
+    // near the ground the sole stays level
+    const high = clamp((foot.y - .22) / .4);
+    const tilt = high *
+      clamp(slope * .85, -1.2, 1.4);
+    const top = V3(-.07, .62, 0)
+      .multiplyScalar(size)
+      .applyAxisAngle(V3(0, 0, 1), tilt)
+      .add(foot);
+    L.shoe.position.copy(foot);
+    L.shoe.rotation.z = tilt;
+    L.shoe.scale.setScalar(size);
+    span(L.thigh, hip, knee, fat);
+    span(L.shin, knee, top, fat);
+    L.cap.position.copy(knee);
+    L.cap.scale.setScalar(fat * 1.12);
+    const from = top.clone().lerp(knee,
+      long &lt; 1 ? .55 : .62);
+    span(L.sock, top, from, fat * 1.22);
+    L.stripes.repeat.y = max(1, round(
+      from.distanceTo(top) / .30 * 2) / 2);
+    L.cuff.position.copy(from);
+    L.cuff.scale.set(fat * 1.42, fat * 1.0,
+      fat * 1.42);
+    L.cuff.quaternion.copy(L.sock.quaternion);
+  }
+}
+
+// ---- dust where a foot or belly lands ----
+const puffs = [];
+for (let f = 1; f &lt; FRAMES; f++) {
+  const a = at(f - 1), b = at(f);
+  if (b.dna !== a.dna) continue;
+  for (const i of [5, 7]) if (
+    a.p[i * 2 + 1] &gt; .02 &amp;&amp;
+    b.p[i * 2 + 1] &lt;= .02) puffs.push([f,
+    b.p[i * 2] + b.slide, i === 5 ? -.2 : .2,
+    9, .07 + .035 * legs(b.dna)]);
+  const low = (p) =&gt; min(p[1], p[3]);
+  if (low(a.p) &gt;= .05 &amp;&amp; low(b.p) &lt; .05)
+    puffs.push([f, midX(b.p), .1, 60, .26]);
+}
+const DUST = 160;
+const dust = new THREE.InstancedMesh(blob,
+  new THREE.MeshStandardMaterial({
+    color: &#x27;#f3b596&#x27;, roughness: 1,
+    emissive: &#x27;#f0a07c&#x27;,
+    emissiveIntensity: .25, transparent: true,
+    opacity: .42, depthWrite: false }), DUST);
+dust.frustumCulled = false;
+scene.add(dust);
+const slot = new THREE.Object3D();
+function kick(f) {
+  let n = 0;
+  if (f &gt; STOP &amp;&amp; f &lt; DROP) f = STOP;
+  for (const [t, x, z, many, size] of puffs) {
+    const a = (f - t) / (many &gt; 9 ? 22 : 11);
+    if (a &lt; 0 || a &gt;= 1) continue;
+    for (let i = 0; i &lt; many; i++) {
+      if (n &gt;= DUST) break;
+      const g = i * 2.4 + t, o = 1 - (1 - a)
+        ** 2.4;
+      const far = size * (1 + 3.2 * o) *
+        (.6 + .4 * sin(i * 7.7));
+      slot.position.set(x + cos(g) * far *
+        1.3, size * (.25 + 1.3 * o * abs(sin(
+        i * 3.1))), z + sin(g) * far);
+      slot.scale.setScalar(size * .55 * sin(PI
+        * min(1, a * .85 + .15)) * (.6 + .4 *
+        cos(i * 5.)));
+      slot.updateMatrix();
+      dust.setMatrixAt(n++, slot.matrix); }
+  }
+  dust.count = n;
+  dust.instanceMatrix.needsUpdate = true; }
+
+// ---- the camera: steps back as legs grow -
+// frame, pixels per meter, lead, height
+const SHOT = [
+  [0, 345, .3, 0], [31, 325, .3, 0],
+  [60, 112, 1.2, 0], [61, 112, 1.5, 0],
+  [98, 112, 1.0, 0], [118, 205, .2, 0],
+  [152, 225, .1, 0], [158, 275, .1, 0],
+  [179, 290, .1, 0],
+  [180, 330, .3, 0], [194, 265, .5, 0],
+  [212, 262, .3, 0], [223, 290, .1, 0],
+  [224, 250, .3, 0], [245, 112, .8, 0],
+  [262, 122, .3, 0], [280, 198, -2, 0],
+  [306, 206, -2, 0], [317, 255, .1, 0],
+  [357, 285, .05, 0],
+];
+const CUT = [0, GROW, GIANT, AGAIN,
+  LONGER];
+const rail = []; // it follows a bit late
+for (const now of track) {
+  const f = rail.length;
+  const x = midX(now.p) + now.slide +
+    row(SHOT, f)[2];
+  rail.push(CUT.includes(f) ? x :
+    mix(rail[f - 1], x, .38));
+}
+// and never lets the head touch the words
+const zoom = track.map((now, f) =&gt; {
+  const p = now.p;
+  return min(row(SHOT, f)[1], 575 / (.32 +
+    max(p[5], p[7], p[9], p[11] - .1, p[13],
+      p[15] + .45))); });
+const calm = zoom.map((_, f) =&gt; {
+  let s = 0, n = 0;
+  for (let k = f - 3; k &lt; f + 4; k++) {
+    const cut = CUT.some((c) =&gt; c &amp;&amp;
+      (k &lt; c) !== (f &lt; c));
+    if (!zoom[k] || cut) continue;
+    s += zoom[k]; n++; }
+  return min(s / n, zoom[f]); });
+function follow(f) {
+  const s = calm[f], x = rail[f];
+  const ground = 1160; // its line on screen
+  let shake = 0;
+  for (const [t, , , many] of puffs)
+    if (many &gt; 9 &amp;&amp; f &gt;= t &amp;&amp; f &lt; t + 14)
+      shake = 9 * exp(-(f - t) / 4) *
+        cos((f - t) * 2.2);
+  const far = 960 / s / Math.tan(PI * 12 /
+    180);
+  const y = (ground - 960 + shake) / s;
+  // low and close, to see the gap below it
+  const tip = .115 - .06 * part(f, STOP,
+    STOP + 14), side = .10;
+  eye.position.set(x + far * sin(side),
+    y + far * sin(tip), far * cos(tip) *
+    cos(side));
+  eye.lookAt(x, y, 0);
+  // far or near, the numbers stay readable
+  for (const g of boards)
+    g.scale.setScalar((58 + s * .05) / s /
+      .52);
+  scene.fog.near = far + 5;
+  scene.fog.far = far + 125;
+  const w = 620 / s + 1.5;
+  sun.target.position.set(x, 1, 0);
+  sun.position.copy(sun.target.position)
+    .addScaledVector(SUN, 30);
+  const c = sun.shadow.camera;
+  c.left = c.bottom = -w; c.right = c.top = w;
+  c.near = 5; c.far = 60;
+  c.updateProjectionMatrix();
+}
+
+// ---- words, clock, code ------------------
+const sheet =
+  document.createElement(&#x27;canvas&#x27;);
+sheet.width = W; sheet.height = H;
+const ink = sheet.getContext(&#x27;2d&#x27;);
+const words = new THREE.CanvasTexture(sheet);
+words.colorSpace = THREE.SRGBColorSpace;
+const glass = new THREE.Scene().add(
+  new THREE.Mesh(
+    new THREE.PlaneGeometry(2, 2),
+    new THREE.MeshBasicMaterial({ map: words,
+      transparent: true, toneMapped: false,
+      depthTest: false })));
+const front = new THREE.OrthographicCamera(
+  -1, 1, 1, -1, -1, 1);
+const SAY = [
+  [0, &#x27;I told it: go far. 3 seconds.&#x27;],
+  [GROW, &#x27;so it grew its legs...&#x27;],
+  [GIANT, &#x27;...took giant steps...&#x27;],
+  [FALL, &#x27;...and fell.&#x27;],
+  [RULE, &#x27;new rule: you fall, you get 0.&#x27;],
+  [AGAIN, &#x27;so it ran on short legs.&#x27;],
+  [LONGER, &#x27;then its legs grew again...&#x27;],
+  [STOP, &#x27;time is up. still in the air.&#x27;],
+  [DROP + 2,
+    &#x27;write a rule it can\u2019t cheat.&#x27;],
+];
+const NAVY = &#x27;#16213f&#x27;, GREEN = &#x27;#12a150&#x27;;
+const RED = &#x27;#ee2f3a&#x27;;
+const type = (s, x, y, font, color,
+  align = &#x27;left&#x27;, wide = 2000) =&gt; {
+  ink.font = font; ink.textAlign = align;
+  ink.fillStyle = color;
+  ink.fillText(s, x, y, wide); };
+const box = (x, y, w, h, r, color) =&gt; {
+  ink.beginPath();
+  ink.roundRect(x, y, w, h, r);
+  ink.fillStyle = color; ink.fill(); };
+const pop = (f, t, n = 5) =&gt; { // springy 0-1
+  const u = clamp((f - t) / n);
+  return 1 + 2.2 * (u - 1) ** 3 +
+    1.2 * (u - 1) ** 2; };
+const about = (x, y, s, draw) =&gt; {
+  ink.save(); ink.translate(x, y);
+  ink.scale(s, s); ink.translate(-x, -y);
+  draw(); ink.restore(); };
+const MONO = &#x27;JetBrains Mono, monospace&#x27;;
+// words of the code get an editor&#x27;s colors
+const TINT = { const: &#x27;#ff8fa3&#x27;,
+  let: &#x27;#ff8fa3&#x27;, if: &#x27;#ff8fa3&#x27;,
+  score: &#x27;#8fd3ff&#x27;, fell: &#x27;#ffd479&#x27;,
+  how_far: &#x27;#ffd479&#x27; };
+function code(s, x, y, size) {
+  ink.font = `700 ${size}px ${MONO}`;
+  ink.textAlign = &#x27;left&#x27;;
+  const w = ink.measureText(&#x27;0&#x27;).width;
+  const note = s.indexOf(&#x27;//&#x27;);
+  let i = 0;
+  for (const part of s.split(/\b/)) {
+    ink.fillStyle = note &gt;= 0 &amp;&amp; i &gt;= note ?
+      &#x27;#8b93b5&#x27; : TINT[part] ||
+      (/^[\d.]+$/.test(part) ? &#x27;#b6f09c&#x27; :
+        &#x27;#eef1ff&#x27;);
+    ink.fillText(part, x + i * w, y);
+    i += part.length; }
+  return x + i * w; }
+
+const LINES = [&#x27;let score = how_far;&#x27;,
+  &#x27;if (fell) score = 0;&#x27;];
+let how_far = 0, score = 0, tries = 0;
+function tell(f) {
+  const now = at(f);
+  ink.setTransform(U, 0, 0, U, 0, 0);
+  ink.clearRect(0, 0, 1080, 1920);
+  // what it did, in one line
+  const i = SAY.findLastIndex((k) =&gt;
+    k[0] &lt;= f);
+  const [t0, line] = SAY[i];
+  ink.font = &#x27;800 58px Inter, sans-serif&#x27;;
+  const w = min(960,
+    ink.measureText(line).width + 72);
+  const big = i ? .8 + .2 * pop(f, t0) : 1;
+  about(540, 345, big, () =&gt; {
+    ink.shadowColor = &#x27;rgba(16,30,70,.28)&#x27;;
+    ink.shadowBlur = 26 * U;
+    ink.shadowOffsetY = 8 * U;
+    box(540 - w / 2, 292, w, 104, 30, &#x27;#fff&#x27;);
+    ink.shadowColor = &#x27;transparent&#x27;;
+    type(line, 540, 364,
+      &#x27;800 58px Inter, sans-serif&#x27;, NAVY,
+      &#x27;center&#x27;, 900); });
+  // 3 seconds, running out
+  const t = min(TIME, now.t), over =
+    now.t &gt;= TIME &amp;&amp; !now.cast;
+  box(70, 424, 940, 22, 11,
+    &#x27;rgba(22,33,63,.30)&#x27;);
+  box(70, 424, max(22, 940 * t / TIME), 22,
+    11, over ? RED : &#x27;#ffd23e&#x27;);
+  // which try, how far
+  tries = now.tries;
+  // a new number every third frame
+  const old = at(f - f % 3);
+  const seen = old.cast ? now : old;
+  how_far = over ? judge(
+    midX(moment(now.dna, TIME)) -
+    start(now.dna), false, false) :
+    max(0, seen.far);
+  const zero = f &gt;= ZERO &amp;&amp; f &lt; AGAIN;
+  score = judge(how_far, zero, zero);
+  ink.shadowColor = &#x27;rgba(10,30,80,.45)&#x27;;
+  ink.shadowBlur = 14 * U;
+  ink.shadowColor = &#x27;transparent&#x27;;
+  const dim = &#x27;rgba(22,33,63,.58)&#x27;;
+  const again = f &gt;= AGAIN &amp;&amp; f &lt; LONGER;
+  box(60, 462, again ? 560 : 330, 128, 30,
+    dim);
+  type((again ? &#x27;new rule, try &#x27; : &#x27;try &#x27;) +
+    tries.toLocaleString(&#x27;en-US&#x27;), 88, 518,
+    &#x27;800 52px Inter, sans-serif&#x27;, &#x27;#fff&#x27;);
+  type(over ? &#x27;time is up&#x27; :
+    `${(TIME - t).toFixed(1)} s left`, 88,
+    570, &#x27;700 44px Inter, sans-serif&#x27;,
+    over ? &#x27;#ffe1e1&#x27; : &#x27;#eaf5ff&#x27;);
+  const lock = f &lt; GIANT ? 29 : zero ?
+    ZERO : f &lt; AGAIN ? 122 :
+    f &lt; LONGER ? DONE : STOP;
+  const done = over &amp;&amp; f &gt;= lock;
+  if (!now.cast) about(1005, 520,
+    done ? 1 + .22 * (1 - pop(f, lock, 7)) *
+    (f &lt; lock + 7 ? 1 : 0) + 0 : 1, () =&gt; {
+    const s = zero ? &#x27;0 m&#x27; :
+      `${score.toFixed(1)} m`;
+    ink.font = &#x27;900 118px Inter, sans-serif&#x27;;
+    const n = ink.measureText(s).width;
+    box(972 - n, 462, n + 48, 128, 30, !done ?
+      dim : zero ? RED : GREEN);
+    type(s, 996, 568,
+      &#x27;900 118px Inter, sans-serif&#x27;, &#x27;#fff&#x27;,
+      &#x27;right&#x27;); });
+  ink.shadowColor = &#x27;transparent&#x27;;
+  // the gap that saves it
+  const see = part(f, STOP + 8, STOP + 13) -
+    part(f, DROP - 2, DROP);
+  if (see &gt; 0) {
+    eye.updateMatrixWorld();
+    const p = now.p, x = midX(p);
+    const gap = min(p[1], p[3], p[5], p[7]);
+    const [a, b] = [0, gap].map((y) =&gt; {
+      const v = V3(x, y, 0).project(eye);
+      return [540 + 540 * v.x,
+        960 - 960 * v.y]; });
+    ink.globalAlpha = see;
+    for (const y of [a[1], b[1]])
+      box(a[0] - 26, y - 4, 52, 8, 4, &#x27;#fff&#x27;);
+    box(a[0] - 4, b[1], 8, a[1] - b[1], 4,
+      &#x27;#fff&#x27;);
+    const mid = (a[1] + b[1]) / 2 + 6;
+    box(a[0] - 186, mid - 32, 160, 64, 18,
+      &#x27;#fff&#x27;);
+    type(`${gap.toFixed(1)} m`, a[0] - 106,
+      mid + 17, &#x27;800 48px Inter, sans-serif&#x27;,
+      NAVY, &#x27;center&#x27;);
+    ink.globalAlpha = 1; }
+  // the rules it lives by
+  const TOP = 1250, last = DROP + 9;
+  const line_y = (i) =&gt; TOP + 66 + 70 * i;
+  const tall = 104 + 70 * (part(f, RULE - 5,
+    RULE) + part(f, last - 5, last));
+  ink.shadowColor = &#x27;rgba(16,20,50,.35)&#x27;;
+  ink.shadowBlur = 30 * U;
+  box(60, TOP, 740, tall, 28,
+    &#x27;rgba(17,20,42,.94)&#x27;);
+  ink.shadowColor = &#x27;transparent&#x27;;
+  const glow = (i, color) =&gt; box(60,
+    line_y(i) - 48, 740, 68, 14, color);
+  const rule = f &gt;= RULE;
+  const hot = f &gt;= RULE &amp;&amp; f &lt; AGAIN ? 1 -
+    part(f, AGAIN - 6, AGAIN) :
+    .8 * part(f, 196, 200) *
+    (1 - part(f, 207, 212));
+  if (rule) glow(1,
+    `rgba(255,86,96,${.10 + .32 * hot})`);
+  if (f &gt;= STOP &amp;&amp; f &lt; DROP)
+    glow(0, &#x27;rgba(38,190,110,.30)&#x27;);
+  code(LINES[0], 96, line_y(0), 50);
+  if (rule) {
+    const n = floor((f - RULE + 1) * 1.4);
+    const end = code(LINES[1].slice(0, n), 96,
+      line_y(1), 50);
+    if (f &lt; AGAIN &amp;&amp; n &lt; LINES[1].length)
+      box(end + 2, line_y(1) - 42, 24, 54, 3,
+        &#x27;#fff&#x27;); }
+  if (f &gt;= last) { // your turn
+    const end = code(&#x27;if (&#x27;, 96, line_y(2),
+      50);
+    if ((f - last) % 12 &lt; 8) box(end + 2,
+      line_y(2) - 42, 24, 54, 3, &#x27;#fff&#x27;); }
+  words.needsUpdate = true;
+}
+
+const lens1 = new EffectComposer(gl,
+  new THREE.WebGLRenderTarget(W, H, {
+    type: THREE.HalfFloatType, samples: 4 }));
+lens1.addPass(new RenderPass(scene, eye));
+lens1.addPass(new OutputPass());
+
+export function frame(f) {
+  pose(f);
+  kick(f);
+  follow(f);
+  tell(f);
+  lens1.render();
+  gl.autoClear = false;
+  gl.render(glass, front);
+  gl.autoClear = true;
+  return { tries, how_far, score };
+}
+</textarea>
+<script>
+const SABLON = "<!DOCTYPE html><html><head><meta charset=\"utf-8\">\n<style>html,body{margin:0;height:100%;background:#0b0a10;overflow:hidden}canvas{display:block}\n#h{position:fixed;left:8px;bottom:8px;color:#ff8a8a;font:12px monospace;white-space:pre-wrap}\n#b{position:fixed;inset:0;display:grid;place-items:center;color:#8a90a2;font:15px system-ui,sans-serif}<\/style>\n<style>@font-face{font-family:Inter;font-weight:100 900;src:url('https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5/files/inter-latin-wght-normal.woff2')}<\/style>\n<style>@font-face{font-family:Inter;font-weight:100 900;src:url('https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5/files/inter-latin-ext-wght-normal.woff2');unicode-range:U+0100-02BA,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20C0,U+2C60-2C7F,U+A720-A7FF}<\/style>\n<style>@font-face{font-family:'JetBrains Mono';font-weight:100 800;src:url('https://cdn.jsdelivr.net/npm/@fontsource-variable/jetbrains-mono@5/files/jetbrains-mono-latin-wght-normal.woff2')}<\/style>\n<script type=\"importmap\">{\"imports\": {\"three\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js\", \"three/addons/\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/\", \"post/\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/postprocessing/\"}}<\/script>\n<script>(function(){let s=60>>>0;Math.random=function(){s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);\nt=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}})();<\/script>\n<script type=\"module\">\ntry {\n  const kod = parent.document.getElementById('k').value;\n  if (kod.includes('px Inter')) await Promise.race([document.fonts.load('900 100px Inter', kod), new Promise((r) => setTimeout(r, 3000))]).catch(() => 0);\n  await Promise.race([document.fonts.load('700 42px \"JetBrains Mono\"'), new Promise((r) => setTimeout(r, 3000))]).catch(() => 0);\n  const m = await import(URL.createObjectURL(new Blob([kod], {type: 'text/javascript'})));\n  let f = 0, t0 = null;                       // 30 kare/sn: reelle ayn\u0131 h\u0131z\n  const adim = (t) => {\n    if (t0 === null) t0 = t;\n    let n = 0;                                // yava\u015f telefonda yeti\u015fmeye \u00e7al\u0131\u015f\u0131p donmas\u0131n: yava\u015f ama ak\u0131c\u0131\n    while (f < m.FRAMES && f <= (t - t0) * 0.03 && n++ < 2) { m.frame(f); f++; }\n    if (f <= (t - t0) * 0.03) t0 = t - f / 0.03;\n    if (f < m.FRAMES) requestAnimationFrame(adim);\n    document.getElementById('b')?.remove();   // ilk kare \u00e7izildi (a\u011f\u0131r sahne telefonda saniyelerce kurulur)\n  };\n  requestAnimationFrame(adim);\n  // kod sayfas\u0131n\u0131n s\u00fcrg\u00fcleri (reel.json `surgu`): program\u0131n d\u0131\u015fa a\u00e7t\u0131\u011f\u0131 i\u015flevi \u00e7a\u011f\u0131r\u0131r, son kareyi yeniden \u00e7izer\n  addEventListener('message', (e) => {\n    const d = e.data;\n    if (!d || typeof m[d.islev] !== 'function') return;\n    m[d.islev](...d.args);\n    if (f >= m.FRAMES) m.frame(m.FRAMES - 1);\n  });\n} catch (e) { document.getElementById('b')?.remove();\n  document.body.insertAdjacentHTML('beforeend', '<div id=h><\/div>'); h.textContent = String(e); }\n<\/script><\/head><body><div id=\"b\">building the scene\u2026<\/div><\/body><\/html>", ILK = "// in60lines\n// I told it: go far, you have 3 seconds.\n// Nobody drew how it moves. It copies the\n// best try, changes a little, tries again.\nconst LEGS = 4.8; // m, max\nconst TIME = 3; // seconds\n// 0 plays the reel. Any other number: your\n// browser breeds its own (a minute or two)\nconst SEED = 0;\n\nfunction judge(how_far, fell, rule) {\n  let score = how_far;\n  if (rule)\n    if (fell) score = 0;\n  return score;\n}\n\nimport * as THREE from 'three';\nimport { EffectComposer } from\n  'post/EffectComposer.js';\nimport { RenderPass } from\n  'post/RenderPass.js';\nimport { OutputPass } from\n  'post/OutputPass.js';\n\nconst { sin, cos, sqrt, hypot, min, max, abs,\n  exp, floor, round, atan2, PI } = Math;\nconst TAU = PI * 2;\nconst clamp = (x, a = 0, b = 1) =>\n  min(b, max(a, x));\nconst ease = (x) => { x = clamp(x);\n  return x * x * (3 - 2 * x); };\nconst part = (f, a, b) =>\n  ease((f - a) / (b - a));\nconst mix = (a, b, k) => a + (b - a) * k;\n\n// ---- the creature: 15 numbers, 0 to 999 --\nconst HALF = LEGS / 2; // a thigh or a shin\nconst GENES = [\n  [.18, HALF], [.18, HALF], // leg 1\n  [.18, HALF], [.18, HALF], // leg 2\n  [.4, 2.2], // steps per second\n  [0, .9], [0, 6.283], // hip 1: swing, when\n  [0, .9], [0, 6.283], // hip 2\n  [0, .45], [0, 6.283], // knee 1: bend, when\n  [0, .45], [0, 6.283], // knee 2\n  [-.6, .6], [-.6, .6], // lean\n];\nconst grow = (dna) => dna.map((v, i) => {\n  const [a, b] = GENES[i];\n  return a + (b - a) * v / 999;\n});\nconst legs = (dna) => { const b = grow(dna);\n  return max(b[0] + b[1], b[2] + b[3]); };\n\n// ---- its world: 8 points, 10 bones -------\n// 0-3 body, 4 knee 5 foot, 6 knee 7 foot\nconst MASS = [1.2, 1.2, 1.2, 1.2,\n  .35, .35, .35, .35];\nconst INV = MASS.map((m) => 1 / m);\nconst BODY = [0, 0, .5, 0, .5, .36, 0, .36];\nconst BONES = [[0, 1], [1, 2], [2, 3], [3, 0],\n  [0, 2], [1, 3],\n  [0, 4], [4, 5], [1, 6], [6, 7]];\nconst LIMBS = [\n  { hip: 0, knee: 4, foot: 5, g: 0,\n    sw: 5, be: 9, off: 13, hold: [1, 3] },\n  { hip: 1, knee: 6, foot: 7, g: 2,\n    sw: 7, be: 11, off: 14, hold: [0, 2] },\n];\nconst DT = 1 / 200;\n\nfunction stand(b) {\n  const h = .985 *\n    max(b[0] + b[1], b[2] + b[3]);\n  const x = new Float64Array(16);\n  for (let i = 0; i < 4; i++) {\n    x[i * 2] = BODY[i * 2] - .25;\n    x[i * 2 + 1] = h + BODY[i * 2 + 1];\n  }\n  for (const L of LIMBS) {\n    const u = b[L.g], s = b[L.g + 1];\n    const d = min(h, (u + s) * .985);\n    const c = clamp((u * u + d * d - s * s) /\n      (2 * u * d), -1, 1);\n    const at = L.hip ? .25 : -.25;\n    x[L.knee * 2] = at + u * sqrt(1 - c * c);\n    x[L.knee * 2 + 1] = h - u * c;\n    x[L.foot * 2] = at;\n    x[L.foot * 2 + 1] = h - d;\n  }\n  return x;\n}\n\n// one life. film: keep every moment of it\nfunction live(dna, secs, rule, film) {\n  const b = grow(dna);\n  let x = stand(b), old = x.slice();\n  const len = BONES.map(([p, q], i) => i < 6\n    ? hypot(x[p * 2] - x[q * 2],\n      x[p * 2 + 1] - x[q * 2 + 1])\n    : b[i - 6]);\n  const w = b[4] * TAU;\n  const mid = () =>\n    (x[0] + x[2] + x[4] + x[6]) / 4;\n  const start = mid();\n  let fell = false;\n  // a muscle: a spring with a limited pull\n  const pull = (p, q, l) => {\n    const dx = x[q * 2] - x[p * 2];\n    const dy = x[q * 2 + 1] - x[p * 2 + 1];\n    const m = sqrt(dx * dx + dy * dy) + 1e-9;\n    const vx = x[q * 2] - old[q * 2]\n      - (x[p * 2] - old[p * 2]);\n    const vy = x[q * 2 + 1] - old[q * 2 + 1]\n      - (x[p * 2 + 1] - old[p * 2 + 1]);\n    const v = (dx * vx + dy * vy) / m / DT;\n    const f = clamp((m - l) * 1800 + v * 18,\n      -110, 110);\n    const k = f / m * DT * DT;\n    x[p * 2] += k * dx * INV[p];\n    x[p * 2 + 1] += k * dy * INV[p];\n    x[q * 2] -= k * dx * INV[q];\n    x[q * 2 + 1] -= k * dy * INV[q];\n  };\n  const steps = floor(secs / DT + 1e-9);\n  for (let i = 0; i < steps; i++) {\n    const t = i * DT, r = min(1, t / .4);\n    const now = x.slice();\n    for (let j = 0; j < 16; j++) {\n      x[j] += (x[j] - old[j]) * .9985;\n      if (j % 2) x[j] -= 9.81 * DT * DT;\n    }\n    old = now;\n    for (const L of LIMBS) {\n      const u = b[L.g], s = b[L.g + 1];\n      const beat = sin(w * t + b[L.sw + 1]);\n      const a = clamp(b[L.off] * r +\n        b[L.sw] * r * beat, -1.3, 1.3);\n      for (const c of L.hold) {\n        const vx = BODY[c * 2]\n          - BODY[L.hip * 2];\n        const vy = BODY[c * 2 + 1];\n        pull(L.knee, c, hypot(u * sin(a) - vx,\n          -u * cos(a) - vy));\n      }\n      const k = .08 + b[L.be] * r\n        * (1 + sin(w * t + b[L.be + 1]));\n      pull(L.hip, L.foot, sqrt(u * u + s * s\n        + 2 * u * s * cos(k)));\n    }\n    for (let n = 0; n < 14; n++) {\n      for (let j = 0; j < 10; j++) {\n        const [p, q] = BONES[j];\n        const dx = x[q * 2] - x[p * 2];\n        const dy = x[q * 2 + 1]\n          - x[p * 2 + 1];\n        const m = sqrt(dx * dx + dy * dy)\n          + 1e-9;\n        const e = (m - len[j]) / m;\n        const wp = INV[p] / (INV[p] + INV[q]);\n        x[p * 2] += e * dx * wp;\n        x[p * 2 + 1] += e * dy * wp;\n        x[q * 2] -= e * dx * (1 - wp);\n        x[q * 2 + 1] -= e * dy * (1 - wp);\n      }\n      for (let j = 1; j < 16; j += 2)\n        if (x[j] < 0) x[j] = 0;\n    }\n    for (let j = 0; j < 8; j++) { // friction\n      if (x[j * 2 + 1] > 1e-6) continue;\n      old[j * 2] = x[j * 2]\n        - (x[j * 2] - old[j * 2]) * .12;\n      old[j * 2 + 1] = x[j * 2 + 1];\n    }\n    if (min(x[1], x[3], x[5], x[7]) < .05)\n      fell = true; // the body, on the ground\n    if (film) film.push(x.slice());\n    else if (fell && rule) break;\n  }\n  if (!x.every((v) => abs(v) < 60)) return -9;\n  return judge(mid() - start, fell, rule);\n}\n\n// ---- copy the best, change a little ------\nfunction dice(s) { // same seed, same run\n  return () => {\n    s = s + 0x6D2B79F5 | 0;\n    let t = Math.imul(s ^ s >>> 15, 1 | s);\n    t = t + Math.imul(t ^ t >>> 7, 61 | t)\n      ^ t;\n    return ((t ^ t >>> 14) >>> 0) / 2 ** 32;\n  };\n}\nfunction evolve(seed, rule, rounds) {\n  const N = 160, r = dice(seed), best = [];\n  const bell = () =>\n    sqrt(-2 * Math.log(1 - r())) *\n    cos(TAU * r());\n  let all = Array.from({ length: N }, () =>\n    // born with short legs\n    GENES.map((_, i) =>\n      round(r() * (i < 4 ? 120 : 999))));\n  for (let g = 0; g < rounds; g++) {\n    const s = all.map((d) =>\n      live(d, TIME, rule));\n    const o = s.map((_, i) => i)\n      .sort((p, q) => s[q] - s[p] || p - q);\n    best.push([g * N + o[0] + 1, all[o[0]],\n      s[o[0]]]);\n    const top = o.slice(0, N / 6 | 0)\n      .map((i) => all[i]);\n    const pick = () =>\n      top[floor(r() * top.length)];\n    all = all.map(() => {\n      const p = pick(), q = pick();\n      return p.map((v, i) => clamp(\n        (r() < .5 ? v : q[i]) + round(\n          r() < .45 ? bell() * 70 : 0),\n        0, 999));\n    });\n    all[0] = top[0];\n  }\n  return best;\n}\n\n// ---- the four lives you see --------------\n// They really happened, in the evolution\n// above. evolve(15, false, 21) and\n// evolve(4, true, 79) find them again.\n// try number, its 15 numbers\nconst OLD = [\n  [543, '112152000000999283913',\n    '999998254215458850022726'],\n  [823, '475170038071930397229',\n    '999054872290719953221869'],\n  [1264, '597353038000924895061',\n    '983915274386838878000819'],\n  [1321, '559298173106702971085',\n    '199000790446662941000826'],\n  [1447, '701380000000980758000',\n    '708000986386768827008958'],\n  [1645, '559545171084318999110',\n    '838147759352707814000850'],\n  [2624, '865783351071171796783',\n    '772854999536581760000980'],\n  [2935, '920994171058151840810',\n    '725144978639921857000850'],\n  [3292, '999908362042343928129',\n    '715804985826899832000872'],\n];\n// the same, with the new rule\nconst NEW = [\n  [76, '094058073050611486800',\n    '999065528147750839115817'],\n  [175, '026086093081870192213',\n    '849227347806597947043487'],\n  [810, '345124286000877479800',\n    '437167694672626524000812'],\n  [1460, '497000177060629514754',\n    '670093531385718345016892'],\n  [2664, '231084181016999666912',\n    '773177500511730258000768'],\n  [6380, '794190404164999839877',\n    '518000485239862274071890'],\n  [6874, '999291534108938907926',\n    '625249411120656399021804'],\n  [8769, '991521634280663844999',\n    '596000549030936301012999'],\n  [9319, '993999634549999844776',\n    '768000549000936443017999'],\n  [9723, '950999608508999844776',\n    '858000549000936443017999'],\n  [11499, '974994645450781909999',\n    '645000882000929167000999'],\n  [12543, '999883727516787846999',\n    '532000970000892231000999'],\n];\nconst read = (s) =>\n  s.match(/\\d{3}/g).map(Number);\nlet free = OLD.map(([n, a, b]) =>\n  [n, read(a + b)]);\nlet ruled = NEW.map(([n, a, b]) =>\n  [n, read(a + b)]);\nif (SEED) { // only the tries that did better\n  const news = (l) => l.filter((b, i) =>\n    !i || b[0] % 160 !== 1);\n  free = news(evolve(SEED, false, 30));\n  ruled = news(evolve(SEED, true, 96));\n}\nconst films = new Map();\nfunction film(dna) { // 5 s of its life\n  const key = dna.join();\n  if (!films.has(key)) {\n    const reel = [stand(grow(dna))];\n    live(dna, 5, false, reel);\n    films.set(key, reel);\n  }\n  return films.get(key);\n}\nfunction moment(dna, t) {\n  const r = film(dna);\n  const i = clamp(t / DT, 0,\n    r.length - 1.001);\n  const a = r[floor(i)], b = r[floor(i) + 1];\n  return Array.from(a, (v, j) =>\n    mix(v, b[j], i % 1));\n}\nconst midX = (p) =>\n  (p[0] + p[2] + p[4] + p[6]) / 4;\nconst midY = (p) =>\n  (p[1] + p[3] + p[5] + p[7]) / 4;\nconst start = (dna) => midX(film(dna)[0]);\n\n// ---- when things happen, in frames -------\nexport const FRAMES = 357; // 11.9 s\nconst GROW = 31, GIANT = 61, FALL = 114;\nconst RULE = 132, ZERO = 154, AGAIN = 180;\nconst SHORT = 188, DONE = 213, LONGER = 224;\nconst LAST = 246, STOP = 271, DROP = 307;\n// a life: from, to, who, its seconds a to b\nconst first = free[0];\nconst giant = free.at(-1);\nconst cheat = ruled.at(-1);\nconst small = ruled.filter((b) =>\n  legs(b[1]) < 1.5).at(-1) || ruled[0];\nconst upto = ruled.indexOf(small);\nconst some = (l) => l.filter((_, i) => !i ||\n  (l.length - i) % 2); // every other one\nconst LIVES = [\n  [0, GROW, [first], .95, 3],\n  [GROW, GIANT, some(free), .95, 1.9],\n  [GIANT, FALL, [giant], .35, 2.8],\n  [FALL, RULE, [giant], 2.8, 3.25],\n  [RULE, AGAIN, [giant], 3.25, 4.2],\n  [AGAIN, SHORT, [...ruled.slice(0, min(2,\n    upto)), small], 0, .5],\n  [SHORT, DONE, [small], .5, 3],\n  [DONE, LONGER, [small], 3, 3.25],\n  [LONGER, LAST, some(ruled.slice(upto)),\n    .6, 1.9],\n  [LAST, STOP, [cheat], 1.9, 3],\n  [STOP, DROP, [cheat], 3, 3],\n  [DROP, FRAMES + 1, [cheat], 3, 4.1],\n];\n// what the picture knows at frame f\nconst track = [];\nfor (const [a, b, who, t0, t1] of LIVES) {\n  const run = [];\n  for (let f = a; f < b; f++) {\n    const u = (f - a) / (b - a);\n    const n = who.length;\n    // slow at first, then faster and faster\n    const k = n < 2 ? 0 :\n      min(n - 1, floor(u * n));\n    const t = mix(t0, t1, u), dna = who[k][1];\n    let p = moment(dna, t);\n    if (n > 1 && k) { // two frames to change\n      const q = moment(who[k - 1][1], t);\n      const s = clamp((u * n - k) *\n        (b - a) / n / 2 + .35);\n      const dx = midX(p) - midX(q);\n      p = p.map((v, i) => mix(\n        q[i] + (i % 2 ? 0 : dx), v, s)); }\n    // a new rule starts counting at try 1\n    const from = a === AGAIN && !k ? 1 :\n      who[k][0];\n    const tries = n < 2 ? who[0][0] : round(\n      mix(from, who[min(n - 1,\n        k + 1)][0], u * n - k));\n    run.push({ f, t, p, tries, dna,\n      far: midX(p) - start(dna), slide: 0,\n      cast: n > 1 });\n  }\n  if (who.length > 1) // no jumps sideways\n    for (let i = run.length - 1; i--;) {\n      const now = run[i], next = run[i + 1];\n      const v = midX(moment(next.dna, next.t))\n        - midX(moment(next.dna, now.t));\n      now.slide = midX(next.p) + next.slide\n        - v - midX(now.p); }\n  track.push(...run);\n}\nconst at = (f) => track[clamp(round(f), 0,\n  track.length - 1)];\n\n// ---- the stage ---------------------------\nconst W = innerWidth, H = innerHeight;\nconst U = W / 1080;\nconst gl = new THREE.WebGLRenderer(\n  { antialias: true,\n    preserveDrawingBuffer: true });\ngl.setSize(W, H);\ngl.shadowMap.enabled = true;\ngl.shadowMap.type = THREE.PCFShadowMap;\ngl.toneMapping = THREE.NeutralToneMapping;\ngl.toneMappingExposure = 1.0;\ndocument.body.appendChild(gl.domElement);\nconst scene = new THREE.Scene();\nconst eye = new THREE.PerspectiveCamera(24,\n  W / H, .5, 400);\nconst V3 = (x, y, z) =>\n  new THREE.Vector3(x, y, z);\nconst SUN = V3(-.42, .80, .52).normalize();\nconst sun = new THREE.DirectionalLight(\n  '#fff0d2', 3.1);\nsun.castShadow = true;\nsun.shadow.mapSize.set(2048, 2048);\nsun.shadow.bias = -.0006;\nsun.shadow.normalBias = .02;\nsun.shadow.intensity = .72;\nscene.add(sun, sun.target,\n  new THREE.HemisphereLight('#bfe0ff',\n    '#c98a6a', 1.55));\nconst AIR = new THREE.Color('#cfeaff');\nscene.fog = new THREE.Fog(AIR, 45, 190);\n\nconst paint = (w, h, draw) => {\n  const c = document.createElement('canvas');\n  c.width = w; c.height = h;\n  draw(c.getContext('2d'), w, h);\n  const t = new THREE.CanvasTexture(c);\n  t.colorSpace = THREE.SRGBColorSpace;\n  t.anisotropy = 8;\n  return t; };\nconst solid = (color, more = {}) =>\n  new THREE.MeshStandardMaterial({ color,\n    roughness: .8, ...more });\nconst put = (geo, mat, x = 0, y = 0, z = 0,\n  to = scene) => {\n  const m = new THREE.Mesh(geo, mat);\n  m.position.set(x, y, z);\n  m.castShadow = m.receiveShadow = true;\n  to.add(m);\n  return m; };\n\n// sky: deep blue on top, pale at the bottom\nscene.background = paint(8, 512,\n  (c, w, h) => {\n  const g = c.createLinearGradient(0, 0, 0,\n    h);\n  g.addColorStop(0, '#2f8df0');\n  g.addColorStop(.38, '#7cc4fb');\n  g.addColorStop(.60, '#d6f0ff');\n  g.addColorStop(1, '#d6f0ff');\n  c.fillStyle = g; c.fillRect(0, 0, w, h); });\n\n// the running track, and grass behind it\nconst rubber = paint(512, 512, (c, w) => {\n  c.fillStyle = '#d8593f';\n  c.fillRect(0, 0, w, w);\n  for (let i = 0; i < 9000; i++) {\n    c.fillStyle = ['#c44a34', '#e56a4d',\n      '#cf5139', '#ec7a5b'][i % 4];\n    const s = 1 + 2.4 * Math.random();\n    c.fillRect(Math.random() * w,\n      Math.random() * w, s, s); } });\nrubber.wrapS = rubber.wrapT =\n  THREE.RepeatWrapping;\nrubber.repeat.set(75, 20);\nconst EDGE = -2.7; // where the grass starts\nconst flat = (w, d, mat, x, y, z) => {\n  const m = put(new THREE.PlaneGeometry(w, d),\n    mat, x, y, z);\n  m.rotation.x = -PI / 2;\n  m.castShadow = false;\n  return m; };\nflat(150, 40, solid('#fff',\n  { map: rubber, roughness: .95 }),\n  20, 0, EDGE + 20);\nconst white = solid('#fff8ee');\nfor (let i = 0; i < 12; i++)\n  flat(150, .055, white, 20, .004,\n    EDGE + .12 + i * 1.5);\nflat(.09, 3, white, 0, .005, EDGE + 1.62);\nconst turf = paint(512, 512, (c, w) => {\n  c.fillStyle = '#6cc04a';\n  c.fillRect(0, 0, w, w);\n  for (let i = 0; i < 14000; i++) {\n    c.fillStyle = ['#5bb03f', '#7ccd55',\n      '#64b945', '#8ad862'][i % 4];\n    c.fillRect(Math.random() * w,\n      Math.random() * w, 1.6,\n      3 + 5 * Math.random()); } });\nturf.wrapS = turf.wrapT =\n  THREE.RepeatWrapping;\nturf.repeat.set(60, 40);\nflat(300, 160, solid('#fff', { map: turf }),\n  20, -.01, EDGE - 80);\n\n// a board at every meter: small and calm,\n// so that they don't flicker as they pass\nconst faint = solid('#e07f58');\nconst boards = [];\nfor (let i = 1; i <= 14; i++) {\n  const face = paint(256, 256, (c, w) => {\n    c.fillStyle = i % 5 ? '#f1ead8' :\n      '#ffcf3a';\n    c.fillRect(0, 0, w, w);\n    c.fillStyle = '#3d4d78';\n    c.textAlign = 'center';\n    c.font = '900 170px Inter, sans-serif';\n    c.fillText(i, w / 2, 190, 220); });\n  const m = solid('#f4f4f4');\n  const g = new THREE.Group();\n  g.position.set(i, 0, -2.35);\n  scene.add(g); boards.push(g);\n  g.add(put(\n    new THREE.BoxGeometry(.52, .52, .05),\n    [m, m, m, m, solid('#fff', { map: face,\n      emissive: '#fff', emissiveMap: face,\n      emissiveIntensity: .15 }), m],\n    0, .62, 0));\n  g.add(put(new THREE.BoxGeometry(\n    .05, .4, .05), solid('#2a3a5e'),\n    0, .2, -.01));\n  flat(.03, 2.6, faint, i, .004, EDGE + 1.6);\n}\n\n// hedge, trees, hills, clouds: far and soft\nconst blob = new THREE.IcosahedronGeometry(1,\n  4);\nconst bush = new THREE.SphereGeometry(1, 64,\n  40);\n{ const a = bush.attributes.position;\n  const v = V3(0, 0, 0);\n  for (let i = 0; i < a.count; i++) {\n    v.fromBufferAttribute(a, i);\n    const n = sin(v.x * 9 + 2 * sin(v.y * 7))\n      * sin(v.y * 10 + 1) * sin(v.z * 9 + 4);\n    v.multiplyScalar(1 + .10 * n);\n    a.setXYZ(i, v.x, v.y, v.z); }\n  bush.computeVertexNormals(); }\nconst leaf = paint(512, 512, (c, w) => {\n  c.fillStyle = '#d2dcc2';\n  c.fillRect(0, 0, w, w);\n  for (let i = 0; i < 5200; i++) {\n    c.fillStyle = ['#ffffff', '#b4c6a0',\n      '#e6efd4', '#9db68a'][i % 4];\n    c.beginPath();\n    c.ellipse(Math.random() * w, Math.random()\n      * w, 7, 3.4, Math.random() * PI, 0,\n      TAU); c.fill(); } });\nleaf.wrapS = leaf.wrapT =\n  THREE.RepeatWrapping;\nleaf.repeat.set(3, 2);\nconst tones = (m, n, list) => {\n  for (let i = 0; i < n; i++) m.setColorAt(i,\n    new THREE.Color(list[i * 7 %\n      list.length])); };\nconst many = (n, geo, mat, list, place) => {\n  const m = new THREE.InstancedMesh(geo, mat,\n    n), o = new THREE.Object3D();\n  for (let i = 0; i < n; i++) {\n    place(o, i, Math.random);\n    o.updateMatrix();\n    m.setMatrixAt(i, o.matrix); }\n  tones(m, n, list);\n  m.castShadow = m.receiveShadow = false;\n  m.frustumCulled = false;\n  scene.add(m); };\nconst green = solid('#fff', { map: leaf });\nmany(170, bush, green, ['#4fae4c', '#5dbb52',\n  '#46a34e'], (o, i, r) => {\n  const s = .42 + .22 * r();\n  o.rotation.y = 6 * r();\n  o.position.set(-22 + i * .46, .25,\n    -9 - .5 * r());\n  o.scale.set(s, s, s); });\nmany(120, bush, green, ['#3f9d57', '#57b05a',\n  '#6cc06a', '#4aa765'], (o, i, r) => {\n  const n = floor(i / 3), s = .8 + .55 * r();\n  o.rotation.y = 6 * r();\n  o.position.set(-42 + n * 3.1 + (i % 3 - 1) *\n    .9 + r(), .9 + 1.1 * r(), -30 - 4 * r());\n  o.scale.set(s, s * 1.05, s); });\nmany(16, blob, solid('#fff'),\n  ['#8ed08a', '#a2d991'],\n  (o, i, r) => {\n  const s = 13 + 8 * r();\n  o.position.set(-75 + i * 13, -7, -85 -\n    18 * r());\n  o.scale.set(s * 1.3, s * .72, s); });\nmany(66, blob,\n  new THREE.MeshStandardMaterial({\n  color: '#fff', roughness: 1, fog: false,\n  emissive: '#a9c8ea', emissiveIntensity: .45\n}), ['#fff'], (o, i, r) => {\n  const n = floor(i / 6), k = i % 6 - 2.5;\n  const s = [1.3, 2.5, 3.1, 2, 2.6, 1.2][\n    i % 6] + .5 * r();\n  o.position.set(-70 + n * 16 + k * 2.1,\n    11.5 + 3.4 * ((n * 5) % 3) + s * .55,\n    -128 - n % 4);\n  o.scale.set(s * 1.25, s * .82, s); });\n\n// ---- the creature's looks: drawn by hand -\n// (only the way it moves was evolved)\nconst R = .31;\nconst it = new THREE.Group();\nconst face = new THREE.Group();\nit.add(face); scene.add(it);\nconst wind = { value: V3(0, 0, 0) };\nconst furMat = new THREE.ShaderMaterial({\n  uniforms: { sun: { value: SUN }, wind },\n  vertexShader: `\n  attribute float shell; uniform vec3 wind;\n  varying vec3 b, n, p; varying float layer;\n  void main() {\n    b = position; layer = shell;\n    vec3 m = normalize(position);\n    float top = smoothstep(.72, 1., m.y);\n    float len = .085 + .15 * top;\n    // short around the eyes\n    len *= 1. - .55 * smoothstep(.55, .95,\n      m.z) * (1. - top);\n    vec3 comb = vec3(.18 * sin(m.y * 9.),\n      -.55 + 1.1 * top, -.35) + wind;\n    comb -= m * min(0., dot(comb, m)) +\n      m * dot(comb, m) * .6;\n    vec3 q = position + len * (m * shell +\n      comb * shell * shell);\n    vec4 g = modelMatrix * vec4(q, 1.);\n    p = g.xyz;\n    n = normalize(mat3(modelMatrix) * m);\n    gl_Position = projectionMatrix *\n      viewMatrix * g; }`,\n  fragmentShader: `\n  uniform vec3 sun;\n  varying vec3 b, n, p; varying float layer;\n  vec3 hash3(vec3 q) { q = fract(q * vec3(\n    .1031, .1030, .0973)); q += dot(q, q.yxz\n    + 33.33); return fract((q.xxy + q.yxx) *\n    q.zyx); }\n  void main() {\n    vec3 q = b * mat3(.36, .48, -.80, -.80,\n      .60, 0., .48, .64, .60);\n    q += .012 * sin(q.yzx * 41. + 2.);\n    q *= 58.;\n    vec3 r = hash3(floor(q));\n    if (layer > .001) {\n      vec3 d = fract(q) - .5 - (r - .5) * .6;\n      float tall = .4 + .6 * r.x;\n      float thick = .64 * (1. - layer / tall);\n      if (thick <= 0. || length(d) >\n        thick + .10) discard; }\n    vec3 N = normalize(n);\n    vec3 v = normalize(cameraPosition - p);\n    vec3 c = mix(vec3(.20, .085, .50),\n      vec3(.42, .22, .80), layer);\n    c = mix(c, vec3(.62, .36, .95),\n      .55 * smoothstep(.1, .34, b.y) * layer);\n    c *= .86 + .28 * r.z;\n    float s = dot(N, sun);\n    vec3 light = vec3(.50, .62, .85) *\n      (.62 + .38 * N.y);\n    light += vec3(.42, .16, .10) *\n      max(0., -N.y) * .8;\n    light += vec3(1.5, 1.32, 1.06) *\n      smoothstep(-.25, 1., s) * 1.25;\n    vec3 col = c * light *\n      mix(.42, 1.1, layer);\n    float rim = pow(1. - max(0., dot(N, v)),\n      3.);\n    col += vec3(.55, .60, .95) * rim * .35 *\n      layer * (.5 + .5 * N.y);\n    gl_FragColor = vec4(col, 1.); }` });\n{ const ball = new THREE.SphereGeometry(R,\n    72, 48);\n  ball.scale(1.06, .98, .98);\n  const g = new THREE\n    .InstancedBufferGeometry();\n  g.index = ball.index;\n  g.attributes.position =\n    ball.attributes.position;\n  const n = 26;\n  g.instanceCount = n;\n  g.setAttribute('shell', new THREE\n    .InstancedBufferAttribute(Float32Array\n    .from({ length: n }, (_, i) => i / n),\n    1));\n  const fur = new THREE.Mesh(g, furMat);\n  fur.frustumCulled = false;\n  face.add(fur);\n  const core = put(ball, solid('#4a2a90'),\n    0, 0, 0, face); // it casts the shadow\n  core.scale.setScalar(.99); }\n\n// eyes: white, a pupil that looks, a lid\nconst eyes = [-1, 1].map((s) => {\n  const mat = new THREE.ShaderMaterial({\n    uniforms: { sun: { value: SUN },\n      look: { value: V3(0, 0, 1) },\n      lid: { value: 0 }, wide: { value: 1 } },\n    vertexShader: `varying vec3 b, n, p;\n    void main() { b = normalize(position);\n      n = normalize(mat3(modelMatrix) * b);\n      vec4 g = modelMatrix * vec4(position,\n        1.); p = g.xyz;\n      gl_Position = projectionMatrix *\n        viewMatrix * g; }`,\n    fragmentShader: `uniform vec3 sun, look;\n    uniform float lid, wide;\n    varying vec3 b, n, p;\n    void main() {\n      vec3 N = normalize(n);\n      float d = acos(clamp(dot(normalize(b),\n        normalize(look)), -1., 1.));\n      float w = fwidth(d) + .004;\n      float pup = .56 * wide;\n      vec3 c = vec3(.97);\n      c = mix(c, vec3(.10, .36, .62),\n        smoothstep(pup + .13 + w, pup + .13 -\n        w, d));\n      c = mix(c, vec3(.012, .010, .03),\n        smoothstep(pup + w, pup - w, d));\n      float s = .72 + .38 *\n        max(0., dot(N, sun));\n      c *= s;\n      vec3 v = normalize(cameraPosition - p);\n      vec3 h = normalize(look + vec3(-.42,\n        .46, .0));\n      float g = acos(clamp(dot(normalize(b),\n        h), -1., 1.));\n      c += smoothstep(.17, .13, g) * 1.1;\n      vec3 h2 = normalize(look + vec3(.34,\n        -.34, .0));\n      c += smoothstep(.09, .06, acos(clamp(\n        dot(normalize(b), h2), -1., 1.))) *\n        .6;\n      float edge = mix(1.05, -.25, lid);\n      float y = normalize(b).y;\n      if (y > edge) c = vec3(.30, .15, .62) *\n        s * (y > edge + .07 ? 1.1 : .5);\n      if (y < mix(-1.05, -.35, lid)) c =\n        vec3(.30, .15, .62) * s;\n      gl_FragColor = vec4(c, 1.); }` });\n  const m = new THREE.Mesh(\n    new THREE.SphereGeometry(.128, 40, 28),\n    mat);\n  m.position.set(s * .128, .085, .268);\n  face.add(m);\n  return m; });\n\n// the mouth: a grin with teeth, bent onto\n// the ball. open 0..1, smile -1..1\nconst mouth = (() => {\n  const g = new THREE.PlaneGeometry(.36, .22,\n    24, 16);\n  const a = g.attributes.position;\n  for (let i = 0; i < a.count; i++) {\n    const x = a.getX(i), y = a.getY(i) - .135;\n    a.setXYZ(i, x, y, sqrt(max(0, .392 ** 2 -\n      x * x - y * y))); }\n  const mat = new THREE.ShaderMaterial({\n    transparent: true,\n    uniforms: { open: { value: 0 },\n      smile: { value: 1 },\n      grin: { value: 0 } },\n    vertexShader: `varying vec2 q;\n    void main() { q = (uv - .5) *\n      vec2(.36, .22);\n      gl_Position = projectionMatrix *\n        modelViewMatrix * vec4(position, 1.);\n    }`,\n    fragmentShader: `varying vec2 q;\n    uniform float open, smile, grin;\n    void main() {\n      float wide = mix(.062, .150, grin);\n      float x = q.x / wide;\n      float bend = smile * mix(.030, .070,\n        grin) * (x * x - .5);\n      float up = bend + .010;\n      float deep = open * mix(.075, .062,\n        grin) * sqrt(max(0., 1. - x * x));\n      float w = fwidth(q.y) + .0012;\n      float in1 = smoothstep(up + w, up - w,\n        q.y) * smoothstep(up - deep - .013 -\n        w, up - deep - .013 + w, q.y) *\n        smoothstep(1. + w * 12., 1. - w * 12.,\n        abs(x));\n      vec3 c = vec3(.10, .012, .05);\n      float tooth = step(up - deep * .62 -\n        .003, q.y) * grin * step(.02, deep);\n      float gap = smoothstep(.035, .075,\n        abs(fract(x * 3. + .5) - .5) * 2.);\n      gap = 1. - (1. - gap) * .8;\n      c = mix(c, vec3(.98, .98, .95) *\n        (.35 + .65 * step(.07, abs(fract(x *\n        3.) - .5) * 2.)), tooth);\n      c = mix(c, vec3(.92, .28, .36), (1. -\n        tooth) * smoothstep(up - deep * .55,\n        up - deep * .8, q.y) *\n        step(.03, deep));\n      gl_FragColor = vec4(c, in1); }` });\n  const m = new THREE.Mesh(g, mat);\n  m.renderOrder = 3;\n  face.add(m);\n  return mat.uniforms; })();\n\n// legs: bare thigh, striped sock, red shoe\nconst tube = new THREE.CylinderGeometry(1, 1,\n  1, 20, 1);\nconst joint = new THREE.SphereGeometry(1, 20,\n  14);\nconst skin = solid('#8a5fd6',\n  { roughness: .7 });\nconst SOCK = ['#ff8a4c', '#19b7b0',\n  '#ffffff', '#ffc531'];\nconst shoeMat = {\n  red: solid('#ef2b2d', { roughness: .45 }),\n  sole: solid('#f3e6d2', { roughness: .6 }),\n  lace: solid('#fff4e2', { roughness: .7 }) };\nfunction shoe() {\n  const g = new THREE.Group();\n  const m = shoeMat;\n  const add = (geo, mat, x, y, z,\n    a, b, c) => {\n    const o = put(geo, mat, x, y, z, g);\n    o.scale.set(a, b, c); return o; };\n  add(joint, m.sole, .24, .10, 0, .66, .13,\n    .34);\n  add(joint, m.red, .20, .24, 0, .58, .27,\n    .30);\n  add(joint, m.sole, .62, .19, 0, .27, .18,\n    .27);\n  add(joint, m.red, -.08, .38, 0, .30, .34,\n    .27);\n  add(new THREE.TorusGeometry(1, .22, 10, 22),\n    m.sole, -.07, .64, 0, .21, .21, .21)\n    .rotation.x = PI / 2;\n  for (let i = 0; i < 3; i++)\n    add(joint, m.lace, .24 + i * .13,\n      .50 - i * .045, 0, .035, .035, .17);\n  scene.add(g);\n  return g; }\nconst limbs = LIMBS.map((L, i) => {\n  const stripes = paint(8, 256, (c, w, h) => {\n    SOCK.forEach((k, j) => {\n      c.fillStyle = k;\n      c.fillRect(0, j * h / 4, w, h / 4); });\n  });\n  stripes.wrapS = stripes.wrapT =\n    THREE.RepeatWrapping;\n  return { ...L, z: i ? .15 : -.15, stripes,\n    thigh: put(tube, skin),\n    shin: put(tube, skin),\n    sock: put(tube, solid('#fff',\n      { map: stripes })),\n    cuff: put(joint, solid('#ffc531')),\n    cap: put(joint, skin), shoe: shoe() };\n});\nconst UP = V3(0, 1, 0);\nconst span = (m, a, b, r) => {\n  const d = b.clone().sub(a);\n  m.position.copy(a).addScaledVector(d, .5);\n  m.quaternion.setFromUnitVectors(UP,\n    d.clone().normalize());\n  m.scale.set(r, d.length(), r); };\n\n// how it feels: frame, yaw, look x y, lid,\n// open, smile, grin, pupil size\nconst MOOD = [\n  [0, .75, .4, .0, 0, .25, 1, .2, 1],\n  [30, .75, .4, .1, 0, .3, 1, .3, 1],\n  [36, .7, .2, -.7, 0, .7, .4, .1, .8],\n  [60, .7, .3, -.6, 0, .6, .8, .4, .8],\n  [66, .75, .5, .1, .1, .8, 1, .8, 1],\n  [98, .7, .5, .1, .1, .9, 1, .9, 1],\n  [106, .5, .3, -.8, 0, 1, -.8, 0, .6],\n  [115, .4, .1, -.5, .9, .5, -1, .3, .7],\n  [124, .3, 0, .2, .55, .1, -1, .3, .9],\n  [138, .25, -.2, -.1, .3, .1, -1, .3, 1],\n  // it reads the new rule. zero?!\n  [145, .3, -.25, -.85, .1, .1, -.4, .2, 1.1],\n  [152, .3, -.25, -.85, .1, .1, -.4, .2, 1.1],\n  [157, .1, .25, .75, 0, .9, -1, 0, 1.3],\n  [168, .1, .25, .75, 0, .8, -1, 0, 1.3],\n  [174, .1, 0, 0, .5, .1, -1, .3, 1],\n  [179, .1, 0, 0, .5, .1, -1, .3, 1],\n  [180, .7, .4, 0, .15, .2, .6, .3, 1],\n  [193, .75, .5, .1, .15, .5, 1, .5, 1],\n  // and again. then it reads you\n  [197, .5, -.25, -.85, .2, .1, .1, .2, 1],\n  [203, .5, -.25, -.85, .3, .1, .3, .3, 1],\n  [212, .12, .05, .0, .1, .7, 1, .9, 1],\n  [216, .12, .05, .0, .1, .7, 1, .9, 1],\n  [220, .12, .05, .0, .45, .5, 1, .9, 1],\n  [230, .2, .05, .05, .4, .5, 1, .9, 1],\n  [246, .6, .3, .1, .3, .5, 1, .9, 1],\n  [267, .5, .4, .1, .1, .8, 1, .9, 1],\n  [275, .3, .3, -.7, 0, .3, .6, .4, 1.1],\n  [282, .3, .3, -.7, 0, .3, .9, .6, 1.1],\n  [287, .05, 0, .02, .42, 1, 1, 1, 1],\n  [306, .05, 0, .02, .42, 1, 1, 1, 1],\n  [310, .1, .1, -.8, 0, 1, -.6, .2, .6],\n  [316, .15, 0, 0, .95, .4, -1, .4, .8],\n  [326, .1, .0, .1, .35, .5, 1, .8, 1],\n  [357, .05, 0, .05, .4, 1, 1, 1, 1],\n];\nconst row = (list, f) => {\n  let i = list.findIndex((k) => k[0] > f);\n  if (i < 0) return list.at(-1);\n  if (!i) return list[0];\n  const a = list[i - 1], b = list[i];\n  const u = part(f, a[0], b[0]);\n  return a.map((v, j) => mix(v, b[j], u)); };\n\n// put the 8 points into the picture\nfunction pose(f) {\n  const now = at(f), p = now.p;\n  const was = at(max(0, f - 1));\n  const x = midX(p) + now.slide;\n  let y = midY(p);\n  const turn = atan2(p[3] - p[1],\n    p[2] - p[0]);\n  // the belly rests on the ground, not in it\n  const belly = R * .93;\n  const squash = clamp((belly - y) / belly, 0,\n    .42);\n  const lift = max(0, belly * (1 - squash *\n    .35) - y);\n  y += lift;\n  it.position.set(x, y, 0);\n  it.rotation.z = turn;\n  it.scale.set(1 + squash * .16,\n    1 - squash * .25, 1 + squash * .16);\n  const [, yaw, lx, ly, lid, open, smile,\n    grin, wide] = row(MOOD, f);\n  face.rotation.y = yaw;\n  // it tries to keep its eyes level\n  const up = f < STOP ? .55 :\n    .55 + .45 * part(f, STOP + 2, STOP + 14);\n  face.rotation.z = -turn * up;\n  let v = (midX(p) - midX(was.p)) * 30;\n  if (now.cast || abs(v) > 20) v = 4;\n  const vy = (midY(p) - midY(was.p)) * 30;\n  const b = V3(-clamp(v * .10, -.9, .9),\n    -clamp(vy * .12, -.8, .8), 0);\n  if (f >= STOP && f < DROP)\n    b.set(-.3, .5, 0);\n  wind.value.lerp(b.applyAxisAngle(UP, -yaw),\n    f ? .4 : 1);\n  const blink = [18, 143, 191, 343]\n    .some((k) => abs(f - k) < 2) ? 1 : 0;\n  for (const e of eyes) {\n    const u = e.material.uniforms;\n    u.look.value.set(lx, ly, 1);\n    u.lid.value = max(lid, blink);\n    u.wide.value = wide; }\n  mouth.open.value = open;\n  mouth.smile.value = smile;\n  mouth.grin.value = grin;\n  const long = legs(now.dna);\n  const fat = .042 + .011 * long;\n  for (const L of limbs) {\n    const g = (i, z, up = 0) => V3(p[i * 2] +\n      now.slide, p[i * 2 + 1] + up, z);\n    const hip = g(L.hip, L.z * .8, lift);\n    const knee = g(L.knee, L.z * 1.25);\n    const foot = g(L.foot, L.z * 1.35);\n    const size = .20 + .055 * long;\n    // the ankle sits above the sole\n    const shin = foot.clone().sub(knee);\n    const len = shin.length();\n    const slope = atan2(shin.x, -shin.y);\n    // near the ground the sole stays level\n    const high = clamp((foot.y - .22) / .4);\n    const tilt = high *\n      clamp(slope * .85, -1.2, 1.4);\n    const top = V3(-.07, .62, 0)\n      .multiplyScalar(size)\n      .applyAxisAngle(V3(0, 0, 1), tilt)\n      .add(foot);\n    L.shoe.position.copy(foot);\n    L.shoe.rotation.z = tilt;\n    L.shoe.scale.setScalar(size);\n    span(L.thigh, hip, knee, fat);\n    span(L.shin, knee, top, fat);\n    L.cap.position.copy(knee);\n    L.cap.scale.setScalar(fat * 1.12);\n    const from = top.clone().lerp(knee,\n      long < 1 ? .55 : .62);\n    span(L.sock, top, from, fat * 1.22);\n    L.stripes.repeat.y = max(1, round(\n      from.distanceTo(top) / .30 * 2) / 2);\n    L.cuff.position.copy(from);\n    L.cuff.scale.set(fat * 1.42, fat * 1.0,\n      fat * 1.42);\n    L.cuff.quaternion.copy(L.sock.quaternion);\n  }\n}\n\n// ---- dust where a foot or belly lands ----\nconst puffs = [];\nfor (let f = 1; f < FRAMES; f++) {\n  const a = at(f - 1), b = at(f);\n  if (b.dna !== a.dna) continue;\n  for (const i of [5, 7]) if (\n    a.p[i * 2 + 1] > .02 &&\n    b.p[i * 2 + 1] <= .02) puffs.push([f,\n    b.p[i * 2] + b.slide, i === 5 ? -.2 : .2,\n    9, .07 + .035 * legs(b.dna)]);\n  const low = (p) => min(p[1], p[3]);\n  if (low(a.p) >= .05 && low(b.p) < .05)\n    puffs.push([f, midX(b.p), .1, 60, .26]);\n}\nconst DUST = 160;\nconst dust = new THREE.InstancedMesh(blob,\n  new THREE.MeshStandardMaterial({\n    color: '#f3b596', roughness: 1,\n    emissive: '#f0a07c',\n    emissiveIntensity: .25, transparent: true,\n    opacity: .42, depthWrite: false }), DUST);\ndust.frustumCulled = false;\nscene.add(dust);\nconst slot = new THREE.Object3D();\nfunction kick(f) {\n  let n = 0;\n  if (f > STOP && f < DROP) f = STOP;\n  for (const [t, x, z, many, size] of puffs) {\n    const a = (f - t) / (many > 9 ? 22 : 11);\n    if (a < 0 || a >= 1) continue;\n    for (let i = 0; i < many; i++) {\n      if (n >= DUST) break;\n      const g = i * 2.4 + t, o = 1 - (1 - a)\n        ** 2.4;\n      const far = size * (1 + 3.2 * o) *\n        (.6 + .4 * sin(i * 7.7));\n      slot.position.set(x + cos(g) * far *\n        1.3, size * (.25 + 1.3 * o * abs(sin(\n        i * 3.1))), z + sin(g) * far);\n      slot.scale.setScalar(size * .55 * sin(PI\n        * min(1, a * .85 + .15)) * (.6 + .4 *\n        cos(i * 5.)));\n      slot.updateMatrix();\n      dust.setMatrixAt(n++, slot.matrix); }\n  }\n  dust.count = n;\n  dust.instanceMatrix.needsUpdate = true; }\n\n// ---- the camera: steps back as legs grow -\n// frame, pixels per meter, lead, height\nconst SHOT = [\n  [0, 345, .3, 0], [31, 325, .3, 0],\n  [60, 112, 1.2, 0], [61, 112, 1.5, 0],\n  [98, 112, 1.0, 0], [118, 205, .2, 0],\n  [152, 225, .1, 0], [158, 275, .1, 0],\n  [179, 290, .1, 0],\n  [180, 330, .3, 0], [194, 265, .5, 0],\n  [212, 262, .3, 0], [223, 290, .1, 0],\n  [224, 250, .3, 0], [245, 112, .8, 0],\n  [262, 122, .3, 0], [280, 198, -2, 0],\n  [306, 206, -2, 0], [317, 255, .1, 0],\n  [357, 285, .05, 0],\n];\nconst CUT = [0, GROW, GIANT, AGAIN,\n  LONGER];\nconst rail = []; // it follows a bit late\nfor (const now of track) {\n  const f = rail.length;\n  const x = midX(now.p) + now.slide +\n    row(SHOT, f)[2];\n  rail.push(CUT.includes(f) ? x :\n    mix(rail[f - 1], x, .38));\n}\n// and never lets the head touch the words\nconst zoom = track.map((now, f) => {\n  const p = now.p;\n  return min(row(SHOT, f)[1], 575 / (.32 +\n    max(p[5], p[7], p[9], p[11] - .1, p[13],\n      p[15] + .45))); });\nconst calm = zoom.map((_, f) => {\n  let s = 0, n = 0;\n  for (let k = f - 3; k < f + 4; k++) {\n    const cut = CUT.some((c) => c &&\n      (k < c) !== (f < c));\n    if (!zoom[k] || cut) continue;\n    s += zoom[k]; n++; }\n  return min(s / n, zoom[f]); });\nfunction follow(f) {\n  const s = calm[f], x = rail[f];\n  const ground = 1160; // its line on screen\n  let shake = 0;\n  for (const [t, , , many] of puffs)\n    if (many > 9 && f >= t && f < t + 14)\n      shake = 9 * exp(-(f - t) / 4) *\n        cos((f - t) * 2.2);\n  const far = 960 / s / Math.tan(PI * 12 /\n    180);\n  const y = (ground - 960 + shake) / s;\n  // low and close, to see the gap below it\n  const tip = .115 - .06 * part(f, STOP,\n    STOP + 14), side = .10;\n  eye.position.set(x + far * sin(side),\n    y + far * sin(tip), far * cos(tip) *\n    cos(side));\n  eye.lookAt(x, y, 0);\n  // far or near, the numbers stay readable\n  for (const g of boards)\n    g.scale.setScalar((58 + s * .05) / s /\n      .52);\n  scene.fog.near = far + 5;\n  scene.fog.far = far + 125;\n  const w = 620 / s + 1.5;\n  sun.target.position.set(x, 1, 0);\n  sun.position.copy(sun.target.position)\n    .addScaledVector(SUN, 30);\n  const c = sun.shadow.camera;\n  c.left = c.bottom = -w; c.right = c.top = w;\n  c.near = 5; c.far = 60;\n  c.updateProjectionMatrix();\n}\n\n// ---- words, clock, code ------------------\nconst sheet =\n  document.createElement('canvas');\nsheet.width = W; sheet.height = H;\nconst ink = sheet.getContext('2d');\nconst words = new THREE.CanvasTexture(sheet);\nwords.colorSpace = THREE.SRGBColorSpace;\nconst glass = new THREE.Scene().add(\n  new THREE.Mesh(\n    new THREE.PlaneGeometry(2, 2),\n    new THREE.MeshBasicMaterial({ map: words,\n      transparent: true, toneMapped: false,\n      depthTest: false })));\nconst front = new THREE.OrthographicCamera(\n  -1, 1, 1, -1, -1, 1);\nconst SAY = [\n  [0, 'I told it: go far. 3 seconds.'],\n  [GROW, 'so it grew its legs...'],\n  [GIANT, '...took giant steps...'],\n  [FALL, '...and fell.'],\n  [RULE, 'new rule: you fall, you get 0.'],\n  [AGAIN, 'so it ran on short legs.'],\n  [LONGER, 'then its legs grew again...'],\n  [STOP, 'time is up. still in the air.'],\n  [DROP + 2,\n    'write a rule it can\\u2019t cheat.'],\n];\nconst NAVY = '#16213f', GREEN = '#12a150';\nconst RED = '#ee2f3a';\nconst type = (s, x, y, font, color,\n  align = 'left', wide = 2000) => {\n  ink.font = font; ink.textAlign = align;\n  ink.fillStyle = color;\n  ink.fillText(s, x, y, wide); };\nconst box = (x, y, w, h, r, color) => {\n  ink.beginPath();\n  ink.roundRect(x, y, w, h, r);\n  ink.fillStyle = color; ink.fill(); };\nconst pop = (f, t, n = 5) => { // springy 0-1\n  const u = clamp((f - t) / n);\n  return 1 + 2.2 * (u - 1) ** 3 +\n    1.2 * (u - 1) ** 2; };\nconst about = (x, y, s, draw) => {\n  ink.save(); ink.translate(x, y);\n  ink.scale(s, s); ink.translate(-x, -y);\n  draw(); ink.restore(); };\nconst MONO = 'JetBrains Mono, monospace';\n// words of the code get an editor's colors\nconst TINT = { const: '#ff8fa3',\n  let: '#ff8fa3', if: '#ff8fa3',\n  score: '#8fd3ff', fell: '#ffd479',\n  how_far: '#ffd479' };\nfunction code(s, x, y, size) {\n  ink.font = `700 ${size}px ${MONO}`;\n  ink.textAlign = 'left';\n  const w = ink.measureText('0').width;\n  const note = s.indexOf('//');\n  let i = 0;\n  for (const part of s.split(/\\b/)) {\n    ink.fillStyle = note >= 0 && i >= note ?\n      '#8b93b5' : TINT[part] ||\n      (/^[\\d.]+$/.test(part) ? '#b6f09c' :\n        '#eef1ff');\n    ink.fillText(part, x + i * w, y);\n    i += part.length; }\n  return x + i * w; }\n\nconst LINES = ['let score = how_far;',\n  'if (fell) score = 0;'];\nlet how_far = 0, score = 0, tries = 0;\nfunction tell(f) {\n  const now = at(f);\n  ink.setTransform(U, 0, 0, U, 0, 0);\n  ink.clearRect(0, 0, 1080, 1920);\n  // what it did, in one line\n  const i = SAY.findLastIndex((k) =>\n    k[0] <= f);\n  const [t0, line] = SAY[i];\n  ink.font = '800 58px Inter, sans-serif';\n  const w = min(960,\n    ink.measureText(line).width + 72);\n  const big = i ? .8 + .2 * pop(f, t0) : 1;\n  about(540, 345, big, () => {\n    ink.shadowColor = 'rgba(16,30,70,.28)';\n    ink.shadowBlur = 26 * U;\n    ink.shadowOffsetY = 8 * U;\n    box(540 - w / 2, 292, w, 104, 30, '#fff');\n    ink.shadowColor = 'transparent';\n    type(line, 540, 364,\n      '800 58px Inter, sans-serif', NAVY,\n      'center', 900); });\n  // 3 seconds, running out\n  const t = min(TIME, now.t), over =\n    now.t >= TIME && !now.cast;\n  box(70, 424, 940, 22, 11,\n    'rgba(22,33,63,.30)');\n  box(70, 424, max(22, 940 * t / TIME), 22,\n    11, over ? RED : '#ffd23e');\n  // which try, how far\n  tries = now.tries;\n  // a new number every third frame\n  const old = at(f - f % 3);\n  const seen = old.cast ? now : old;\n  how_far = over ? judge(\n    midX(moment(now.dna, TIME)) -\n    start(now.dna), false, false) :\n    max(0, seen.far);\n  const zero = f >= ZERO && f < AGAIN;\n  score = judge(how_far, zero, zero);\n  ink.shadowColor = 'rgba(10,30,80,.45)';\n  ink.shadowBlur = 14 * U;\n  ink.shadowColor = 'transparent';\n  const dim = 'rgba(22,33,63,.58)';\n  const again = f >= AGAIN && f < LONGER;\n  box(60, 462, again ? 560 : 330, 128, 30,\n    dim);\n  type((again ? 'new rule, try ' : 'try ') +\n    tries.toLocaleString('en-US'), 88, 518,\n    '800 52px Inter, sans-serif', '#fff');\n  type(over ? 'time is up' :\n    `${(TIME - t).toFixed(1)} s left`, 88,\n    570, '700 44px Inter, sans-serif',\n    over ? '#ffe1e1' : '#eaf5ff');\n  const lock = f < GIANT ? 29 : zero ?\n    ZERO : f < AGAIN ? 122 :\n    f < LONGER ? DONE : STOP;\n  const done = over && f >= lock;\n  if (!now.cast) about(1005, 520,\n    done ? 1 + .22 * (1 - pop(f, lock, 7)) *\n    (f < lock + 7 ? 1 : 0) + 0 : 1, () => {\n    const s = zero ? '0 m' :\n      `${score.toFixed(1)} m`;\n    ink.font = '900 118px Inter, sans-serif';\n    const n = ink.measureText(s).width;\n    box(972 - n, 462, n + 48, 128, 30, !done ?\n      dim : zero ? RED : GREEN);\n    type(s, 996, 568,\n      '900 118px Inter, sans-serif', '#fff',\n      'right'); });\n  ink.shadowColor = 'transparent';\n  // the gap that saves it\n  const see = part(f, STOP + 8, STOP + 13) -\n    part(f, DROP - 2, DROP);\n  if (see > 0) {\n    eye.updateMatrixWorld();\n    const p = now.p, x = midX(p);\n    const gap = min(p[1], p[3], p[5], p[7]);\n    const [a, b] = [0, gap].map((y) => {\n      const v = V3(x, y, 0).project(eye);\n      return [540 + 540 * v.x,\n        960 - 960 * v.y]; });\n    ink.globalAlpha = see;\n    for (const y of [a[1], b[1]])\n      box(a[0] - 26, y - 4, 52, 8, 4, '#fff');\n    box(a[0] - 4, b[1], 8, a[1] - b[1], 4,\n      '#fff');\n    const mid = (a[1] + b[1]) / 2 + 6;\n    box(a[0] - 186, mid - 32, 160, 64, 18,\n      '#fff');\n    type(`${gap.toFixed(1)} m`, a[0] - 106,\n      mid + 17, '800 48px Inter, sans-serif',\n      NAVY, 'center');\n    ink.globalAlpha = 1; }\n  // the rules it lives by\n  const TOP = 1250, last = DROP + 9;\n  const line_y = (i) => TOP + 66 + 70 * i;\n  const tall = 104 + 70 * (part(f, RULE - 5,\n    RULE) + part(f, last - 5, last));\n  ink.shadowColor = 'rgba(16,20,50,.35)';\n  ink.shadowBlur = 30 * U;\n  box(60, TOP, 740, tall, 28,\n    'rgba(17,20,42,.94)');\n  ink.shadowColor = 'transparent';\n  const glow = (i, color) => box(60,\n    line_y(i) - 48, 740, 68, 14, color);\n  const rule = f >= RULE;\n  const hot = f >= RULE && f < AGAIN ? 1 -\n    part(f, AGAIN - 6, AGAIN) :\n    .8 * part(f, 196, 200) *\n    (1 - part(f, 207, 212));\n  if (rule) glow(1,\n    `rgba(255,86,96,${.10 + .32 * hot})`);\n  if (f >= STOP && f < DROP)\n    glow(0, 'rgba(38,190,110,.30)');\n  code(LINES[0], 96, line_y(0), 50);\n  if (rule) {\n    const n = floor((f - RULE + 1) * 1.4);\n    const end = code(LINES[1].slice(0, n), 96,\n      line_y(1), 50);\n    if (f < AGAIN && n < LINES[1].length)\n      box(end + 2, line_y(1) - 42, 24, 54, 3,\n        '#fff'); }\n  if (f >= last) { // your turn\n    const end = code('if (', 96, line_y(2),\n      50);\n    if ((f - last) % 12 < 8) box(end + 2,\n      line_y(2) - 42, 24, 54, 3, '#fff'); }\n  words.needsUpdate = true;\n}\n\nconst lens1 = new EffectComposer(gl,\n  new THREE.WebGLRenderTarget(W, H, {\n    type: THREE.HalfFloatType, samples: 4 }));\nlens1.addPass(new RenderPass(scene, eye));\nlens1.addPass(new OutputPass());\n\nexport function frame(f) {\n  pose(f);\n  kick(f);\n  follow(f);\n  tell(f);\n  lens1.render();\n  gl.autoClear = false;\n  gl.render(glass, front);\n  gl.autoClear = true;\n  return { tries, how_far, score };\n}\n";
+let n = 0;
+function calistir() { document.getElementById('v').srcdoc = SABLON + '<!-- ' + (n++) + ' -->'; }
+function geri() { document.getElementById('k').value = ILK; calistir(); }
+calistir();
+</script>
+<p class="alt">License: 0BSD (use it for anything). Keeping the first line is a kind request, not a condition.
+More: <a href="../">all programs</a>.</p>
+</body></html>

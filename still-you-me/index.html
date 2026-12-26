@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>new year, still you + me · in60lines</title>
+<style>
+body{background:#0b0a10;color:#d7dae2;font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:24px}
+h1{font-size:22px;margin:0 0 4px} .alt{color:#8a90a2;margin:0 0 18px}
+iframe{width:100%;max-width:400px;aspect-ratio:4/7.11;border:0;border-radius:10px;display:block;background:#0b0a10}
+textarea{width:100%;box-sizing:border-box;min-height:60vh;background:#14131c;color:#d7dae2;border:0;border-radius:8px;
+padding:16px;font:14px/1.45 "JetBrains Mono",Consolas,monospace;tab-size:2}
+button{background:#ffc45c;color:#0b0a10;border:0;border-radius:6px;padding:8px 16px;font-weight:600;cursor:pointer;
+margin:12px 8px 12px 0}
+code{color:#c3e88d} a{color:#82aaff}
+</style></head><body>
+<h1>new year, still you + me</h1>
+<p class="alt">862 lines of JavaScript (three.js) · <code>still_you_me.js</code> · running live below</p>
+<iframe id="v" title="the program, running"></iframe>
+<form class="n" id="adlar" onsubmit="adYaz(event)"><input name="ME" maxlength="14" autocomplete="off" placeholder="your name" aria-label="your name"><input name="YOU" maxlength="14" autocomplete="off" placeholder="their name" aria-label="their name"><button>Put us on the page</button></form>
+<p style="margin:0"><button onclick="adGonder(this)">Send it with these names</button></p>
+<style>.n{display:flex;flex-wrap:wrap;gap:8px;max-width:520px;margin:12px 0 0}.n input{flex:1 1 130px;min-width:0;background:#14131c;color:#d7dae2;border:1px solid #3a3850;border-radius:6px;padding:9px 12px;font-size:16px}.n button{flex:1 0 100%;margin:0;padding:11px 16px;font-size:16px}</style>
+<p><button onclick="calistir()">▶ Run</button><button onclick="geri()">Reset code</button>
+<button onclick="navigator.clipboard.writeText(document.getElementById('k').value);this.textContent='Copied'">Copy code</button></p>
+<p><b>Type your name and theirs: the two cursors play it with your names.</b></p>
+<p class="alt">This is the exact program from the reel. Change a number (try the ones in CAPITALS), press Run, and it
+redraws in your browser. Same seed, so the first run is the reel's picture.</p>
+<textarea id="k" spellcheck="false">// in60lines
+// Two cursors, one page, the last minute of
+// the year. The names go here:
+const ME = &#x27;me&#x27;;
+const YOU = &#x27;you&#x27;;
+
+import * as THREE from &#x27;three&#x27;;
+import { EffectComposer } from
+  &#x27;post/EffectComposer.js&#x27;;
+import { RenderPass } from
+  &#x27;post/RenderPass.js&#x27;;
+import { ShaderPass } from
+  &#x27;post/ShaderPass.js&#x27;;
+import { UnrealBloomPass } from
+  &#x27;post/UnrealBloomPass.js&#x27;;
+import { OutputPass } from
+  &#x27;post/OutputPass.js&#x27;;
+
+const { sin, cos, exp, sqrt, max, min, abs,
+  ceil, floor, random, hypot, PI } = Math;
+const clamp = (x) =&gt; min(1, max(0, x));
+const ease = (x) =&gt; { x = clamp(x);
+  return x * x * (3 - 2 * x); };
+const part = (f, a, b) =&gt;
+  ease((f - a) / (b - a));
+const mix = (a, b, k) =&gt; a + (b - a) * k;
+
+export const FRAMES = 237; // 7.9 s
+const MIDNIGHT = 165; // 5.5 s: the beat
+
+// ---- what they do to the page ----
+// line, text, first key, frames per key,
+// and when it is erased (from the end)
+const KEYS = [
+  [0, &#x27;new year,&#x27;, -99, 0],
+  [1, &#x27;new&#x27;, -1, 4, 84, 4], // pink
+  [2, &#x27;again?&#x27;, 45, 3, 123, 2], // blue
+  [1, &#x27;still&#x27;, 102, 3], // blue, softer
+];
+const PLUS = 147;
+
+// ---- the page, in pixels of 1080 x 1920 --
+const SIZE = 160, LEFT = 84;
+const BASE = [625, 860, 1095];
+const FONT = &#x27;800 150px Inter&#x27;, EM = 150;
+const pen = document.createElement(&#x27;canvas&#x27;)
+  .getContext(&#x27;2d&#x27;, {
+    willReadFrequently: true });
+const wide = (s, font = FONT) =&gt; {
+  pen.font = font;
+  return pen.measureText(s).width / EM; };
+
+// Any ink becomes a map of distances to its
+// own edge. One small picture then gives
+// sharp letters, bevels and soft shadows.
+const RIM = 42, sheets = {};
+function ink(text, font = FONT) {
+  const key = text + font;
+  if (sheets[key]) return sheets[key];
+  const w = ceil(wide(text, font) * EM) +
+    2 * RIM, h = ceil(EM * 1.1) + 2 * RIM;
+  pen.canvas.width = w;
+  pen.canvas.height = h;
+  pen.font = font;
+  if (text === &#x27;^&#x27;) arrow();
+  else pen.fillText(text, RIM, RIM +
+    EM * .8);
+  const a = pen.getImageData(0, 0, w, h)
+    .data;
+  const far = 1e6, n = w * h;
+  const out = new Float32Array(n);
+  const into = new Float32Array(n);
+  for (let i = 0; i &lt; n; i++) {
+    const v = a[4 * i + 3] / 255;
+    out[i] = v === 1 ? 0 : v === 0 ? far :
+      max(0, .5 - v) ** 2;
+    into[i] = v === 1 ? far : v === 0 ? 0 :
+      max(0, v - .5) ** 2; }
+  reach(out, w, h); reach(into, w, h);
+  const d = new Uint16Array(n);
+  for (let i = 0; i &lt; n; i++)
+    d[i] = THREE.DataUtils.toHalfFloat(
+      (sqrt(into[i]) - sqrt(out[i])) / EM);
+  const map = new THREE.DataTexture(d, w, h,
+    THREE.RedFormat, THREE.HalfFloatType);
+  map.minFilter = map.magFilter =
+    THREE.LinearFilter;
+  map.flipY = true; map.needsUpdate = true;
+  return sheets[key] = { map, w: w / EM,
+    h: h / EM };
+}
+function arrow() { // a mouse pointer
+  pen.beginPath();
+  for (const [x, y] of [[0, 0], [0, 92],
+    [24, 70], [66, 66]])
+    pen.lineTo(RIM + 12 + x, RIM + 12 + y);
+  pen.closePath();
+  pen.lineJoin = &#x27;round&#x27;;
+  pen.lineWidth = 18;
+  pen.fill(); pen.stroke();
+}
+// squared distance, one row at a time
+// (Felzenszwalb and Huttenlocher)
+function reach(g, w, h) {
+  const line = (at, step, n) =&gt; {
+    const q = Array.from({ length: n },
+      (_, i) =&gt; g[at + i * step]);
+    const v = [0], z = [-1e9];
+    for (let i = 1; i &lt; n; i++) {
+      let s; // where parabola i takes over
+      for (;;) { const k = v.at(-1);
+        s = (q[i] - q[k] + i * i - k * k) /
+          (i - k) / 2;
+        if (s &gt; z.at(-1)) break;
+        v.pop(); z.pop(); }
+      v.push(i); z.push(s); }
+    for (let i = 0, k = 0; i &lt; n; i++) {
+      while (z[k + 1] &lt; i) k++;
+      g[at + i * step] = q[v[k]] +
+        (i - v[k]) ** 2; } };
+  for (let x = 0; x &lt; w; x++) line(x, w, h);
+  for (let y = 0; y &lt; h; y++)
+    line(y * w, 1, w);
+}
+
+// ---- light and paint ----
+const rgb = (s) =&gt; new THREE.Color(s);
+const PINK = rgb(&#x27;#ff2470&#x27;);
+const BLUE = rgb(&#x27;#1268ff&#x27;);
+const SAD = rgb(&#x27;#5b4a5c&#x27;);
+const PAPER = rgb(&#x27;#f6f2ea&#x27;);
+const lamp = () =&gt; ({ value:
+  new THREE.Vector4(0, 0, 1, 0) });
+const uni = { pink: lamp(), blue: lamp(),
+  pinkC: { value: PINK.clone() },
+  blueC: { value: BLUE }, dawn: { value: 0 },
+  ring: lamp(), f: { value: 0 } };
+const LIT = `
+  uniform vec4 pink, blue, ring;
+  uniform vec3 pinkC, blueC;
+  uniform float dawn, f;
+  varying vec2 uv0; varying vec3 at;
+  float hash(vec2 p) { p = fract(p *
+    vec2(123.34, 456.21)); p += dot(p, p +
+    45.32); return fract(p.x * p.y); }
+  vec3 near(vec4 l, vec3 c, float r) {
+    vec2 d = (at.xy - l.xy) / r;
+    return c * l.w / (1. + dot(d, d) * 3.)
+      ; }
+  vec3 bump(vec3 paint, vec2 slope,
+    float gloss, float spill) {
+    vec3 n = normalize(vec3(-slope, 1.));
+    vec3 k = normalize(vec3(-.45, .8, .75));
+    vec3 c = paint * (.50 + .56 *
+      max(0., dot(n, k)));
+    for (int i = 0; i &lt; 2; i++) {
+      vec4 l = i == 0 ? pink : blue;
+      vec3 hue = i == 0 ? pinkC : blueC;
+      vec3 d = vec3(l.xy - at.xy, 120.);
+      float far = length(d) / 260.;
+      c += hue * l.w * max(0., dot(n,
+        d / length(d)) - .25) * spill /
+        (1. + far * far); }
+    vec3 h = normalize(k + vec3(0., 0., 1.));
+    return c + gloss * pow(max(0.,
+      dot(n, h)), 60.); }`;
+const VERT = `varying vec2 uv0;
+  varying vec3 at;
+  void main() { uv0 = uv;
+    vec4 w = modelMatrix * vec4(position,
+      1.); at = w.xyz;
+    gl_Position = projectionMatrix *
+      viewMatrix * w; }`;
+const paint = (body, own = {}, more = {}) =&gt;
+  new THREE.ShaderMaterial({
+    uniforms: { ...uni, ...own },
+    vertexShader: VERT, fragmentShader:
+      LIT + body, transparent: true,
+    depthTest: false, depthWrite: false,
+    ...more });
+const PLANE = new THREE.PlaneGeometry(1, 1);
+let layer = 0;
+const flat = (material, order, parent) =&gt; {
+  const m = new THREE.Mesh(PLANE, material);
+  m.renderOrder = order;
+  parent.add(m);
+  return m; };
+
+const world = new THREE.Scene();
+const sheet = new THREE.Group();
+world.add(sheet);
+// 1080 x 1920 page pixels -&gt; the scene
+const put = (m, x, y, z = 0) =&gt;
+  m.position.set(x - 540, 960 - y, z);
+
+// the night behind the page
+const sky = flat(paint(`void main() {
+  vec2 p = uv0;
+  vec3 c = mix(vec3(.0035, .0035, .010),
+    vec3(.010, .009, .026), p.y);
+  float a = sin(p.x * 5. + f * .012 +
+    sin(p.y * 4. + f * .017) * 1.3);
+  float b = sin(p.x * 3.4 - f * .010 + 2. +
+    sin(p.y * 5. - f * .013) * 1.5);
+  vec2 q = (p - vec2(.5, .58)) *
+    vec2(1., 1.5);
+  float halo = exp(-dot(q, q) * 4.2);
+  c += halo * (pinkC * (.5 + .5 * a) +
+    blueC * (.5 + .5 * b)) *
+    (.018 + .12 * dawn);
+  c += halo * dawn * .05 *
+    vec3(1., .45, .12);
+  c += (hash(p * 971. + f) - .5) * .0016;
+  gl_FragColor = vec4(c, 1.); }`), 0, world);
+sky.scale.set(2600, 3600, 1);
+sky.position.z = -500;
+
+// the page itself
+const PW = 996, PH = 1030, PY = 775;
+const page = flat(paint(`
+  float box(vec2 p, vec2 b, float r) {
+    vec2 q = abs(p) - b + r;
+    return length(max(q, 0.)) +
+      min(max(q.x, q.y), 0.) - r; }
+  void main() {
+    vec2 p = (uv0 - .5) * vec2(1236., 1270.);
+    vec2 half1 = vec2(${PW / 2}., ${PH / 2}.);
+    float d = box(p, half1, 46.);
+    float soft = box(p + vec2(0., 34.),
+      half1, 60.);
+    float shade = .75 * smoothstep(90., -50.,
+      soft);
+    vec3 c = mix(vec3(.0098, .0092, .0200),
+      vec3(.0180, .0168, .0350),
+      uv0.y);
+    c = mix(c, c * 1.7 + vec3(.012, .004,
+      .010), dawn);
+    c += near(pink, pinkC, 210.) * .30 +
+      near(blue, blueC, 210.) * .26;
+    // ruled lines, one under each row
+    float top = half1.y - p.y;
+    float row = mod(top - 388. + 117.5, 235.)
+      - 117.5;
+    float rule = smoothstep(1.6, .4,
+      abs(row)) * step(250., top) *
+      step(abs(p.x), half1.x - 44.);
+    c += rule * (vec3(.022, .022, .040) +
+      near(pink, pinkC, 260.) * .25 +
+      near(blue, blueC, 260.) * .25);
+    float bar = smoothstep(1.6, .4,
+      abs(top - 124.));
+    c += bar * vec3(.022, .022, .040);
+    c *= mix(1., .82, step(top, 124.));
+    // the beat runs through the paper
+    float r = length(at.xy - ring.xy);
+    float wave = exp(-pow((r - ring.z) /
+      (50. + ring.z * .12), 2.));
+    c += wave * ring.w * (pinkC * .5 +
+      vec3(1., .5, .2) * .35);
+    float rim = smoothstep(3.4, .6, abs(d +
+      1.8)) * (.35 + .65 * uv0.y);
+    c += rim * (vec3(.055, .053, .085) +
+      .10 * dawn * (pinkC + blueC));
+    c += (hash(p * .731 + f) - .5) * .0022;
+    float in1 = 1. - smoothstep(-.8, .8, d);
+    gl_FragColor = vec4(c * in1, mix(shade,
+      1., in1)); }`, {}, { premultipliedAlpha:
+    true }), 1, sheet);
+page.scale.set(1236, 1270, 1);
+put(page, 540, PY, -2);
+
+// ---- letters ----
+const SHADOW = `uniform sampler2D map;
+  uniform float show, blur;
+  void main() {
+    float d = texture2D(map, uv0).r;
+    float a = smoothstep(-blur, blur * .55,
+      d);
+    gl_FragColor = vec4(0., 0., .004,
+      a * show); }`;
+const LETTER = `uniform sampler2D map;
+  uniform vec3 tone; uniform vec2 px;
+  uniform float show;
+  void main() {
+    float d = texture2D(map, uv0).r;
+    vec2 e = 1.5 / px;
+    vec2 g = vec2(
+      texture2D(map, uv0 + vec2(e.x, 0.)).r -
+      texture2D(map, uv0 - vec2(e.x, 0.)).r,
+      texture2D(map, uv0 + vec2(0., e.y)).r -
+      texture2D(map, uv0 - vec2(0., e.y)).r)
+      * ${EM / 3}.;
+    float up = 1. - clamp(d / .05, 0., 1.);
+    vec3 c = bump(tone, -g * up * 1.5, .06,
+      .5);
+    float aa = max(.002,
+      fwidth(d) * .75);
+    gl_FragColor = vec4(c, show *
+      smoothstep(-aa, aa, d)); }`;
+function glyph(text, tone, parent, order,
+  font) {
+  const s = ink(text, font);
+  const own = { map: { value: s.map },
+    show: { value: 1 }, blur: { value: .13 },
+    tone: { value: tone }, px: { value:
+      new THREE.Vector2(s.w * EM, s.h * EM)
+    } };
+  const g = new THREE.Group();
+  const dark = flat(paint(SHADOW, own),
+    order - 10, g);
+  const face = flat(paint(LETTER, own),
+    order, g);
+  for (const m of [dark, face])
+    m.scale.set(s.w, s.h, 1);
+  dark.position.set(.02, -.055, 0);
+  parent.add(g);
+  g.own = own; g.dark = dark;
+  // from the pen&#x27;s start to the middle
+  g.dx = s.w / 2 - RIM / EM;
+  g.dy = s.h / 2 - RIM / EM - .8;
+  return g; }
+// x, y: where the pen stands on the line
+function place(g, x, y, size, pop = 1) {
+  g.scale.setScalar(size * pop);
+  put(g, x + g.dx * size, y + g.dy * size +
+    .27 * size * (1 - pop));
+}
+
+const letters = [];
+for (const [row, text, born, step, gone = 1e9,
+  back = 0] of KEYS)
+  [...text].forEach((c, i) =&gt; {
+    if (c === &#x27; &#x27;) return;
+    const end = text.length - 1 - i;
+    letters.push({ c, row, i, text,
+      x: LEFT + SIZE * wide(text.slice(0, i)),
+      born: born + i * step,
+      gone: gone + end * back,
+      g: glyph(c, PAPER, sheet, 30) }); });
+
+// ---- the two of them ----
+const PAD = .19, TALL = 1.2;
+function person(name, color, order) {
+  const s = ink(name);
+  const w = wide(name) + 2 * PAD;
+  const own = { map: { value: s.map },
+    paintC: { value: color.clone() },
+    box: { value: new THREE.Vector2(w, TALL)
+    }, word: { value: new THREE.Vector2(s.w,
+      s.h) }, drop: { value: 0 },
+    show: { value: 1 } };
+  const g = new THREE.Group();
+  const HEAD = `uniform sampler2D map;
+    uniform vec3 paintC; uniform vec2 box,
+      word; uniform float drop, show;
+    float pill(vec2 p, vec2 b) {
+      float r = .40;
+      vec2 q = abs(p) - b * .5 + r;
+      return r - length(max(q, 0.)) -
+        min(max(q.x, q.y), 0.); }`;
+  const dark = flat(paint(`${HEAD}
+    void main() {
+      vec2 p = (uv0 - .5) * (box + 1.);
+      float b = .16 + .35 * drop;
+      float d = pill(p, box);
+      gl_FragColor = vec4(0., 0., .004,
+        show * (.72 - .35 * drop) *
+        smoothstep(-b, b * .6, d)); }`, own),
+    order - 20, g);
+  const face = flat(paint(`${HEAD}
+    void main() {
+      vec2 p = (uv0 - .5) * (box + 1.);
+      float d = pill(p, box), h = .004;
+      vec2 g = vec2(pill(p + vec2(h, 0.),
+        box) - pill(p - vec2(h, 0.), box),
+        pill(p + vec2(0., h), box) -
+        pill(p - vec2(0., h), box)) / h / 2.;
+      float up = 1. - clamp(d / .17, 0., 1.);
+      vec3 body = paintC * (.86 + .30 *
+        smoothstep(-.6, .6, p.y));
+      vec3 c = bump(body, -g * up * up * 1.3,
+        .30, .0);
+      // a window reflected near the top
+      float shine = smoothstep(.05, .075, d)
+        * smoothstep(.155, .125, d) *
+        smoothstep(.1, .5, p.y);
+      c += shine * .16;
+      // the name, pressed into it
+      vec2 q = p / word + .5;
+      q.y += ${((EM * .55 - EM * .53) / EM)
+    .toFixed(3)} / word.y;
+      float t = texture2D(map, q).r;
+      if (q.x &lt; 0. || q.x &gt; 1. || q.y &lt; 0. ||
+        q.y &gt; 1.) t = -1.;
+      float low = texture2D(map, q +
+        vec2(-.012, .03) / word).r;
+      c *= 1. - .34 * smoothstep(-.05, .03,
+        low);
+      float aa = max(.002,
+        fwidth(t) * .75);
+      c = mix(c, vec3(1., .985, .96),
+        smoothstep(-aa, aa, t));
+      aa = max(.002, fwidth(d) * .75);
+      gl_FragColor = vec4(c, show *
+        smoothstep(-aa, aa, d)); }`, own),
+    order, g);
+  for (const m of [dark, face])
+    m.scale.set(w + 1, TALL + 1, 1);
+  sheet.add(g);
+  const tip = glyph(&#x27;^&#x27;, color.clone(),
+    sheet, order);
+  const bar = flat(paint(`uniform vec3 paintC;
+    uniform float show; void main() {
+    vec2 p = abs(uv0 - .5) * 2.;
+    float a = smoothstep(1., .5, p.x);
+    gl_FragColor = vec4(paintC * 1.25, a *
+      show * smoothstep(1., .97, p.y)); }`, {
+    paintC: own.paintC, show: { value: 0 } }),
+    order - 2, sheet);
+  return { g, w, own, tip, bar, dark, color };
+}
+const me = person(ME, PINK, 60);
+const you = person(YOU, BLUE, 50);
+
+// line three: you + me, always fits
+const GAP = .15, CROSS = wide(&#x27;+&#x27;);
+const FULL = you.w + me.w + CROSS + 2 * GAP;
+const K = min(1, 820 / (FULL * SIZE));
+const S3 = SIZE * K;
+const MID = BASE[2] - .27 * SIZE;
+const youX = LEFT + you.w * S3 / 2;
+const plusX = LEFT + (you.w + GAP) * S3;
+const meX = plusX + (CROSS + GAP + me.w / 2)
+  * S3;
+const plus = glyph(&#x27;+&#x27;, PAPER, sheet, 30);
+// line two: new me
+const newX = LEFT + SIZE * wide(&#x27;new &#x27;);
+const S2 = min(SIZE, (950 - newX) / me.w);
+const newMe = newX + me.w * S2 / 2;
+const TAG = 74; // letters on a small tag
+
+// a value that moves from key to key
+function track(f, keys) {
+  let [t0, v] = keys[0];
+  for (const [t, to, how = ease] of keys) {
+    if (f &gt;= t) { t0 = t; v = to; continue; }
+    return mix(v, to, how((f - t0) /
+      (t - t0))); }
+  return v; }
+const out = (x) =&gt; 1 - (1 - x) ** 3;
+const over = (x) =&gt; 1 + 2.7 * (x - 1) ** 3 +
+  1.7 * (x - 1) ** 2;
+const line = (x) =&gt; x;
+const hop = (f, a, b, high) =&gt; f &gt; a &amp;&amp; f &lt; b
+  ? high * 4 * (f - a) * (b - f) /
+    (b - a) ** 2 : 0;
+// squash that rings out after a landing
+const land = (f, at, deep, slow = 5) =&gt;
+  f &lt; at ? 0 : deep * exp(-(f - at) / slow) *
+    cos((f - at) * .95);
+
+// the end of a row, as typed so far
+function caret(f, text, row) {
+  let x = LEFT;
+  for (const l of letters)
+    if (l.text === text &amp;&amp; l.row === row &amp;&amp;
+      f &gt;= l.born &amp;&amp; f &lt; l.gone)
+      x = max(x, LEFT + SIZE * wide(
+        text.slice(0, l.i + 1)) + 6);
+  return x; }
+// a small tag hangs from its pointer
+const hang = (p, x, y, side = 0) =&gt; ({ x: x +
+  mix(34, 66, side) + p.w * TAG / 2, y: y +
+  mix(46, -58, side) + TALL * TAG / 2 });
+
+function pink(f) {
+  const s = { size: TAG, rot: 0, sq: 0,
+    lift: 0, sad: 0, tip: 1, bar: 0 };
+  const write = caret(f, &#x27;new&#x27;, 1) +
+    (f &lt; 84 ? part(f, 8, 12) * 40 : 0);
+  const from = hang(me, write + 95 *
+    part(f, 60, 62), BASE[1] + 8,
+    part(f, 60, 62));
+  s.px = write; s.py = BASE[1] + 8;
+  s.barX = write; s.row = 1;
+  s.bar = f &lt; 14 || f &gt; 82 &amp;&amp; f &lt; 97 ? 1 : 0;
+  const word = BASE[1] - .27 * SIZE;
+  // 1: its own name jumps into the line
+  const k = part(f, 14, 24);
+  s.x = mix(from.x, newMe, k);
+  s.y = mix(from.y, word, k) -
+    hop(f, 14, 25, 96) - hop(f, 25, 35, 52) -
+    hop(f, 35, 42, 20);
+  s.size = track(f, [[14, TAG], [25, S2,
+    over]]);
+  s.sq = land(f, 25, .20, 3) + land(f, 35,
+    .12, 3) + land(f, 42, .06, 3);
+  s.tip = 1 - part(f, 13, 17);
+  // 2: &quot;again?&quot; and all the air goes out
+  s.sad = part(f, 62, 80);
+  s.rot = -.13 * part(f, 64, 76);
+  s.sq += .16 * part(f, 66, 78);
+  s.y += 16 * part(f, 66, 78);
+  // 3: takes it back, sits down over there
+  const b = part(f, 78, 85);
+  if (b &gt; 0) {
+    s.x = mix(s.x, from.x, b);
+    s.y = mix(s.y, from.y, b);
+    s.size = mix(s.size, TAG, b);
+    s.rot *= 1 - b; s.sq *= 1 - b;
+    s.tip = b; }
+  const c = part(f, 95, 108);
+  const seat = BASE[1] - TALL * TAG / 2 - 4;
+  if (c &gt; 0) {
+    s.x = mix(s.x, 838, c);
+    s.y = mix(s.y, seat, c);
+    s.rot = -.30 * c;
+    s.tip = 1 - part(f, 96, 101); }
+  // 4: s-t-i-l-l. wait.
+  const ear = part(f, 111, 122);
+  s.rot *= 1 - .75 * ear -
+    .25 * part(f, 138, 146);
+  s.y -= hop(f, 113, 121, 14) +
+    hop(f, 139, 147, 26);
+  s.sad -= .45 * ear + .55 *
+    part(f, 136, 148);
+  s.sq += .34 * part(f, 147, 154) *
+    (1 - part(f, 154, 156));
+  // 5: jump
+  const j = clamp((f - 155) / 10);
+  if (j &gt; 0) {
+    s.x = mix(838, meX, j);
+    s.y = mix(seat, MID, j * j) -
+      330 * 4 * j * (1 - j);
+    s.size = mix(TAG, S3, out(j));
+    s.lift = 4 * j * (1 - j);
+    s.rot = -.45 * sin(j * PI) * (1 - j) +
+      .30 * sin(j * PI);
+    s.sq = j &lt; 1 ? -.20 * sin(j * PI) :
+      land(f, MIDNIGHT, .34, 5); }
+  return s; }
+
+function blue(f) {
+  const s = { size: TAG, rot: 0, sq: 0,
+    lift: 0, sad: 0, tip: 1, bar: 0 };
+  const three = caret(f, &#x27;again?&#x27;, 2);
+  const two = caret(f, &#x27;still&#x27;, 1);
+  const low = BASE[2] + 8, mid = BASE[1] + 8;
+  // in from the right, on a curve
+  const k = out(clamp((f - 10) / 31));
+  let x = mix(1240, three, k);
+  let y = mix(1000, low, k) - 250 *
+    sin(k * PI) * (1 - k * .5);
+  s.rot = -.25 * sin(k * PI);
+  s.bar = f &gt; 40 &amp;&amp; f &lt; 86 || f &gt; 100 &amp;&amp;
+    f &lt; 118 || f &gt; 121 &amp;&amp; f &lt; 137 ? 1 : 0;
+  s.barX = three; s.row = 2;
+  // proud of that one
+  s.rot += .16 * sin((f - 61) * .75) *
+    part(f, 60, 63) * (1 - part(f, 68, 78));
+  // oh. no, wait
+  const a = part(f, 80, 91);
+  x = mix(x, 655, a);
+  y = mix(y, 925, a);
+  const b = part(f, 95, 101);
+  x = mix(x, two, b); y = mix(y, mid, b);
+  if (f &gt;= 100 &amp;&amp; f &lt; 118) {
+    s.barX = two; s.row = 1; }
+  const c = part(f, 116, 122);
+  x = mix(x, three, c); y = mix(y, low, c);
+  s.px = x; s.py = y;
+  const at = hang(you, x, y,
+    part(f, 88, 98) * (1 - c));
+  // now it is a word as well
+  const w = part(f, 137, 146);
+  s.x = mix(at.x, youX, w);
+  s.y = mix(at.y, MID, w) -
+    hop(f, 137, 147, 90) -
+    hop(f, 147, 154, 26);
+  s.size = track(f, [[137, TAG], [147, S3,
+    over]]);
+  s.sq = land(f, 147, .18, 3) +
+    land(f, 154, .08, 3);
+  s.tip = 1 - part(f, 136, 140);
+  // sees it coming
+  s.rot += .07 * part(f, 157, 163) *
+    (1 - part(f, 165, 168));
+  s.y -= hop(f, 166, 176, 44);
+  s.sq += land(f, 176, .12, 3);
+  return s; }
+
+// the end: they lean on each other
+function lean(f, s, side) {
+  const k = track(f, [[180, 0], [194, 1,
+    over]]);
+  const sway = sin((f - 194) * .09) *
+    part(f, 194, 206);
+  s.rot -= side * .075 * k + .010 * sway;
+  s.x += side * 11 * K * k;
+  s.y -= 2 * sway; }
+
+function show(p, s, f) {
+  const { g, own, tip, bar } = p;
+  const wx = 1 + s.sq * .55, wy = 1 - s.sq;
+  g.scale.set(s.size * wx, s.size * wy, 1);
+  g.rotation.z = s.rot;
+  put(g, s.x, s.y + s.size * TALL * .5 *
+    (1 - wy), 460 * s.lift);
+  own.paintC.value.copy(p.color)
+    .lerp(SAD, .66 * s.sad);
+  own.drop.value = s.lift;
+  p.dark.position.set(.03 - .1 * s.lift,
+    -.09 - 1.1 * s.lift, 0);
+  tip.visible = s.tip &gt; .01;
+  tip.own.tone.value.copy(own.paintC.value);
+  place(tip, s.px, s.py + 44, 52 * 1.1,
+    max(.01, s.tip));
+  bar.material.uniforms.show.value = s.bar *
+    (f % 20 &lt; 13 || s.busy ? 1 : .15);
+  bar.scale.set(9, SIZE * 1.06, 1);
+  put(bar, s.barX + 3, BASE[s.row] -
+    .30 * SIZE); }
+
+// ---- the bar on top ----
+const SMALL = &#x27;600 150px Inter&#x27;, BAR = 54;
+const DIM = rgb(&#x27;#b9bbd0&#x27;), GOLD =
+  rgb(&#x27;#ffd58a&#x27;);
+const top1 = [];
+function label(text, x, tone, right) {
+  const w = wide(text, SMALL) * BAR;
+  const g = glyph(text, tone.clone(), sheet,
+    31, SMALL);
+  const l = { g, x: right ? x - w : x, w };
+  top1.push(l); return l; }
+label(&#x27;2027.txt&#x27;, LEFT, DIM);
+const clock = {}; // every reading, ready
+const EDGE = 996, SPOT = BAR *
+  wide(&#x27;0&#x27;, SMALL);
+function reading(hour, day, tone) {
+  const all = [];
+  let x = EDGE;
+  for (const c of [...hour].reverse()) {
+    const w = c === &#x27;:&#x27; ? BAR *
+      wide(&#x27;:&#x27;, SMALL) : SPOT;
+    x -= w;
+    all.push(label(c, x + (w - BAR *
+      wide(c, SMALL)) / 2, tone)); }
+  all.push(label(day, x - 34, tone, true));
+  return all; }
+clock.old = reading(&#x27;11:59&#x27;, &#x27;Dec 31&#x27;, DIM);
+clock.new = reading(&#x27;12:00&#x27;, &#x27;Jan 1&#x27;, GOLD);
+let time = &#x27;&#x27;;
+function tick(f) {
+  time = f &lt; MIDNIGHT ? &#x27;11:59&#x27; : &#x27;12:00&#x27;;
+  for (const l of top1) place(l.g, l.x, 348,
+    BAR);
+  const k = part(f, MIDNIGHT - 2,
+    MIDNIGHT + 3);
+  for (const l of clock.old) {
+    l.g.own.show.value = 1 - clamp(2.2 * k);
+    place(l.g, l.x, 348 - 40 * k, BAR); }
+  for (const l of clock.new) {
+    l.g.own.show.value = clamp(2.2 * k -
+      1.2);
+    place(l.g, l.x, 388 - 40 * k, BAR, 1 +
+      .16 * hop(f, 169, 181, 1)); } }
+
+// ---- confetti, thrown from behind them --
+const MANY = 460, FLOOR = 1352;
+const HUES = [&#x27;#ff3f86&#x27;, &#x27;#ff86b4&#x27;, &#x27;#2f86ff&#x27;,
+  &#x27;#6fc0ff&#x27;, &#x27;#ffb02e&#x27;, &#x27;#a066ff&#x27;].map(rgb);
+const bits = [];
+for (let i = 0; i &lt; MANY; i++) {
+  const a = PI * (.5 + 1.25 * (random() -
+    .5)), v = 700 + 2300 * random() ** .8;
+  const left = i % 3 === 0;
+  const b = { x: left ? youX : meX,
+    y: MID, vx: v * cos(a) * .82,
+    vy: -v * sin(a), drag: 2.6 + 1.6 *
+      random(), sink: 330 + 260 * random(),
+    size: 13 + 13 * random(), long: 1 +
+      1.1 * random(), hue: HUES[i % 6],
+    spin: (random() - .5) * 13, flip: 6 + 9 *
+      random(), turn: 6.3 * random(),
+    late: random() * .05, rest: FLOOR + 24 +
+      440 * random() ** 1.4 };
+  // when does it reach the floor?
+  let lo = 0, hi = 9;
+  for (let k = 0; k &lt; 24; k++) {
+    const m = (lo + hi) / 2;
+    if (fly(b, m)[1] &lt; b.rest) lo = m;
+    else hi = m; }
+  b.down = hi; bits.push(b); }
+function fly(b, t) {
+  const e = (1 - exp(-b.drag * t)) / b.drag;
+  return [b.x + b.vx * e + 26 * sin(b.turn +
+    t * 3.1) * min(1, t), b.y + b.vy * e +
+    b.sink * (t - e) * 1.35]; }
+const HEAP = { side: THREE.DoubleSide,
+  transparent: true, depthTest: false,
+  depthWrite: false };
+const heap = () =&gt; {
+  const m = new THREE.InstancedMesh(PLANE,
+    new THREE.MeshBasicMaterial(HEAP), MANY);
+  m.frustumCulled = false;
+  m.renderOrder = 25;
+  return m; };
+const air = heap(), ground = heap();
+world.add(air);
+const lower = new THREE.Scene().add(ground);
+const dummy = new THREE.Object3D();
+const tone = new THREE.Color();
+function confetti(f) {
+  const t = (f - MIDNIGHT) / 30;
+  bits.forEach((b, i) =&gt; {
+    const u = min(t - b.late, b.down);
+    const [x, y] = fly(b, max(0, u));
+    const lies = u &gt;= b.down;
+    const roll = b.turn + b.flip * u;
+    const low = part(y, 1250, b.rest);
+    put(dummy, x, y);
+    dummy.rotation.set(lies ? 1.15 : roll,
+      0, b.turn + b.spin * u);
+    dummy.scale.set(b.size, b.size * b.long,
+      1).multiplyScalar(u &gt; 0 ? .7 + .3 *
+      clamp(u * 9) : 0);
+    dummy.updateMatrix();
+    tone.copy(b.hue).multiplyScalar((.42 +
+      .62 * abs(cos(lies ? .9 : roll))) *
+      (1 - .45 * low));
+    const down = y &gt; FLOOR;
+    for (const m of [air, ground]) {
+      m.setColorAt(i, tone);
+      if (down === (m === ground))
+        m.setMatrixAt(i, dummy.matrix);
+      else m.setMatrixAt(i, NONE); } });
+  for (const m of [air, ground]) {
+    m.instanceMatrix.needsUpdate = true;
+    m.instanceColor.needsUpdate = true; } }
+const NONE = new THREE.Matrix4()
+  .makeScale(0, 0, 0);
+
+// ---- camera, floor, film ----
+const W = innerWidth, H = innerHeight;
+const gl = new THREE.WebGLRenderer(
+  { antialias: false });
+gl.setSize(W, H);
+document.body.append(gl.domElement);
+const eye = new THREE.PerspectiveCamera(
+  2 * Math.atan(960 / 2600) * 180 / PI,
+  9 / 16, 100, 6000);
+eye.position.z = 2600;
+if (W / H &lt; 9 / 16) eye.zoom = W / H * 16/9;
+eye.aspect = W / H;
+eye.updateProjectionMatrix();
+const film = new EffectComposer(gl,
+  new THREE.WebGLRenderTarget(W, H, {
+    type: THREE.HalfFloatType, samples: 4 }));
+film.addPass(new RenderPass(world, eye));
+// a dark polished table under the page
+const table = new ShaderPass(
+  new THREE.ShaderMaterial({ uniforms: {
+    tDiffuse: { value: null }, f: uni.f },
+  vertexShader: `varying vec2 v;
+    void main() { v = uv; gl_Position =
+      vec4(position.xy, 0., 1.); }`,
+  fragmentShader: `varying vec2 v;
+  uniform sampler2D tDiffuse;
+  uniform float f;
+  float hash(vec2 p) { p = fract(p *
+    vec2(123.34, 456.21)); p += dot(p, p +
+    45.32); return fract(p.x * p.y); }
+  void main() {
+    float edge = 1. - ${FLOOR}. / 1920.;
+    vec3 c = texture2D(tDiffuse, v).rgb;
+    if (v.y &lt; edge) {
+      float d = edge - v.y;
+      vec3 s = vec3(0.);
+      float r = hash(v * 913. + f);
+      for (int i = 0; i &lt; 16; i++) {
+        float a = float(i) + r;
+        vec2 o = vec2(sin(a * 2.4),
+          cos(a * 2.4)) * sqrt(a / 16.) *
+          (.003 + d * .16);
+        vec2 q = vec2(v.x + o.x * 1.2,
+          edge + d * 1.12 + abs(o.y));
+        s += min(texture2D(tDiffuse, q).rgb,
+          vec3(1.)); }
+      c = vec3(.0032, .0031, .0075) + s / 16.
+        * (.42 * exp(-d * 6.5));
+    }
+    gl_FragColor = vec4(c, 1.); }` }));
+film.addPass(table);
+const near = new RenderPass(lower, eye);
+near.clear = false;
+film.addPass(near);
+film.addPass(new UnrealBloomPass(
+  new THREE.Vector2(W, H), .16, .5, .9));
+film.addPass(new OutputPass());
+
+function type(f) {
+  const u = f - MIDNIGHT;
+  for (const l of letters) {
+    const on = f &gt;= l.born &amp;&amp; f &lt; l.gone + 3;
+    l.g.visible = on;
+    if (!on) continue;
+    const pop = l.born &lt; 0 ? 1 : over(clamp(
+      (f - l.born + 1) / 5));
+    const bye = clamp((f - l.gone + 1) / 4);
+    const x = l.x, y = BASE[l.row];
+    // the landing travels through the text
+    const r = hypot(x - meX, y - MID);
+    const w = u - r / 95;
+    const wave = w &gt; 0 ? 34 * exp(-r / 900) *
+      sin(w * .55) * exp(-w / 5) : 0;
+    l.g.own.show.value = 1 - bye;
+    place(l.g, x, y - wave, SIZE,
+      max(.05, pop * (1 - .5 * bye))); }
+  plus.visible = f &gt;= PLUS;
+  const pop = over(clamp((f - PLUS + 1) / 7));
+  place(plus, plusX, BASE[2] - .27 * SIZE +
+    .27 * S3 - hop(f, 166, 175, 30), S3,
+    max(.05, pop)); }
+
+// a blow to the page: it swings, then rests
+function shake(f) {
+  const u = f - MIDNIGHT;
+  const kick = u &lt; 0 ? 0 : exp(-u / 6) *
+    cos(u * .85);
+  const k = part(f, 0, 150);
+  sheet.rotation.set(-.035 + .035 * k +
+    .085 * kick, -.10 + .10 * k - .05 * kick,
+    -.012 * kick);
+  sheet.position.set(5 * kick, -22 * kick,
+    -50 * kick);
+  eye.position.y = 0;
+  uni.ring.value.set(meX - 540, 960 - MID,
+    max(0, u) * 62, u &lt; 0 ? 0 : .30 *
+    exp(-u / 9)); }
+
+function glow(u, s, power) {
+  u.value.set(s.x - 540, 960 - s.y, 1,
+    power * (.35 + .65 * s.size / SIZE)); }
+
+export function frame(f) {
+  const a = pink(f), b = blue(f);
+  lean(f, a, -1); lean(f, b, 1);
+  shake(f); type(f); tick(f);
+  show(me, a, f); show(you, b, f);
+  uni.f.value = f;
+  uni.dawn.value = part(f, MIDNIGHT,
+    MIDNIGHT + 24);
+  uni.pinkC.value.copy(me.own.paintC.value);
+  const lit = 1 + .5 * uni.dawn.value;
+  glow(uni.pink, a, (1 - .6 * a.sad) * lit);
+  // the page warms up while blue makes up
+  glow(uni.blue, b, lit + 1.1 * part(f, 88,
+    104) * (1 - part(f, 137, 147)));
+  confetti(f);
+  film.render();
+  return { time };
+}
+</textarea>
+<script>
+const SABLON = "<!DOCTYPE html><html><head><meta charset=\"utf-8\">\n<style>html,body{margin:0;height:100%;background:#0b0a10;overflow:hidden}canvas{display:block}\n#h{position:fixed;left:8px;bottom:8px;color:#ff8a8a;font:12px monospace;white-space:pre-wrap}\n#b{position:fixed;inset:0;display:grid;place-items:center;color:#8a90a2;font:15px system-ui,sans-serif}<\/style>\n<style>@font-face{font-family:Inter;font-weight:100 900;src:url('https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5/files/inter-latin-wght-normal.woff2')}<\/style>\n<style>@font-face{font-family:Inter;font-weight:100 900;src:url('https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5/files/inter-latin-ext-wght-normal.woff2');unicode-range:U+0100-02BA,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20C0,U+2C60-2C7F,U+A720-A7FF}<\/style>\n<script type=\"importmap\">{\"imports\": {\"three\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js\", \"three/addons/\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/\", \"post/\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/postprocessing/\"}}<\/script>\n<script>(function(){let s=60>>>0;Math.random=function(){s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);\nt=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}})();<\/script>\n<script type=\"module\">\ntry {\n  const kod = parent.document.getElementById('k').value;\n  if (kod.includes('px Inter')) await Promise.race([document.fonts.load('900 100px Inter', kod), new Promise((r) => setTimeout(r, 3000))]).catch(() => 0);\n  const m = await import(URL.createObjectURL(new Blob([kod], {type: 'text/javascript'})));\n  let f = 0, t0 = null;                       // 30 kare/sn: reelle ayn\u0131 h\u0131z\n  const adim = (t) => {\n    if (t0 === null) t0 = t;\n    let n = 0;                                // yava\u015f telefonda yeti\u015fmeye \u00e7al\u0131\u015f\u0131p donmas\u0131n: yava\u015f ama ak\u0131c\u0131\n    while (f < m.FRAMES && f <= (t - t0) * 0.03 && n++ < 2) { m.frame(f); f++; }\n    if (f <= (t - t0) * 0.03) t0 = t - f / 0.03;\n    if (f < m.FRAMES) requestAnimationFrame(adim);\n    document.getElementById('b')?.remove();   // ilk kare \u00e7izildi (a\u011f\u0131r sahne telefonda saniyelerce kurulur)\n  };\n  requestAnimationFrame(adim);\n  // kod sayfas\u0131n\u0131n s\u00fcrg\u00fcleri (reel.json `surgu`): program\u0131n d\u0131\u015fa a\u00e7t\u0131\u011f\u0131 i\u015flevi \u00e7a\u011f\u0131r\u0131r, son kareyi yeniden \u00e7izer\n  addEventListener('message', (e) => {\n    const d = e.data;\n    if (!d || typeof m[d.islev] !== 'function') return;\n    m[d.islev](...d.args);\n    if (f >= m.FRAMES) m.frame(m.FRAMES - 1);\n  });\n} catch (e) { document.getElementById('b')?.remove();\n  document.body.insertAdjacentHTML('beforeend', '<div id=h><\/div>'); h.textContent = String(e); }\n<\/script><\/head><body><div id=\"b\">building the scene\u2026<\/div><\/body><\/html>", ILK = "// in60lines\n// Two cursors, one page, the last minute of\n// the year. The names go here:\nconst ME = 'me';\nconst YOU = 'you';\n\nimport * as THREE from 'three';\nimport { EffectComposer } from\n  'post/EffectComposer.js';\nimport { RenderPass } from\n  'post/RenderPass.js';\nimport { ShaderPass } from\n  'post/ShaderPass.js';\nimport { UnrealBloomPass } from\n  'post/UnrealBloomPass.js';\nimport { OutputPass } from\n  'post/OutputPass.js';\n\nconst { sin, cos, exp, sqrt, max, min, abs,\n  ceil, floor, random, hypot, PI } = Math;\nconst clamp = (x) => min(1, max(0, x));\nconst ease = (x) => { x = clamp(x);\n  return x * x * (3 - 2 * x); };\nconst part = (f, a, b) =>\n  ease((f - a) / (b - a));\nconst mix = (a, b, k) => a + (b - a) * k;\n\nexport const FRAMES = 237; // 7.9 s\nconst MIDNIGHT = 165; // 5.5 s: the beat\n\n// ---- what they do to the page ----\n// line, text, first key, frames per key,\n// and when it is erased (from the end)\nconst KEYS = [\n  [0, 'new year,', -99, 0],\n  [1, 'new', -1, 4, 84, 4], // pink\n  [2, 'again?', 45, 3, 123, 2], // blue\n  [1, 'still', 102, 3], // blue, softer\n];\nconst PLUS = 147;\n\n// ---- the page, in pixels of 1080 x 1920 --\nconst SIZE = 160, LEFT = 84;\nconst BASE = [625, 860, 1095];\nconst FONT = '800 150px Inter', EM = 150;\nconst pen = document.createElement('canvas')\n  .getContext('2d', {\n    willReadFrequently: true });\nconst wide = (s, font = FONT) => {\n  pen.font = font;\n  return pen.measureText(s).width / EM; };\n\n// Any ink becomes a map of distances to its\n// own edge. One small picture then gives\n// sharp letters, bevels and soft shadows.\nconst RIM = 42, sheets = {};\nfunction ink(text, font = FONT) {\n  const key = text + font;\n  if (sheets[key]) return sheets[key];\n  const w = ceil(wide(text, font) * EM) +\n    2 * RIM, h = ceil(EM * 1.1) + 2 * RIM;\n  pen.canvas.width = w;\n  pen.canvas.height = h;\n  pen.font = font;\n  if (text === '^') arrow();\n  else pen.fillText(text, RIM, RIM +\n    EM * .8);\n  const a = pen.getImageData(0, 0, w, h)\n    .data;\n  const far = 1e6, n = w * h;\n  const out = new Float32Array(n);\n  const into = new Float32Array(n);\n  for (let i = 0; i < n; i++) {\n    const v = a[4 * i + 3] / 255;\n    out[i] = v === 1 ? 0 : v === 0 ? far :\n      max(0, .5 - v) ** 2;\n    into[i] = v === 1 ? far : v === 0 ? 0 :\n      max(0, v - .5) ** 2; }\n  reach(out, w, h); reach(into, w, h);\n  const d = new Uint16Array(n);\n  for (let i = 0; i < n; i++)\n    d[i] = THREE.DataUtils.toHalfFloat(\n      (sqrt(into[i]) - sqrt(out[i])) / EM);\n  const map = new THREE.DataTexture(d, w, h,\n    THREE.RedFormat, THREE.HalfFloatType);\n  map.minFilter = map.magFilter =\n    THREE.LinearFilter;\n  map.flipY = true; map.needsUpdate = true;\n  return sheets[key] = { map, w: w / EM,\n    h: h / EM };\n}\nfunction arrow() { // a mouse pointer\n  pen.beginPath();\n  for (const [x, y] of [[0, 0], [0, 92],\n    [24, 70], [66, 66]])\n    pen.lineTo(RIM + 12 + x, RIM + 12 + y);\n  pen.closePath();\n  pen.lineJoin = 'round';\n  pen.lineWidth = 18;\n  pen.fill(); pen.stroke();\n}\n// squared distance, one row at a time\n// (Felzenszwalb and Huttenlocher)\nfunction reach(g, w, h) {\n  const line = (at, step, n) => {\n    const q = Array.from({ length: n },\n      (_, i) => g[at + i * step]);\n    const v = [0], z = [-1e9];\n    for (let i = 1; i < n; i++) {\n      let s; // where parabola i takes over\n      for (;;) { const k = v.at(-1);\n        s = (q[i] - q[k] + i * i - k * k) /\n          (i - k) / 2;\n        if (s > z.at(-1)) break;\n        v.pop(); z.pop(); }\n      v.push(i); z.push(s); }\n    for (let i = 0, k = 0; i < n; i++) {\n      while (z[k + 1] < i) k++;\n      g[at + i * step] = q[v[k]] +\n        (i - v[k]) ** 2; } };\n  for (let x = 0; x < w; x++) line(x, w, h);\n  for (let y = 0; y < h; y++)\n    line(y * w, 1, w);\n}\n\n// ---- light and paint ----\nconst rgb = (s) => new THREE.Color(s);\nconst PINK = rgb('#ff2470');\nconst BLUE = rgb('#1268ff');\nconst SAD = rgb('#5b4a5c');\nconst PAPER = rgb('#f6f2ea');\nconst lamp = () => ({ value:\n  new THREE.Vector4(0, 0, 1, 0) });\nconst uni = { pink: lamp(), blue: lamp(),\n  pinkC: { value: PINK.clone() },\n  blueC: { value: BLUE }, dawn: { value: 0 },\n  ring: lamp(), f: { value: 0 } };\nconst LIT = `\n  uniform vec4 pink, blue, ring;\n  uniform vec3 pinkC, blueC;\n  uniform float dawn, f;\n  varying vec2 uv0; varying vec3 at;\n  float hash(vec2 p) { p = fract(p *\n    vec2(123.34, 456.21)); p += dot(p, p +\n    45.32); return fract(p.x * p.y); }\n  vec3 near(vec4 l, vec3 c, float r) {\n    vec2 d = (at.xy - l.xy) / r;\n    return c * l.w / (1. + dot(d, d) * 3.)\n      ; }\n  vec3 bump(vec3 paint, vec2 slope,\n    float gloss, float spill) {\n    vec3 n = normalize(vec3(-slope, 1.));\n    vec3 k = normalize(vec3(-.45, .8, .75));\n    vec3 c = paint * (.50 + .56 *\n      max(0., dot(n, k)));\n    for (int i = 0; i < 2; i++) {\n      vec4 l = i == 0 ? pink : blue;\n      vec3 hue = i == 0 ? pinkC : blueC;\n      vec3 d = vec3(l.xy - at.xy, 120.);\n      float far = length(d) / 260.;\n      c += hue * l.w * max(0., dot(n,\n        d / length(d)) - .25) * spill /\n        (1. + far * far); }\n    vec3 h = normalize(k + vec3(0., 0., 1.));\n    return c + gloss * pow(max(0.,\n      dot(n, h)), 60.); }`;\nconst VERT = `varying vec2 uv0;\n  varying vec3 at;\n  void main() { uv0 = uv;\n    vec4 w = modelMatrix * vec4(position,\n      1.); at = w.xyz;\n    gl_Position = projectionMatrix *\n      viewMatrix * w; }`;\nconst paint = (body, own = {}, more = {}) =>\n  new THREE.ShaderMaterial({\n    uniforms: { ...uni, ...own },\n    vertexShader: VERT, fragmentShader:\n      LIT + body, transparent: true,\n    depthTest: false, depthWrite: false,\n    ...more });\nconst PLANE = new THREE.PlaneGeometry(1, 1);\nlet layer = 0;\nconst flat = (material, order, parent) => {\n  const m = new THREE.Mesh(PLANE, material);\n  m.renderOrder = order;\n  parent.add(m);\n  return m; };\n\nconst world = new THREE.Scene();\nconst sheet = new THREE.Group();\nworld.add(sheet);\n// 1080 x 1920 page pixels -> the scene\nconst put = (m, x, y, z = 0) =>\n  m.position.set(x - 540, 960 - y, z);\n\n// the night behind the page\nconst sky = flat(paint(`void main() {\n  vec2 p = uv0;\n  vec3 c = mix(vec3(.0035, .0035, .010),\n    vec3(.010, .009, .026), p.y);\n  float a = sin(p.x * 5. + f * .012 +\n    sin(p.y * 4. + f * .017) * 1.3);\n  float b = sin(p.x * 3.4 - f * .010 + 2. +\n    sin(p.y * 5. - f * .013) * 1.5);\n  vec2 q = (p - vec2(.5, .58)) *\n    vec2(1., 1.5);\n  float halo = exp(-dot(q, q) * 4.2);\n  c += halo * (pinkC * (.5 + .5 * a) +\n    blueC * (.5 + .5 * b)) *\n    (.018 + .12 * dawn);\n  c += halo * dawn * .05 *\n    vec3(1., .45, .12);\n  c += (hash(p * 971. + f) - .5) * .0016;\n  gl_FragColor = vec4(c, 1.); }`), 0, world);\nsky.scale.set(2600, 3600, 1);\nsky.position.z = -500;\n\n// the page itself\nconst PW = 996, PH = 1030, PY = 775;\nconst page = flat(paint(`\n  float box(vec2 p, vec2 b, float r) {\n    vec2 q = abs(p) - b + r;\n    return length(max(q, 0.)) +\n      min(max(q.x, q.y), 0.) - r; }\n  void main() {\n    vec2 p = (uv0 - .5) * vec2(1236., 1270.);\n    vec2 half1 = vec2(${PW / 2}., ${PH / 2}.);\n    float d = box(p, half1, 46.);\n    float soft = box(p + vec2(0., 34.),\n      half1, 60.);\n    float shade = .75 * smoothstep(90., -50.,\n      soft);\n    vec3 c = mix(vec3(.0098, .0092, .0200),\n      vec3(.0180, .0168, .0350),\n      uv0.y);\n    c = mix(c, c * 1.7 + vec3(.012, .004,\n      .010), dawn);\n    c += near(pink, pinkC, 210.) * .30 +\n      near(blue, blueC, 210.) * .26;\n    // ruled lines, one under each row\n    float top = half1.y - p.y;\n    float row = mod(top - 388. + 117.5, 235.)\n      - 117.5;\n    float rule = smoothstep(1.6, .4,\n      abs(row)) * step(250., top) *\n      step(abs(p.x), half1.x - 44.);\n    c += rule * (vec3(.022, .022, .040) +\n      near(pink, pinkC, 260.) * .25 +\n      near(blue, blueC, 260.) * .25);\n    float bar = smoothstep(1.6, .4,\n      abs(top - 124.));\n    c += bar * vec3(.022, .022, .040);\n    c *= mix(1., .82, step(top, 124.));\n    // the beat runs through the paper\n    float r = length(at.xy - ring.xy);\n    float wave = exp(-pow((r - ring.z) /\n      (50. + ring.z * .12), 2.));\n    c += wave * ring.w * (pinkC * .5 +\n      vec3(1., .5, .2) * .35);\n    float rim = smoothstep(3.4, .6, abs(d +\n      1.8)) * (.35 + .65 * uv0.y);\n    c += rim * (vec3(.055, .053, .085) +\n      .10 * dawn * (pinkC + blueC));\n    c += (hash(p * .731 + f) - .5) * .0022;\n    float in1 = 1. - smoothstep(-.8, .8, d);\n    gl_FragColor = vec4(c * in1, mix(shade,\n      1., in1)); }`, {}, { premultipliedAlpha:\n    true }), 1, sheet);\npage.scale.set(1236, 1270, 1);\nput(page, 540, PY, -2);\n\n// ---- letters ----\nconst SHADOW = `uniform sampler2D map;\n  uniform float show, blur;\n  void main() {\n    float d = texture2D(map, uv0).r;\n    float a = smoothstep(-blur, blur * .55,\n      d);\n    gl_FragColor = vec4(0., 0., .004,\n      a * show); }`;\nconst LETTER = `uniform sampler2D map;\n  uniform vec3 tone; uniform vec2 px;\n  uniform float show;\n  void main() {\n    float d = texture2D(map, uv0).r;\n    vec2 e = 1.5 / px;\n    vec2 g = vec2(\n      texture2D(map, uv0 + vec2(e.x, 0.)).r -\n      texture2D(map, uv0 - vec2(e.x, 0.)).r,\n      texture2D(map, uv0 + vec2(0., e.y)).r -\n      texture2D(map, uv0 - vec2(0., e.y)).r)\n      * ${EM / 3}.;\n    float up = 1. - clamp(d / .05, 0., 1.);\n    vec3 c = bump(tone, -g * up * 1.5, .06,\n      .5);\n    float aa = max(.002,\n      fwidth(d) * .75);\n    gl_FragColor = vec4(c, show *\n      smoothstep(-aa, aa, d)); }`;\nfunction glyph(text, tone, parent, order,\n  font) {\n  const s = ink(text, font);\n  const own = { map: { value: s.map },\n    show: { value: 1 }, blur: { value: .13 },\n    tone: { value: tone }, px: { value:\n      new THREE.Vector2(s.w * EM, s.h * EM)\n    } };\n  const g = new THREE.Group();\n  const dark = flat(paint(SHADOW, own),\n    order - 10, g);\n  const face = flat(paint(LETTER, own),\n    order, g);\n  for (const m of [dark, face])\n    m.scale.set(s.w, s.h, 1);\n  dark.position.set(.02, -.055, 0);\n  parent.add(g);\n  g.own = own; g.dark = dark;\n  // from the pen's start to the middle\n  g.dx = s.w / 2 - RIM / EM;\n  g.dy = s.h / 2 - RIM / EM - .8;\n  return g; }\n// x, y: where the pen stands on the line\nfunction place(g, x, y, size, pop = 1) {\n  g.scale.setScalar(size * pop);\n  put(g, x + g.dx * size, y + g.dy * size +\n    .27 * size * (1 - pop));\n}\n\nconst letters = [];\nfor (const [row, text, born, step, gone = 1e9,\n  back = 0] of KEYS)\n  [...text].forEach((c, i) => {\n    if (c === ' ') return;\n    const end = text.length - 1 - i;\n    letters.push({ c, row, i, text,\n      x: LEFT + SIZE * wide(text.slice(0, i)),\n      born: born + i * step,\n      gone: gone + end * back,\n      g: glyph(c, PAPER, sheet, 30) }); });\n\n// ---- the two of them ----\nconst PAD = .19, TALL = 1.2;\nfunction person(name, color, order) {\n  const s = ink(name);\n  const w = wide(name) + 2 * PAD;\n  const own = { map: { value: s.map },\n    paintC: { value: color.clone() },\n    box: { value: new THREE.Vector2(w, TALL)\n    }, word: { value: new THREE.Vector2(s.w,\n      s.h) }, drop: { value: 0 },\n    show: { value: 1 } };\n  const g = new THREE.Group();\n  const HEAD = `uniform sampler2D map;\n    uniform vec3 paintC; uniform vec2 box,\n      word; uniform float drop, show;\n    float pill(vec2 p, vec2 b) {\n      float r = .40;\n      vec2 q = abs(p) - b * .5 + r;\n      return r - length(max(q, 0.)) -\n        min(max(q.x, q.y), 0.); }`;\n  const dark = flat(paint(`${HEAD}\n    void main() {\n      vec2 p = (uv0 - .5) * (box + 1.);\n      float b = .16 + .35 * drop;\n      float d = pill(p, box);\n      gl_FragColor = vec4(0., 0., .004,\n        show * (.72 - .35 * drop) *\n        smoothstep(-b, b * .6, d)); }`, own),\n    order - 20, g);\n  const face = flat(paint(`${HEAD}\n    void main() {\n      vec2 p = (uv0 - .5) * (box + 1.);\n      float d = pill(p, box), h = .004;\n      vec2 g = vec2(pill(p + vec2(h, 0.),\n        box) - pill(p - vec2(h, 0.), box),\n        pill(p + vec2(0., h), box) -\n        pill(p - vec2(0., h), box)) / h / 2.;\n      float up = 1. - clamp(d / .17, 0., 1.);\n      vec3 body = paintC * (.86 + .30 *\n        smoothstep(-.6, .6, p.y));\n      vec3 c = bump(body, -g * up * up * 1.3,\n        .30, .0);\n      // a window reflected near the top\n      float shine = smoothstep(.05, .075, d)\n        * smoothstep(.155, .125, d) *\n        smoothstep(.1, .5, p.y);\n      c += shine * .16;\n      // the name, pressed into it\n      vec2 q = p / word + .5;\n      q.y += ${((EM * .55 - EM * .53) / EM)\n    .toFixed(3)} / word.y;\n      float t = texture2D(map, q).r;\n      if (q.x < 0. || q.x > 1. || q.y < 0. ||\n        q.y > 1.) t = -1.;\n      float low = texture2D(map, q +\n        vec2(-.012, .03) / word).r;\n      c *= 1. - .34 * smoothstep(-.05, .03,\n        low);\n      float aa = max(.002,\n        fwidth(t) * .75);\n      c = mix(c, vec3(1., .985, .96),\n        smoothstep(-aa, aa, t));\n      aa = max(.002, fwidth(d) * .75);\n      gl_FragColor = vec4(c, show *\n        smoothstep(-aa, aa, d)); }`, own),\n    order, g);\n  for (const m of [dark, face])\n    m.scale.set(w + 1, TALL + 1, 1);\n  sheet.add(g);\n  const tip = glyph('^', color.clone(),\n    sheet, order);\n  const bar = flat(paint(`uniform vec3 paintC;\n    uniform float show; void main() {\n    vec2 p = abs(uv0 - .5) * 2.;\n    float a = smoothstep(1., .5, p.x);\n    gl_FragColor = vec4(paintC * 1.25, a *\n      show * smoothstep(1., .97, p.y)); }`, {\n    paintC: own.paintC, show: { value: 0 } }),\n    order - 2, sheet);\n  return { g, w, own, tip, bar, dark, color };\n}\nconst me = person(ME, PINK, 60);\nconst you = person(YOU, BLUE, 50);\n\n// line three: you + me, always fits\nconst GAP = .15, CROSS = wide('+');\nconst FULL = you.w + me.w + CROSS + 2 * GAP;\nconst K = min(1, 820 / (FULL * SIZE));\nconst S3 = SIZE * K;\nconst MID = BASE[2] - .27 * SIZE;\nconst youX = LEFT + you.w * S3 / 2;\nconst plusX = LEFT + (you.w + GAP) * S3;\nconst meX = plusX + (CROSS + GAP + me.w / 2)\n  * S3;\nconst plus = glyph('+', PAPER, sheet, 30);\n// line two: new me\nconst newX = LEFT + SIZE * wide('new ');\nconst S2 = min(SIZE, (950 - newX) / me.w);\nconst newMe = newX + me.w * S2 / 2;\nconst TAG = 74; // letters on a small tag\n\n// a value that moves from key to key\nfunction track(f, keys) {\n  let [t0, v] = keys[0];\n  for (const [t, to, how = ease] of keys) {\n    if (f >= t) { t0 = t; v = to; continue; }\n    return mix(v, to, how((f - t0) /\n      (t - t0))); }\n  return v; }\nconst out = (x) => 1 - (1 - x) ** 3;\nconst over = (x) => 1 + 2.7 * (x - 1) ** 3 +\n  1.7 * (x - 1) ** 2;\nconst line = (x) => x;\nconst hop = (f, a, b, high) => f > a && f < b\n  ? high * 4 * (f - a) * (b - f) /\n    (b - a) ** 2 : 0;\n// squash that rings out after a landing\nconst land = (f, at, deep, slow = 5) =>\n  f < at ? 0 : deep * exp(-(f - at) / slow) *\n    cos((f - at) * .95);\n\n// the end of a row, as typed so far\nfunction caret(f, text, row) {\n  let x = LEFT;\n  for (const l of letters)\n    if (l.text === text && l.row === row &&\n      f >= l.born && f < l.gone)\n      x = max(x, LEFT + SIZE * wide(\n        text.slice(0, l.i + 1)) + 6);\n  return x; }\n// a small tag hangs from its pointer\nconst hang = (p, x, y, side = 0) => ({ x: x +\n  mix(34, 66, side) + p.w * TAG / 2, y: y +\n  mix(46, -58, side) + TALL * TAG / 2 });\n\nfunction pink(f) {\n  const s = { size: TAG, rot: 0, sq: 0,\n    lift: 0, sad: 0, tip: 1, bar: 0 };\n  const write = caret(f, 'new', 1) +\n    (f < 84 ? part(f, 8, 12) * 40 : 0);\n  const from = hang(me, write + 95 *\n    part(f, 60, 62), BASE[1] + 8,\n    part(f, 60, 62));\n  s.px = write; s.py = BASE[1] + 8;\n  s.barX = write; s.row = 1;\n  s.bar = f < 14 || f > 82 && f < 97 ? 1 : 0;\n  const word = BASE[1] - .27 * SIZE;\n  // 1: its own name jumps into the line\n  const k = part(f, 14, 24);\n  s.x = mix(from.x, newMe, k);\n  s.y = mix(from.y, word, k) -\n    hop(f, 14, 25, 96) - hop(f, 25, 35, 52) -\n    hop(f, 35, 42, 20);\n  s.size = track(f, [[14, TAG], [25, S2,\n    over]]);\n  s.sq = land(f, 25, .20, 3) + land(f, 35,\n    .12, 3) + land(f, 42, .06, 3);\n  s.tip = 1 - part(f, 13, 17);\n  // 2: \"again?\" and all the air goes out\n  s.sad = part(f, 62, 80);\n  s.rot = -.13 * part(f, 64, 76);\n  s.sq += .16 * part(f, 66, 78);\n  s.y += 16 * part(f, 66, 78);\n  // 3: takes it back, sits down over there\n  const b = part(f, 78, 85);\n  if (b > 0) {\n    s.x = mix(s.x, from.x, b);\n    s.y = mix(s.y, from.y, b);\n    s.size = mix(s.size, TAG, b);\n    s.rot *= 1 - b; s.sq *= 1 - b;\n    s.tip = b; }\n  const c = part(f, 95, 108);\n  const seat = BASE[1] - TALL * TAG / 2 - 4;\n  if (c > 0) {\n    s.x = mix(s.x, 838, c);\n    s.y = mix(s.y, seat, c);\n    s.rot = -.30 * c;\n    s.tip = 1 - part(f, 96, 101); }\n  // 4: s-t-i-l-l. wait.\n  const ear = part(f, 111, 122);\n  s.rot *= 1 - .75 * ear -\n    .25 * part(f, 138, 146);\n  s.y -= hop(f, 113, 121, 14) +\n    hop(f, 139, 147, 26);\n  s.sad -= .45 * ear + .55 *\n    part(f, 136, 148);\n  s.sq += .34 * part(f, 147, 154) *\n    (1 - part(f, 154, 156));\n  // 5: jump\n  const j = clamp((f - 155) / 10);\n  if (j > 0) {\n    s.x = mix(838, meX, j);\n    s.y = mix(seat, MID, j * j) -\n      330 * 4 * j * (1 - j);\n    s.size = mix(TAG, S3, out(j));\n    s.lift = 4 * j * (1 - j);\n    s.rot = -.45 * sin(j * PI) * (1 - j) +\n      .30 * sin(j * PI);\n    s.sq = j < 1 ? -.20 * sin(j * PI) :\n      land(f, MIDNIGHT, .34, 5); }\n  return s; }\n\nfunction blue(f) {\n  const s = { size: TAG, rot: 0, sq: 0,\n    lift: 0, sad: 0, tip: 1, bar: 0 };\n  const three = caret(f, 'again?', 2);\n  const two = caret(f, 'still', 1);\n  const low = BASE[2] + 8, mid = BASE[1] + 8;\n  // in from the right, on a curve\n  const k = out(clamp((f - 10) / 31));\n  let x = mix(1240, three, k);\n  let y = mix(1000, low, k) - 250 *\n    sin(k * PI) * (1 - k * .5);\n  s.rot = -.25 * sin(k * PI);\n  s.bar = f > 40 && f < 86 || f > 100 &&\n    f < 118 || f > 121 && f < 137 ? 1 : 0;\n  s.barX = three; s.row = 2;\n  // proud of that one\n  s.rot += .16 * sin((f - 61) * .75) *\n    part(f, 60, 63) * (1 - part(f, 68, 78));\n  // oh. no, wait\n  const a = part(f, 80, 91);\n  x = mix(x, 655, a);\n  y = mix(y, 925, a);\n  const b = part(f, 95, 101);\n  x = mix(x, two, b); y = mix(y, mid, b);\n  if (f >= 100 && f < 118) {\n    s.barX = two; s.row = 1; }\n  const c = part(f, 116, 122);\n  x = mix(x, three, c); y = mix(y, low, c);\n  s.px = x; s.py = y;\n  const at = hang(you, x, y,\n    part(f, 88, 98) * (1 - c));\n  // now it is a word as well\n  const w = part(f, 137, 146);\n  s.x = mix(at.x, youX, w);\n  s.y = mix(at.y, MID, w) -\n    hop(f, 137, 147, 90) -\n    hop(f, 147, 154, 26);\n  s.size = track(f, [[137, TAG], [147, S3,\n    over]]);\n  s.sq = land(f, 147, .18, 3) +\n    land(f, 154, .08, 3);\n  s.tip = 1 - part(f, 136, 140);\n  // sees it coming\n  s.rot += .07 * part(f, 157, 163) *\n    (1 - part(f, 165, 168));\n  s.y -= hop(f, 166, 176, 44);\n  s.sq += land(f, 176, .12, 3);\n  return s; }\n\n// the end: they lean on each other\nfunction lean(f, s, side) {\n  const k = track(f, [[180, 0], [194, 1,\n    over]]);\n  const sway = sin((f - 194) * .09) *\n    part(f, 194, 206);\n  s.rot -= side * .075 * k + .010 * sway;\n  s.x += side * 11 * K * k;\n  s.y -= 2 * sway; }\n\nfunction show(p, s, f) {\n  const { g, own, tip, bar } = p;\n  const wx = 1 + s.sq * .55, wy = 1 - s.sq;\n  g.scale.set(s.size * wx, s.size * wy, 1);\n  g.rotation.z = s.rot;\n  put(g, s.x, s.y + s.size * TALL * .5 *\n    (1 - wy), 460 * s.lift);\n  own.paintC.value.copy(p.color)\n    .lerp(SAD, .66 * s.sad);\n  own.drop.value = s.lift;\n  p.dark.position.set(.03 - .1 * s.lift,\n    -.09 - 1.1 * s.lift, 0);\n  tip.visible = s.tip > .01;\n  tip.own.tone.value.copy(own.paintC.value);\n  place(tip, s.px, s.py + 44, 52 * 1.1,\n    max(.01, s.tip));\n  bar.material.uniforms.show.value = s.bar *\n    (f % 20 < 13 || s.busy ? 1 : .15);\n  bar.scale.set(9, SIZE * 1.06, 1);\n  put(bar, s.barX + 3, BASE[s.row] -\n    .30 * SIZE); }\n\n// ---- the bar on top ----\nconst SMALL = '600 150px Inter', BAR = 54;\nconst DIM = rgb('#b9bbd0'), GOLD =\n  rgb('#ffd58a');\nconst top1 = [];\nfunction label(text, x, tone, right) {\n  const w = wide(text, SMALL) * BAR;\n  const g = glyph(text, tone.clone(), sheet,\n    31, SMALL);\n  const l = { g, x: right ? x - w : x, w };\n  top1.push(l); return l; }\nlabel('2027.txt', LEFT, DIM);\nconst clock = {}; // every reading, ready\nconst EDGE = 996, SPOT = BAR *\n  wide('0', SMALL);\nfunction reading(hour, day, tone) {\n  const all = [];\n  let x = EDGE;\n  for (const c of [...hour].reverse()) {\n    const w = c === ':' ? BAR *\n      wide(':', SMALL) : SPOT;\n    x -= w;\n    all.push(label(c, x + (w - BAR *\n      wide(c, SMALL)) / 2, tone)); }\n  all.push(label(day, x - 34, tone, true));\n  return all; }\nclock.old = reading('11:59', 'Dec 31', DIM);\nclock.new = reading('12:00', 'Jan 1', GOLD);\nlet time = '';\nfunction tick(f) {\n  time = f < MIDNIGHT ? '11:59' : '12:00';\n  for (const l of top1) place(l.g, l.x, 348,\n    BAR);\n  const k = part(f, MIDNIGHT - 2,\n    MIDNIGHT + 3);\n  for (const l of clock.old) {\n    l.g.own.show.value = 1 - clamp(2.2 * k);\n    place(l.g, l.x, 348 - 40 * k, BAR); }\n  for (const l of clock.new) {\n    l.g.own.show.value = clamp(2.2 * k -\n      1.2);\n    place(l.g, l.x, 388 - 40 * k, BAR, 1 +\n      .16 * hop(f, 169, 181, 1)); } }\n\n// ---- confetti, thrown from behind them --\nconst MANY = 460, FLOOR = 1352;\nconst HUES = ['#ff3f86', '#ff86b4', '#2f86ff',\n  '#6fc0ff', '#ffb02e', '#a066ff'].map(rgb);\nconst bits = [];\nfor (let i = 0; i < MANY; i++) {\n  const a = PI * (.5 + 1.25 * (random() -\n    .5)), v = 700 + 2300 * random() ** .8;\n  const left = i % 3 === 0;\n  const b = { x: left ? youX : meX,\n    y: MID, vx: v * cos(a) * .82,\n    vy: -v * sin(a), drag: 2.6 + 1.6 *\n      random(), sink: 330 + 260 * random(),\n    size: 13 + 13 * random(), long: 1 +\n      1.1 * random(), hue: HUES[i % 6],\n    spin: (random() - .5) * 13, flip: 6 + 9 *\n      random(), turn: 6.3 * random(),\n    late: random() * .05, rest: FLOOR + 24 +\n      440 * random() ** 1.4 };\n  // when does it reach the floor?\n  let lo = 0, hi = 9;\n  for (let k = 0; k < 24; k++) {\n    const m = (lo + hi) / 2;\n    if (fly(b, m)[1] < b.rest) lo = m;\n    else hi = m; }\n  b.down = hi; bits.push(b); }\nfunction fly(b, t) {\n  const e = (1 - exp(-b.drag * t)) / b.drag;\n  return [b.x + b.vx * e + 26 * sin(b.turn +\n    t * 3.1) * min(1, t), b.y + b.vy * e +\n    b.sink * (t - e) * 1.35]; }\nconst HEAP = { side: THREE.DoubleSide,\n  transparent: true, depthTest: false,\n  depthWrite: false };\nconst heap = () => {\n  const m = new THREE.InstancedMesh(PLANE,\n    new THREE.MeshBasicMaterial(HEAP), MANY);\n  m.frustumCulled = false;\n  m.renderOrder = 25;\n  return m; };\nconst air = heap(), ground = heap();\nworld.add(air);\nconst lower = new THREE.Scene().add(ground);\nconst dummy = new THREE.Object3D();\nconst tone = new THREE.Color();\nfunction confetti(f) {\n  const t = (f - MIDNIGHT) / 30;\n  bits.forEach((b, i) => {\n    const u = min(t - b.late, b.down);\n    const [x, y] = fly(b, max(0, u));\n    const lies = u >= b.down;\n    const roll = b.turn + b.flip * u;\n    const low = part(y, 1250, b.rest);\n    put(dummy, x, y);\n    dummy.rotation.set(lies ? 1.15 : roll,\n      0, b.turn + b.spin * u);\n    dummy.scale.set(b.size, b.size * b.long,\n      1).multiplyScalar(u > 0 ? .7 + .3 *\n      clamp(u * 9) : 0);\n    dummy.updateMatrix();\n    tone.copy(b.hue).multiplyScalar((.42 +\n      .62 * abs(cos(lies ? .9 : roll))) *\n      (1 - .45 * low));\n    const down = y > FLOOR;\n    for (const m of [air, ground]) {\n      m.setColorAt(i, tone);\n      if (down === (m === ground))\n        m.setMatrixAt(i, dummy.matrix);\n      else m.setMatrixAt(i, NONE); } });\n  for (const m of [air, ground]) {\n    m.instanceMatrix.needsUpdate = true;\n    m.instanceColor.needsUpdate = true; } }\nconst NONE = new THREE.Matrix4()\n  .makeScale(0, 0, 0);\n\n// ---- camera, floor, film ----\nconst W = innerWidth, H = innerHeight;\nconst gl = new THREE.WebGLRenderer(\n  { antialias: false });\ngl.setSize(W, H);\ndocument.body.append(gl.domElement);\nconst eye = new THREE.PerspectiveCamera(\n  2 * Math.atan(960 / 2600) * 180 / PI,\n  9 / 16, 100, 6000);\neye.position.z = 2600;\nif (W / H < 9 / 16) eye.zoom = W / H * 16/9;\neye.aspect = W / H;\neye.updateProjectionMatrix();\nconst film = new EffectComposer(gl,\n  new THREE.WebGLRenderTarget(W, H, {\n    type: THREE.HalfFloatType, samples: 4 }));\nfilm.addPass(new RenderPass(world, eye));\n// a dark polished table under the page\nconst table = new ShaderPass(\n  new THREE.ShaderMaterial({ uniforms: {\n    tDiffuse: { value: null }, f: uni.f },\n  vertexShader: `varying vec2 v;\n    void main() { v = uv; gl_Position =\n      vec4(position.xy, 0., 1.); }`,\n  fragmentShader: `varying vec2 v;\n  uniform sampler2D tDiffuse;\n  uniform float f;\n  float hash(vec2 p) { p = fract(p *\n    vec2(123.34, 456.21)); p += dot(p, p +\n    45.32); return fract(p.x * p.y); }\n  void main() {\n    float edge = 1. - ${FLOOR}. / 1920.;\n    vec3 c = texture2D(tDiffuse, v).rgb;\n    if (v.y < edge) {\n      float d = edge - v.y;\n      vec3 s = vec3(0.);\n      float r = hash(v * 913. + f);\n      for (int i = 0; i < 16; i++) {\n        float a = float(i) + r;\n        vec2 o = vec2(sin(a * 2.4),\n          cos(a * 2.4)) * sqrt(a / 16.) *\n          (.003 + d * .16);\n        vec2 q = vec2(v.x + o.x * 1.2,\n          edge + d * 1.12 + abs(o.y));\n        s += min(texture2D(tDiffuse, q).rgb,\n          vec3(1.)); }\n      c = vec3(.0032, .0031, .0075) + s / 16.\n        * (.42 * exp(-d * 6.5));\n    }\n    gl_FragColor = vec4(c, 1.); }` }));\nfilm.addPass(table);\nconst near = new RenderPass(lower, eye);\nnear.clear = false;\nfilm.addPass(near);\nfilm.addPass(new UnrealBloomPass(\n  new THREE.Vector2(W, H), .16, .5, .9));\nfilm.addPass(new OutputPass());\n\nfunction type(f) {\n  const u = f - MIDNIGHT;\n  for (const l of letters) {\n    const on = f >= l.born && f < l.gone + 3;\n    l.g.visible = on;\n    if (!on) continue;\n    const pop = l.born < 0 ? 1 : over(clamp(\n      (f - l.born + 1) / 5));\n    const bye = clamp((f - l.gone + 1) / 4);\n    const x = l.x, y = BASE[l.row];\n    // the landing travels through the text\n    const r = hypot(x - meX, y - MID);\n    const w = u - r / 95;\n    const wave = w > 0 ? 34 * exp(-r / 900) *\n      sin(w * .55) * exp(-w / 5) : 0;\n    l.g.own.show.value = 1 - bye;\n    place(l.g, x, y - wave, SIZE,\n      max(.05, pop * (1 - .5 * bye))); }\n  plus.visible = f >= PLUS;\n  const pop = over(clamp((f - PLUS + 1) / 7));\n  place(plus, plusX, BASE[2] - .27 * SIZE +\n    .27 * S3 - hop(f, 166, 175, 30), S3,\n    max(.05, pop)); }\n\n// a blow to the page: it swings, then rests\nfunction shake(f) {\n  const u = f - MIDNIGHT;\n  const kick = u < 0 ? 0 : exp(-u / 6) *\n    cos(u * .85);\n  const k = part(f, 0, 150);\n  sheet.rotation.set(-.035 + .035 * k +\n    .085 * kick, -.10 + .10 * k - .05 * kick,\n    -.012 * kick);\n  sheet.position.set(5 * kick, -22 * kick,\n    -50 * kick);\n  eye.position.y = 0;\n  uni.ring.value.set(meX - 540, 960 - MID,\n    max(0, u) * 62, u < 0 ? 0 : .30 *\n    exp(-u / 9)); }\n\nfunction glow(u, s, power) {\n  u.value.set(s.x - 540, 960 - s.y, 1,\n    power * (.35 + .65 * s.size / SIZE)); }\n\nexport function frame(f) {\n  const a = pink(f), b = blue(f);\n  lean(f, a, -1); lean(f, b, 1);\n  shake(f); type(f); tick(f);\n  show(me, a, f); show(you, b, f);\n  uni.f.value = f;\n  uni.dawn.value = part(f, MIDNIGHT,\n    MIDNIGHT + 24);\n  uni.pinkC.value.copy(me.own.paintC.value);\n  const lit = 1 + .5 * uni.dawn.value;\n  glow(uni.pink, a, (1 - .6 * a.sad) * lit);\n  // the page warms up while blue makes up\n  glow(uni.blue, b, lit + 1.1 * part(f, 88,\n    104) * (1 - part(f, 137, 147)));\n  confetti(f);\n  film.render();\n  return { time };\n}\n";
+let n = 0;
+function calistir() { document.getElementById('v').srcdoc = SABLON + '<!-- ' + (n++) + ' -->'; }
+const KUTU = [...document.querySelectorAll('#adlar input')];
+function adKoy(yazilar) { const k = document.getElementById('k'); let n = 0;
+  KUTU.forEach((kutu, i) => {
+    const ad = [...(yazilar[i] || '').replace(/['"`\\<>+$\u0000-\u001f\u2028\u2029]/g, '')].slice(0, 14).join('').trim();
+    kutu.value = ad; if (!ad) return; n++;
+    k.value = k.value.replace(new RegExp('const ' + kutu.name + " = '[^']*'"), () => 'const ' + kutu.name + " = '" + ad + "'"); });
+  if (n) history.replaceState(null, '', '#' + KUTU.map((x) => encodeURIComponent(x.value)).join('+')); return n; }
+function adYaz(e) { e.preventDefault(); if (adKoy(KUTU.map((x) => x.value))) { calistir();
+  document.getElementById('v').scrollIntoView({ block: 'nearest' }); } }
+function adGonder(d) { adKoy(KUTU.map((x) => x.value)); const url = location.href;
+  if (navigator.share) navigator.share({ url }).catch(() => {});
+  else navigator.clipboard.writeText(url).then(() => { d.textContent = 'Link copied'; }); }
+try { adKoy(location.hash.slice(1).split('+').map(decodeURIComponent)); } catch (e) {}
+function geri() { document.getElementById('k').value = ILK; calistir(); }
+calistir();
+</script>
+<p class="alt">License: 0BSD (use it for anything). Keeping the first line is a kind request, not a condition.
+More: <a href="../">all programs</a>.</p>
+</body></html>

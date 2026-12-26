@@ -14,11 +14,11 @@ const { RoomEnvironment: Room } =
   await import('three/addons/' +
   'environments/RoomEnvironment.js');
 
-const NAME = 'Ava'; // whose birthday is it?
+const NAME = 'you'; // whose birthday is it?
 const CANDLES = 8;
 
 export const FRAMES = 234; // 7.8 s
-let layers = 0, icing = 0, name = '';
+let layers = 0, glaze = 0, name = '';
 let lit = 0;
 
 // first, something soft
@@ -28,10 +28,10 @@ function bake(f) {
 
 // then, something sweet
 function pour(f) {
-  icing = drip(f);
+  glaze = drip(f);
 }
 
-// then, a name
+// then, who it's for
 function pipe(f) {
   name = write(f);
 }
@@ -48,7 +48,7 @@ export function frame(f) {
   pipe(f);
   wish(f);
   draw(f);
-  return { layers, icing, name, lit };
+  return { layers, glaze, name, lit };
 }
 
 const { sin, cos, exp, sqrt, abs, max, min,
@@ -264,7 +264,7 @@ const wipe = new THREE.Plane(V(0, -1, 0), 0);
 
 // the glaze: every angle has its own drip
 const AROUND = 420, DOWN = 46;
-const glaze = [LOW, TOP].map((t, k) => {
+const coats = [LOW, TOP].map((t, k) => {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position',
     new THREE.BufferAttribute(new
@@ -316,7 +316,7 @@ function drip(f) {
     lerp(-.1, 1.4, up);
   let sum = 0;
   for (const { t, k, geo, long, mesh } of
-    glaze) {
+    coats) {
     const u = clip((f - POUR - 5 +
       5 * k) / 24);
     mesh.visible = u > .06;
@@ -452,14 +452,18 @@ const ends = []; // where each letter ends
   px *= min(1, (NX - 90) /
     g.measureText(NAME).width);
   font();
-  const w = g.measureText(NAME).width;
-  const x0 = (NX - w) / 2;
+  const box = g.measureText(NAME);
+  const w = box.width, x0 = (NX - w) / 2;
+  // centered by its ink: y, g and j hang low
+  const base = NY / 2 + (box
+    .actualBoundingBoxAscent - box
+    .actualBoundingBoxDescent) / 2;
   g.textBaseline = 'alphabetic';
   g.lineJoin = 'round';
   g.fillStyle = g.strokeStyle = '#fff';
   g.lineWidth = px * .07;
-  g.fillText(NAME, x0, 75 + px * .36);
-  g.strokeText(NAME, x0, 75 + px * .36);
+  g.fillText(NAME, x0, base);
+  g.strokeText(NAME, x0, base);
   from = x0 / NX; to = (x0 + w) / NX;
   for (let i = 1; i <= NAME.length; i++)
     ends.push((x0 + g.measureText(NAME
@@ -740,14 +744,15 @@ function talk(f) {
       / w}px Inter, sans-serif`;
     ink.fillText(s, 540, y); };
   const off = 1 - part(f, FIRE - 5, FIRE);
-  say('pov: you coded', 1022, 62, '#fff6ee',
-    off);
-  say('their birthday cake', 1096, 62,
+  say('pov: someone coded', 1022, 62,
+    '#fff6ee', off);
+  say('your birthday cake', 1096, 62,
     '#fff6ee', off);
   const on = part(f, FIRE, FIRE + 8);
-  say(blown ? 'wish sent' :
-    `make a wish, ${NAME}`, 1066 + 14 *
-    (1 - on), 76, '#ffdca0', on);
+  const wishes = NAME === 'you' ?
+    'make a wish.' : `make a wish, ${NAME}`;
+  say(blown ? 'wish sent' : wishes, 1066 +
+    14 * (1 - on), 76, '#ffdca0', on);
   ink.globalAlpha = 1;
   words.needsUpdate = true;
 }

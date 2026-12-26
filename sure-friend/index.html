@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A tiny AI that is 99% sure about places it has never been · in60lines</title>
+<style>
+body{background:#0b0a10;color:#d7dae2;font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:24px}
+h1{font-size:22px;margin:0 0 4px} .alt{color:#8a90a2;margin:0 0 18px}
+iframe{width:100%;max-width:520px;aspect-ratio:4/4.1;border:0;border-radius:10px;display:block;background:#0b0a10}
+textarea{width:100%;box-sizing:border-box;min-height:60vh;background:#14131c;color:#d7dae2;border:0;border-radius:8px;
+padding:16px;font:14px/1.45 "JetBrains Mono",Consolas,monospace;tab-size:2}
+button{background:#ffc45c;color:#0b0a10;border:0;border-radius:6px;padding:8px 16px;font-weight:600;cursor:pointer;
+margin:12px 8px 12px 0}
+code{color:#c3e88d} a{color:#82aaff}
+</style></head><body>
+<h1>A tiny AI that is 99% sure about places it has never been</h1>
+<p class="alt">626 lines of JavaScript (three.js) · <code>sure_friend.js</code> · running live below</p>
+<iframe id="v" title="the program, running"></iframe>
+<p><button onclick="calistir()">▶ Run</button><button onclick="geri()">Reset code</button>
+<button onclick="navigator.clipboard.writeText(document.getElementById('k').value);this.textContent='Copied'">Copy code</button></p>
+<p><b>Meet another friend: change BRAIN near the top from 24 to 6, 12 or 52, press Run.</b></p>
+<p class="alt">This is the exact program from the reel. Change a number (try the ones in CAPITALS), press Run, and it
+redraws in your browser. Same seed, so the first run is the reel's picture.</p>
+<textarea id="k" spellcheck="false">// in60lines #11
+// It knows one tiny island. Ask it anything.
+import * as THREE from &#x27;three&#x27;;
+import { mergeGeometries } from
+  &#x27;three/addons/utils/BufferGeometryUtils.js&#x27;;
+import { EffectComposer } from
+  &#x27;post/EffectComposer.js&#x27;;
+import { RenderPass } from
+  &#x27;post/RenderPass.js&#x27;;
+import { UnrealBloomPass } from
+  &#x27;post/UnrealBloomPass.js&#x27;;
+import { OutputPass } from
+  &#x27;post/OutputPass.js&#x27;;
+const { sin, cos, exp, sqrt, log, tanh, abs,
+  random, floor, min, max, PI } = Math;
+const gauss = () =&gt; sqrt(-2 * log(
+  1 - random())) * cos(2 * PI * random());
+const ease = (x) =&gt; { x = min(1,
+  max(0, x)); return x * x * (3 - 2*x); };
+
+const BRAIN = 24; // other friends: 6, 12, 52
+const DOTS = 180, TURNS = 2;
+const LESSONS = 300, RATE = .01;
+export const FRAMES = 222; // 7.4 s
+for (let i = 0; i &lt; BRAIN; i++) random();
+
+// all it ever sees: 180 dots, two colors
+const dots = [];
+for (let i = 0; i &lt; DOTS; i++) {
+  const t = floor(i / 2) / (DOTS / 2 - 1);
+  const a = 2 * PI * TURNS * t + i % 2 * PI;
+  const r = .12 + .88 * t;
+  dots.push([r * cos(a) + .012 * gauss(),
+    r * sin(a) + .012 * gauss(), i % 2]);
+}
+
+// the friend: 1185 numbers, random at first
+const H = 32, B = 3 * H, C = B + H * (H + 1);
+const size = C + H + 1;
+const net = new Float64Array(size);
+for (let i = 0; i &lt; size; i++)
+  net[i] = gauss() * (i &lt; B ?
+    (i % 3 &lt; 2 ? 2 : 1) : i &lt; C ? .21 : .18);
+const p = new Float64Array(H);
+const q = new Float64Array(H);
+
+// gold or blue? 1 = surely gold, 0 = blue
+function ask(x, y) {
+  for (let k = 0; k &lt; H; k++)
+    p[k] = tanh(net[3 * k] * x +
+      net[3 * k + 1] * y + net[3 * k + 2]);
+  let out = net[C + H];
+  for (let k = 0; k &lt; H; k++) {
+    const row = B + k * (H + 1);
+    let z = net[row + H];
+    for (let j = 0; j &lt; H; j++)
+      z += net[row + j] * p[j];
+    q[k] = tanh(z);
+    out += q[k] * net[C + k];
+  }
+  return 1 / (1 + exp(-out));
+}
+// how sure: 50% is a coin flip
+const surety = (a) =&gt; max(a, 1 - a);
+// 99.98 is written 99: never rounded up
+const percent = (a) =&gt; floor(100 * a);
+
+const G = new Float64Array(size);
+const M = new Float64Array(size);
+const V = new Float64Array(size);
+const D = new Float64Array(H);
+let right = 0, sure = 0, step = 0;
+const score = () =&gt; right / DOTS;
+// look, compare, nudge all 1185 numbers
+function learn() {
+  G.fill(0); right = 0;
+  for (const [x, y, gold] of dots) {
+    const a = ask(x, y);
+    right += a &gt; .5 == gold;
+    const d = (a - gold) / DOTS;
+    D.fill(0);
+    G[C + H] += d;
+    for (let k = 0; k &lt; H; k++) {
+      G[C + k] += d * q[k];
+      const e = d * net[C + k] *
+        (1 - q[k] * q[k]);
+      const row = B + k * (H + 1);
+      G[row + H] += e;
+      for (let j = 0; j &lt; H; j++) {
+        G[row + j] += e * p[j];
+        D[j] += e * net[row + j];
+      }
+    }
+    for (let k = 0; k &lt; H; k++) {
+      const e = D[k] * (1 - p[k] * p[k]);
+      G[3 * k] += e * x;
+      G[3 * k + 1] += e * y;
+      G[3 * k + 2] += e;
+    }
+  }
+  step++; // Adam
+  const lr = RATE * sqrt(1 -
+    .999 ** step) / (1 - .9 ** step);
+  for (let i = 0; i &lt; size; i++) {
+    M[i] += .1 * (G[i] - M[i]);
+    V[i] += .001 * (G[i]*G[i] - V[i]);
+    net[i] -= lr * M[i] /
+      (sqrt(V[i]) + 1e-8);
+  }
+}
+
+const W = innerWidth, HH = innerHeight;
+const gl = new THREE.WebGLRenderer(
+  { antialias: true });
+gl.setSize(W, HH);
+gl.toneMapping =
+  THREE.ACESFilmicToneMapping;
+document.body.append(gl.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1d1b25);
+const camera =
+  new THREE.PerspectiveCamera(
+    34, W / HH, .05, 200);
+
+// 85000 glass beads, out to the horizon
+const GAP = .0205, CORE = .3, EDGE = 60;
+const seat = [];
+for (let i = 0, r = 0; r &lt; EDGE; i++) {
+  const s = GAP * max(r, CORE);
+  r = sqrt(r * r + s * s / PI * 1.02);
+  seat.push([r * cos(i * 2.399963),
+    r * sin(i * 2.399963), s, r]);
+}
+const N = seat.length;
+const spot = new Float32Array(3 * (N + DOTS));
+const wide = new Float32Array(N + DOTS);
+const says = new Float32Array(N + DOTS);
+says.fill(-1); // nobody asked yet
+seat.forEach(([x, z, s], i) =&gt; {
+  spot.set([x, 0, z], 3 * i);
+  wide[i] = s * 1.12;
+});
+dots.forEach(([x, z, gold], i) =&gt; {
+  spot.set([x, .035, z], 3 * (N + i));
+  wide[N + i] = .075;
+  says[N + i] = 2 + gold;
+});
+const beads = new THREE.BufferGeometry();
+beads.setAttribute(&#x27;position&#x27;,
+  new THREE.BufferAttribute(spot, 3));
+beads.setAttribute(&#x27;wide&#x27;,
+  new THREE.BufferAttribute(wide, 1));
+const told =
+  new THREE.BufferAttribute(says, 1);
+beads.setAttribute(&#x27;says&#x27;, told);
+
+const PAINT = `
+  const vec3 GOLD = vec3(1., .43, .04);
+  const vec3 BLUE = vec3(.05, .2, 1.);
+  vec3 paint(float a) {
+    return mix(BLUE, GOLD,
+      smoothstep(.2, .8, a)); }`;
+const HITS = 8;
+const look = { zoom: { value: 1 },
+  tall: { value: HH },
+  reach: { value: 0 },
+  hit: { value: Array.from({ length: HITS },
+    () =&gt; new THREE.Vector4(0, 0, -1, 1)) } };
+const floorMat = new THREE.ShaderMaterial({
+  uniforms: look,
+  vertexShader: `
+  attribute float wide, says;
+  uniform float zoom, reach;
+  uniform vec4 hit[${HITS}];
+  varying float a, glow, far, shade, tiny;
+  void main() {
+    vec3 v = position; a = says;
+    float r = length(v.xz);
+    float crest = says &gt; 1.5 ? 0. :
+      exp(-pow((r - reach) /
+        (.06 * reach + .01), 2.));
+    v.y += .035 * r * crest;
+    glow = crest; shade = 1.;
+    for (int i = 0; i &lt; ${HITS}; i++) {
+      vec4 h = hit[i];
+      if (h.z &lt; 0.) continue;
+      float d = distance(v.xz, h.xy) / h.w;
+      float ring = exp(-pow((d - .5 -
+        5. * h.z) / .28, 2.)) *
+        exp(-3.2 * h.z);
+      v.y += .3 * h.w * ring;
+      glow += .9 * ring;
+      shade *= 1. - .8 *
+        exp(-pow(d / .8, 4.));
+    }
+    vec4 e = modelViewMatrix * vec4(v, 1.);
+    far = -e.z;
+    gl_Position = projectionMatrix * e;
+    float px = wide * zoom / far;
+    tiny = says &gt; 1.5 ? 0. :
+      smoothstep(.011, .004, px / zoom);
+    gl_PointSize = px * (1. + .5 * tiny);
+  }`,
+  fragmentShader: PAINT + `
+  uniform float tall;
+  varying float a, glow, far, shade, tiny;
+  void main() {
+    vec2 c = 2. * gl_PointCoord - 1.;
+    float d = dot(c, c);
+    if (d &gt; 1.) discard;
+    vec3 n = vec3(c.x, -c.y, sqrt(1. - d));
+    float lit = .32 + .68 * max(0.,
+      dot(n, normalize(vec3(-.4, .8, .5))));
+    float spec = pow(max(0., dot(n,
+      normalize(vec3(-.3, .62, .72)))), 40.);
+    lit = mix(lit, .74, tiny);
+    spec *= 1. - tiny;
+    vec3 rgb = vec3(.022, .024, .04);
+    float dot_ = step(1.5, a);
+    if (a &gt;= 0.) {
+      float b = a - 2. * dot_;
+      float sure = abs(2. * b - 1.);
+      rgb = paint(b) * (.04 + .56 *
+        sure * sure);
+      rgb = mix(rgb, paint(b) * 1.15 +
+        .16, dot_);
+    }
+    rgb = rgb * lit * (1. + 2.2 * glow) +
+      spec * (.05 + .3 * step(0., a));
+    rgb = mix(rgb * shade,
+      vec3(.0123, .0110, .0185),
+      smoothstep(14., 62., far));
+    rgb *= .12 + .88 * smoothstep(.03, .24,
+      gl_FragCoord.y / tall);
+    gl_FragColor = vec4(rgb, 1.);
+  }` });
+const ground =
+  new THREE.Points(beads, floorMat);
+ground.frustumCulled = false;
+scene.add(ground);
+
+// things it has never seen in its life
+const ball = (r, x, y, z, a = 1, b = 1,
+  c = 1) =&gt; new THREE.SphereGeometry(
+  r, 48, 32).scale(a, b, c)
+  .translate(x, y, z);
+const tube = (r, ...pts) =&gt;
+  new THREE.TubeGeometry(
+    new THREE.CatmullRomCurve3(pts.map((v) =&gt;
+      new THREE.Vector3(...v))), 120, r, 28);
+function join(parts, dark = []) {
+  const all = [...parts, ...dark];
+  all.forEach((g, i) =&gt; {
+    const n = g.attributes.position.count;
+    g.setAttribute(&#x27;ink&#x27;,
+      new THREE.BufferAttribute(
+        new Float32Array(n).fill(
+          i &lt; parts.length ? 0 : 1), 1));
+  });
+  return mergeGeometries(all);
+}
+const mark = () =&gt; join([
+  tube(.21, [-.68, 2.3, 0], [-.52, 2.82, 0],
+    [0, 3.05, 0], [.54, 2.8, 0],
+    [.64, 2.3, 0], [.36, 1.86, 0],
+    [.05, 1.52, 0], [0, 1.02, 0]),
+  ball(.21, -.68, 2.3, 0),
+  ball(.21, 0, 1.02, 0),
+  ball(.29, 0, .3, 0)]);
+const ear = (s) =&gt;
+  new THREE.ConeGeometry(.24, .5, 32)
+    .scale(1, 1, .6).rotateZ(-s * .3)
+    .translate(s * .33, 2.33, 0);
+const cat = () =&gt; join([
+  ball(.72, 0, .74, 0, 1, 1.12, .9),
+  ball(.58, 0, 1.78, .1, 1.12, .92, .95),
+  ear(-1), ear(1),
+  ball(.2, -.26, .16, .56, 1, .8, 1.3),
+  ball(.2, .26, .16, .56, 1, .8, 1.3),
+  tube(.13, [.4, .2, -.4], [.95, .22, -.2],
+    [1.2, .6, 0], [1.05, 1.05, .05],
+    [1.25, 1.4, .05]),
+  ball(.13, 1.25, 1.4, .05)],
+  [ball(.1, -.24, 1.84, .6, 1, 1.3, .6),
+    ball(.1, .24, 1.84, .6, 1, 1.3, .6),
+    ball(.055, 0, 1.66, .67, 1.3, .8, .6)]);
+
+const toyMat = () =&gt;
+  new THREE.ShaderMaterial({
+  uniforms: { level: { value: -9 } },
+  vertexShader: `
+  attribute float says, ink;
+  varying float a, dark, up;
+  varying vec3 n, v;
+  void main() {
+    a = says; dark = ink; up = position.y;
+    n = normalize(mat3(modelMatrix) * normal);
+    vec4 w = modelMatrix * vec4(position, 1.);
+    v = normalize(cameraPosition - w.xyz);
+    n = normalize((viewMatrix *
+      vec4(n, 0.)).xyz);
+    v = normalize((viewMatrix *
+      vec4(v, 0.)).xyz);
+    gl_Position = projectionMatrix *
+      viewMatrix * w;
+  }`,
+  fragmentShader: PAINT + `
+  uniform float level;
+  varying float a, dark, up;
+  varying vec3 n, v;
+  void main() {
+    vec3 m = normalize(n);
+    vec3 r = reflect(-v, m);
+    float key = max(0., dot(m,
+      normalize(vec3(-.5, .75, .6))));
+    float wet = smoothstep(level + .12,
+      level - .02, up);
+    vec3 skin = mix(vec3(.5, .52, .6),
+      paint(a) * .95 + .02, wet);
+    skin = mix(skin, vec3(.004), dark);
+    vec3 c = skin * (.3 + .85 * key +
+      .25 * max(0., -m.y));
+    float box = smoothstep(.62, .8, r.y) *
+      smoothstep(.5, .2, abs(r.x + .35));
+    c += box * .3 * (1. - dark);
+    c += dark * 1.5 * pow(max(0., dot(m,
+      normalize(vec3(-.35, .5, .8)))), 60.);
+    c += (skin + .12) * 1.3 * (1. - dark) *
+      pow(1. - max(0., dot(m, v)), 2.5);
+    c += (1. - dark) * paint(a) * 2. *
+      exp(-pow((up - level) / .1, 2.));
+    gl_FragColor = vec4(c, 1.);
+  }` });
+
+const fx = new EffectComposer(gl);
+fx.addPass(new RenderPass(scene, camera));
+fx.addPass(new UnrealBloomPass(
+  new THREE.Vector2(W, HH), .34, .5, .8));
+fx.addPass(new OutputPass());
+
+// the answer, out loud, in its own color
+const talk = new THREE.Scene();
+function speak(s, a) {
+  const { c, tail } = s.userData;
+  const g = c.getContext(&#x27;2d&#x27;);
+  g.clearRect(0, 0, 640, 300);
+  g.fillStyle = a &gt; .5 ?
+    &#x27;#ffb02e&#x27; : &#x27;#5b9bff&#x27;;
+  g.beginPath();
+  g.roundRect(45, 20, 550, 190, 70);
+  g.fill();
+  g.beginPath(); // points at what it means
+  if (tail) {
+    g.moveTo(320 + tail * 255, 75);
+    g.lineTo(320 + tail * 316, 115);
+    g.lineTo(320 + tail * 255, 155);
+  } else {
+    g.moveTo(275, 200);
+    g.lineTo(320, 285);
+    g.lineTo(365, 200);
+  }
+  g.fill();
+  g.fillStyle = &#x27;#07070d&#x27;;
+  g.font = &#x27;800 102px Inter, Arial&#x27;;
+  g.textAlign = &#x27;center&#x27;;
+  g.fillText(percent(surety(a)) + &#x27;% sure&#x27;,
+    320, 152);
+  s.material.map.needsUpdate = true;
+}
+function bubble(a, tail) {
+  const c = document.createElement(&#x27;canvas&#x27;);
+  c.width = 640; c.height = 300;
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map,
+      toneMapped: false, depthTest: false }));
+  s.center.set(.5, tail ? .62 : .05);
+  s.userData = { c, tail };
+  speak(s, a);
+  talk.add(s);
+  return s;
+}
+
+// where gold turns into blue: walk a circle
+let way = 0, gate = [0, 0];
+function border(r) {
+  let best = null;
+  for (let i = 0; i &lt; 1440; i++) {
+    const t = i * PI / 720, w = .012;
+    const a = ask(r*cos(t), r*sin(t));
+    const b = ask(r*cos(t + PI / 720),
+      r * sin(t + PI / 720));
+    if ((a &gt; .5) == (b &gt; .5)) continue;
+    const s = min(...[t - w, t + w].map((u) =&gt;
+      surety(ask(r*cos(u), r*sin(u)))));
+    if (!best || s &gt; best[1]) best = [t, s];
+  }
+  return best ? best[0] : 0;
+}
+const FROM = 13; // the last one lands here
+function plan() {
+  const n = border(FROM - 4);
+  const t = border(FROM);
+  const x = FROM * cos(t), y = FROM * sin(t);
+  gate = [x, y];
+  way = Math.atan2(y - (FROM - 4) * sin(n),
+    x - (FROM - 4) * cos(n));
+}
+// [lands at, toy, side, back, size, spin]
+const FALL = [
+  [70, cat, -1.35, 4.2, 1, -.25],
+  [92, cat, 1.35, 4.2, 1, .25],
+  [111, mark, -3.55, 4.8, .8, 0],
+  [122, mark, 3.55, 4.8, .8, 0],
+  [161, mark, 0, 0, 1.2, 0]];
+const LAST = FALL.at(-1)[0];
+const toys = [];
+function place() {
+  const c = cos(way), s = sin(way);
+  for (const [at, make, side, back, big, spin]
+    of FALL) {
+    const geo = make();
+    const x = gate[0] + side * -s - back * c;
+    const z = gate[1] + side * c - back * s;
+    const toy = new THREE.Mesh(geo, toyMat());
+    toy.rotation.y = PI / 2 - way + spin;
+    toy.position.set(x, 0, z);
+    toy.scale.setScalar(big);
+    toy.updateMatrixWorld();
+    const pos = geo.attributes.position;
+    const v = new THREE.Vector3();
+    const a = new Float32Array(pos.count);
+    for (let i = 0; i &lt; pos.count; i++) {
+      v.fromBufferAttribute(pos, i)
+        .applyMatrix4(toy.matrixWorld);
+      a[i] = ask(v.x, v.z);
+    }
+    geo.setAttribute(&#x27;says&#x27;,
+      new THREE.BufferAttribute(a, 1));
+    const half = side ? [0] : [-.62, .62];
+    const says = half.map((h) =&gt; {
+      const k = h * big;
+      const a = ask(x - k * s, z + k * c);
+      const b = bubble(a, side ? 0 :
+        Math.sign(h));
+      b.position.set(x - 3.16 * k * s,
+        (make == cat ? 2.7 : side ? 3.4 :
+          1.5) * big, z + 3.16 * k * c);
+      return b;
+    });
+    scene.add(toy);
+    toys.push({ at, toy, says, big, x, z,
+      last: !side, away: Math.sign(side),
+      loud: make == cat ? 2.9 : 2.4 });
+  }
+}
+
+// the cat waits where no dot has ever been
+const SPOT = [1.6 * cos(2.75),
+  1.6 * sin(2.75)];
+const SMALL = .5, HOP = 33;
+const pet = new THREE.Mesh(cat(), toyMat());
+const mind = new Float32Array(
+  pet.geometry.attributes.position.count);
+pet.geometry.setAttribute(&#x27;says&#x27;,
+  new THREE.BufferAttribute(mind, 1));
+scene.add(pet);
+const word = bubble(.5, 0);
+function wait(f) { // it answers all the time
+  const [x, z] = SPOT, a = ask(x, z);
+  const { level } = pet.material.uniforms;
+  pet.visible = f &lt; FALL[0][0];
+  word.visible = f &lt; HOP;
+  look.hit.value[7].set(x, z,
+    f &lt; HOP ? 3 : -1, SMALL);
+  if (f &lt; HOP) {
+    if (f &lt;= START) {
+      speak(word, a); mind.fill(a);
+      pet.geometry.attributes.says
+        .needsUpdate = true;
+    }
+    const dip = .22 * ease((f - HOP + 7) / 6);
+    pet.position.set(x, 0, z);
+    pet.rotation.y = PI / 2 - LOOK;
+    const fat = SMALL * (1 + dip / 2);
+    pet.scale.set(fat, SMALL - SMALL * dip,
+      fat);
+    level.value = 9;
+    word.position.set(x, 2.62 * SMALL, z);
+    word.scale.set(1.22, .572, 1);
+  } else if (pet.visible) { // off it goes
+    const u = (f - HOP) / (FALL[0][0] - HOP);
+    const { x: tx, z: tz, toy } = toys[0];
+    const go = u ** 1.35;
+    const up = 4 * ARC * go * (1 - go);
+    pet.position.set(x + (tx - x) * go,
+      up, z + (tz - z) * go);
+    pet.rotation.y = mixTo(PI / 2 - LOOK,
+      toy.rotation.y, ease(u));
+    pet.rotation.z = -2 * PI * ease(u);
+    pet.scale.setScalar(SMALL +
+      (1 - SMALL) * u);
+    level.value = 2.8 - 24 * u;
+  }
+}
+const back = (t) =&gt; { // pop, a bit too far
+  t = min(1, max(0, t)) - 1;
+  return 1 + 2.7 * t * t * t + 1.7 * t * t;
+};
+function drop(f) {
+  toys.forEach((o, i) =&gt; {
+    const t = (f - o.at) / 30;
+    o.toy.visible = t &gt; (i ? -.4 : -.01);
+    o.toy.position.y = t &lt; 0 ? 75 * t * t : 0;
+    const q = t &lt; 0 ? -.08 : .3 *
+      exp(-9 * t) * cos(24 * t);
+    o.toy.scale.set(o.big * (1 + q / 2),
+      o.big * (1 - q), o.big * (1 + q / 2));
+    o.toy.material.uniforms.level.value =
+      t &lt; 0 ? -9 : 14 * t;
+    look.hit.value[i].set(o.x, o.z, t, o.big);
+    // the last one is heavy: all others fly
+    const w = (f - LAST) / 30;
+    if (w &gt; 0 &amp;&amp; !o.last) {
+      const d = 13 * w * o.away;
+      o.toy.position.set(
+        o.x - d * sin(way),
+        9 * w - 12 * w * w,
+        o.z + d * cos(way));
+      o.toy.rotation.z = -5 * w * o.away;
+      o.toy.visible = w &lt; .8;
+      look.hit.value[i].z = -1;
+    }
+    for (const s of o.says) {
+      const k = back((t - .1) / .2) *
+        (o.last ? 2.5 : o.loud -
+          (o.loud - 2) *
+          ease((t - .45) / .2));
+      s.visible = t &gt; .1 &amp;&amp;
+        (o.last || f &lt; LAST - 19);
+      s.scale.set(k, k * 300 / 640, 1);
+    }
+  });
+}
+
+function mix(f, keys) {
+  let i = 0;
+  while (i &lt; keys.length - 2 &amp;&amp;
+    f &gt; keys[i + 1][0]) i++;
+  const [a, b] = [keys[i], keys[i + 1]];
+  const u = ease((f - a[0]) /
+    (b[0] - a[0]));
+  return a.map((x, k) =&gt;
+    x + (b[k] - x) * u);
+}
+const START = 30, WAVE = 40, LOOK = 3.05;
+const ARC = 2.9;
+// turn from a to b, the short way round
+function mixTo(a, b, u) {
+  const d = b - a;
+  return a + u * Math.atan2(sin(d), cos(d));
+}
+const SHOT = [ // frame tilt dist out height
+  [0, 32, 5.8, 0, .77],
+  [30, 30, 5.6, 0, .79],
+  [50, 32, 11.5, 2.6, 1.7],
+  [72, 25, 16, 9, 3.4],
+  [136, 24, 15.4, 9, 3.4],
+  [165, 19, 13.4, FROM, 3.5],
+  [FRAMES - 10, 19, 12.8, FROM, 3.4],
+  [FRAMES, 19, 12.8, FROM, 3.4]];
+function fly(f) {
+  const [, tilt, d, out, h] = mix(f, SHOT);
+  const u = ease((f - 26) / 40);
+  const t = mixTo(LOOK, way, u);
+  const a = tilt * PI / 180;
+  const k = out / FROM;
+  const x = gate[0] * k - .55 * (1 - u);
+  const z = gate[1] * k + .12 * (1 - u);
+  camera.position.set(
+    x + d * cos(a) * cos(t),
+    h + d * sin(a), z + d * cos(a) * sin(t));
+  camera.lookAt(x, h, z);
+  look.zoom.value = HH / 2 /
+    Math.tan(17 * PI / 180);
+}
+
+const ISLE = 1.22; // home ends here
+const HOME = seat.findIndex(
+  (b) =&gt; b[3] &gt; ISLE);
+let asked = HOME, sum = 0, n = 0;
+// nobody taught it anything out here
+function wander(reach) {
+  while (seat[asked]?.[3] &lt; reach) {
+    const a = ask(...seat[asked]);
+    says[asked++] = a;
+    sum += surety(a);
+    sure = sum / ++n;
+  }
+}
+
+export function frame(f) {
+  // one second of school
+  while (step &lt; LESSONS *
+    min(1, .02 + (f / 27) ** 2)) learn();
+  if (f &lt;= START)
+    for (let i = 0; i &lt; HOME; i++)
+      says[i] = ask(...seat[i]);
+  if (f == START) { plan(); place(); }
+  const reach = ISLE *
+    exp(max(0, f - WAVE) / 9.5);
+  if (f &gt; WAVE) wander(reach);
+  told.needsUpdate = true;
+  look.reach.value = f &gt; WAVE ? reach : 0;
+  if (f &gt;= START) drop(f);
+  wait(f);
+  fly(f);
+  fx.render();
+  gl.autoClear = false;
+  gl.render(talk, camera);
+  gl.autoClear = true;
+  return { right, sure, says: f &lt;= WAVE ?
+    percent(score()) + &#x27;% right at home&#x27; :
+    percent(sure) + &#x27;% sure out here&#x27; };
+}
+</textarea>
+<script>
+const SABLON = "<!DOCTYPE html><html><head><meta charset=\"utf-8\">\n<style>html,body{margin:0;height:100%;background:#0b0a10;overflow:hidden}canvas{display:block}\n#h{position:fixed;left:8px;bottom:8px;color:#ff8a8a;font:12px monospace;white-space:pre-wrap}\n#b{position:fixed;inset:0;display:grid;place-items:center;color:#8a90a2;font:15px system-ui,sans-serif}<\/style>\n<style>@font-face{font-family:Inter;font-weight:100 900;src:url('https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5/files/inter-latin-wght-normal.woff2')}<\/style>\n<script type=\"importmap\">{\"imports\": {\"three\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js\", \"three/addons/\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/\", \"post/\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/postprocessing/\"}}<\/script>\n<script>(function(){let s=60>>>0;Math.random=function(){s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);\nt=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}})();<\/script>\n<script type=\"module\">\ntry {\n  const kod = parent.document.getElementById('k').value;\n  if (kod.includes('px Inter')) await Promise.race([document.fonts.load('900 100px Inter'), new Promise((r) => setTimeout(r, 3000))]).catch(() => 0);\n  const m = await import(URL.createObjectURL(new Blob([kod], {type: 'text/javascript'})));\n  let f = 0, t0 = null;                       // 30 kare/sn: reelle ayn\u0131 h\u0131z\n  const adim = (t) => {\n    if (t0 === null) t0 = t;\n    let n = 0;                                // yava\u015f telefonda yeti\u015fmeye \u00e7al\u0131\u015f\u0131p donmas\u0131n: yava\u015f ama ak\u0131c\u0131\n    while (f < m.FRAMES && f <= (t - t0) * 0.03 && n++ < 2) { m.frame(f); f++; }\n    if (f <= (t - t0) * 0.03) t0 = t - f / 0.03;\n    if (f < m.FRAMES) requestAnimationFrame(adim);\n    document.getElementById('b')?.remove();   // ilk kare \u00e7izildi (a\u011f\u0131r sahne telefonda saniyelerce kurulur)\n  };\n  requestAnimationFrame(adim);\n  // kod sayfas\u0131n\u0131n s\u00fcrg\u00fcleri (reel.json `surgu`): program\u0131n d\u0131\u015fa a\u00e7t\u0131\u011f\u0131 i\u015flevi \u00e7a\u011f\u0131r\u0131r, son kareyi yeniden \u00e7izer\n  addEventListener('message', (e) => {\n    const d = e.data;\n    if (!d || typeof m[d.islev] !== 'function') return;\n    m[d.islev](...d.args);\n    if (f >= m.FRAMES) m.frame(m.FRAMES - 1);\n  });\n} catch (e) { document.getElementById('b')?.remove();\n  document.body.insertAdjacentHTML('beforeend', '<div id=h><\/div>'); h.textContent = String(e); }\n<\/script><\/head><body><div id=\"b\">building the scene\u2026<\/div><\/body><\/html>", ILK = "// in60lines #11\n// It knows one tiny island. Ask it anything.\nimport * as THREE from 'three';\nimport { mergeGeometries } from\n  'three/addons/utils/BufferGeometryUtils.js';\nimport { EffectComposer } from\n  'post/EffectComposer.js';\nimport { RenderPass } from\n  'post/RenderPass.js';\nimport { UnrealBloomPass } from\n  'post/UnrealBloomPass.js';\nimport { OutputPass } from\n  'post/OutputPass.js';\nconst { sin, cos, exp, sqrt, log, tanh, abs,\n  random, floor, min, max, PI } = Math;\nconst gauss = () => sqrt(-2 * log(\n  1 - random())) * cos(2 * PI * random());\nconst ease = (x) => { x = min(1,\n  max(0, x)); return x * x * (3 - 2*x); };\n\nconst BRAIN = 24; // other friends: 6, 12, 52\nconst DOTS = 180, TURNS = 2;\nconst LESSONS = 300, RATE = .01;\nexport const FRAMES = 222; // 7.4 s\nfor (let i = 0; i < BRAIN; i++) random();\n\n// all it ever sees: 180 dots, two colors\nconst dots = [];\nfor (let i = 0; i < DOTS; i++) {\n  const t = floor(i / 2) / (DOTS / 2 - 1);\n  const a = 2 * PI * TURNS * t + i % 2 * PI;\n  const r = .12 + .88 * t;\n  dots.push([r * cos(a) + .012 * gauss(),\n    r * sin(a) + .012 * gauss(), i % 2]);\n}\n\n// the friend: 1185 numbers, random at first\nconst H = 32, B = 3 * H, C = B + H * (H + 1);\nconst size = C + H + 1;\nconst net = new Float64Array(size);\nfor (let i = 0; i < size; i++)\n  net[i] = gauss() * (i < B ?\n    (i % 3 < 2 ? 2 : 1) : i < C ? .21 : .18);\nconst p = new Float64Array(H);\nconst q = new Float64Array(H);\n\n// gold or blue? 1 = surely gold, 0 = blue\nfunction ask(x, y) {\n  for (let k = 0; k < H; k++)\n    p[k] = tanh(net[3 * k] * x +\n      net[3 * k + 1] * y + net[3 * k + 2]);\n  let out = net[C + H];\n  for (let k = 0; k < H; k++) {\n    const row = B + k * (H + 1);\n    let z = net[row + H];\n    for (let j = 0; j < H; j++)\n      z += net[row + j] * p[j];\n    q[k] = tanh(z);\n    out += q[k] * net[C + k];\n  }\n  return 1 / (1 + exp(-out));\n}\n// how sure: 50% is a coin flip\nconst surety = (a) => max(a, 1 - a);\n// 99.98 is written 99: never rounded up\nconst percent = (a) => floor(100 * a);\n\nconst G = new Float64Array(size);\nconst M = new Float64Array(size);\nconst V = new Float64Array(size);\nconst D = new Float64Array(H);\nlet right = 0, sure = 0, step = 0;\nconst score = () => right / DOTS;\n// look, compare, nudge all 1185 numbers\nfunction learn() {\n  G.fill(0); right = 0;\n  for (const [x, y, gold] of dots) {\n    const a = ask(x, y);\n    right += a > .5 == gold;\n    const d = (a - gold) / DOTS;\n    D.fill(0);\n    G[C + H] += d;\n    for (let k = 0; k < H; k++) {\n      G[C + k] += d * q[k];\n      const e = d * net[C + k] *\n        (1 - q[k] * q[k]);\n      const row = B + k * (H + 1);\n      G[row + H] += e;\n      for (let j = 0; j < H; j++) {\n        G[row + j] += e * p[j];\n        D[j] += e * net[row + j];\n      }\n    }\n    for (let k = 0; k < H; k++) {\n      const e = D[k] * (1 - p[k] * p[k]);\n      G[3 * k] += e * x;\n      G[3 * k + 1] += e * y;\n      G[3 * k + 2] += e;\n    }\n  }\n  step++; // Adam\n  const lr = RATE * sqrt(1 -\n    .999 ** step) / (1 - .9 ** step);\n  for (let i = 0; i < size; i++) {\n    M[i] += .1 * (G[i] - M[i]);\n    V[i] += .001 * (G[i]*G[i] - V[i]);\n    net[i] -= lr * M[i] /\n      (sqrt(V[i]) + 1e-8);\n  }\n}\n\nconst W = innerWidth, HH = innerHeight;\nconst gl = new THREE.WebGLRenderer(\n  { antialias: true });\ngl.setSize(W, HH);\ngl.toneMapping =\n  THREE.ACESFilmicToneMapping;\ndocument.body.append(gl.domElement);\nconst scene = new THREE.Scene();\nscene.background = new THREE.Color(0x1d1b25);\nconst camera =\n  new THREE.PerspectiveCamera(\n    34, W / HH, .05, 200);\n\n// 85000 glass beads, out to the horizon\nconst GAP = .0205, CORE = .3, EDGE = 60;\nconst seat = [];\nfor (let i = 0, r = 0; r < EDGE; i++) {\n  const s = GAP * max(r, CORE);\n  r = sqrt(r * r + s * s / PI * 1.02);\n  seat.push([r * cos(i * 2.399963),\n    r * sin(i * 2.399963), s, r]);\n}\nconst N = seat.length;\nconst spot = new Float32Array(3 * (N + DOTS));\nconst wide = new Float32Array(N + DOTS);\nconst says = new Float32Array(N + DOTS);\nsays.fill(-1); // nobody asked yet\nseat.forEach(([x, z, s], i) => {\n  spot.set([x, 0, z], 3 * i);\n  wide[i] = s * 1.12;\n});\ndots.forEach(([x, z, gold], i) => {\n  spot.set([x, .035, z], 3 * (N + i));\n  wide[N + i] = .075;\n  says[N + i] = 2 + gold;\n});\nconst beads = new THREE.BufferGeometry();\nbeads.setAttribute('position',\n  new THREE.BufferAttribute(spot, 3));\nbeads.setAttribute('wide',\n  new THREE.BufferAttribute(wide, 1));\nconst told =\n  new THREE.BufferAttribute(says, 1);\nbeads.setAttribute('says', told);\n\nconst PAINT = `\n  const vec3 GOLD = vec3(1., .43, .04);\n  const vec3 BLUE = vec3(.05, .2, 1.);\n  vec3 paint(float a) {\n    return mix(BLUE, GOLD,\n      smoothstep(.2, .8, a)); }`;\nconst HITS = 8;\nconst look = { zoom: { value: 1 },\n  tall: { value: HH },\n  reach: { value: 0 },\n  hit: { value: Array.from({ length: HITS },\n    () => new THREE.Vector4(0, 0, -1, 1)) } };\nconst floorMat = new THREE.ShaderMaterial({\n  uniforms: look,\n  vertexShader: `\n  attribute float wide, says;\n  uniform float zoom, reach;\n  uniform vec4 hit[${HITS}];\n  varying float a, glow, far, shade, tiny;\n  void main() {\n    vec3 v = position; a = says;\n    float r = length(v.xz);\n    float crest = says > 1.5 ? 0. :\n      exp(-pow((r - reach) /\n        (.06 * reach + .01), 2.));\n    v.y += .035 * r * crest;\n    glow = crest; shade = 1.;\n    for (int i = 0; i < ${HITS}; i++) {\n      vec4 h = hit[i];\n      if (h.z < 0.) continue;\n      float d = distance(v.xz, h.xy) / h.w;\n      float ring = exp(-pow((d - .5 -\n        5. * h.z) / .28, 2.)) *\n        exp(-3.2 * h.z);\n      v.y += .3 * h.w * ring;\n      glow += .9 * ring;\n      shade *= 1. - .8 *\n        exp(-pow(d / .8, 4.));\n    }\n    vec4 e = modelViewMatrix * vec4(v, 1.);\n    far = -e.z;\n    gl_Position = projectionMatrix * e;\n    float px = wide * zoom / far;\n    tiny = says > 1.5 ? 0. :\n      smoothstep(.011, .004, px / zoom);\n    gl_PointSize = px * (1. + .5 * tiny);\n  }`,\n  fragmentShader: PAINT + `\n  uniform float tall;\n  varying float a, glow, far, shade, tiny;\n  void main() {\n    vec2 c = 2. * gl_PointCoord - 1.;\n    float d = dot(c, c);\n    if (d > 1.) discard;\n    vec3 n = vec3(c.x, -c.y, sqrt(1. - d));\n    float lit = .32 + .68 * max(0.,\n      dot(n, normalize(vec3(-.4, .8, .5))));\n    float spec = pow(max(0., dot(n,\n      normalize(vec3(-.3, .62, .72)))), 40.);\n    lit = mix(lit, .74, tiny);\n    spec *= 1. - tiny;\n    vec3 rgb = vec3(.022, .024, .04);\n    float dot_ = step(1.5, a);\n    if (a >= 0.) {\n      float b = a - 2. * dot_;\n      float sure = abs(2. * b - 1.);\n      rgb = paint(b) * (.04 + .56 *\n        sure * sure);\n      rgb = mix(rgb, paint(b) * 1.15 +\n        .16, dot_);\n    }\n    rgb = rgb * lit * (1. + 2.2 * glow) +\n      spec * (.05 + .3 * step(0., a));\n    rgb = mix(rgb * shade,\n      vec3(.0123, .0110, .0185),\n      smoothstep(14., 62., far));\n    rgb *= .12 + .88 * smoothstep(.03, .24,\n      gl_FragCoord.y / tall);\n    gl_FragColor = vec4(rgb, 1.);\n  }` });\nconst ground =\n  new THREE.Points(beads, floorMat);\nground.frustumCulled = false;\nscene.add(ground);\n\n// things it has never seen in its life\nconst ball = (r, x, y, z, a = 1, b = 1,\n  c = 1) => new THREE.SphereGeometry(\n  r, 48, 32).scale(a, b, c)\n  .translate(x, y, z);\nconst tube = (r, ...pts) =>\n  new THREE.TubeGeometry(\n    new THREE.CatmullRomCurve3(pts.map((v) =>\n      new THREE.Vector3(...v))), 120, r, 28);\nfunction join(parts, dark = []) {\n  const all = [...parts, ...dark];\n  all.forEach((g, i) => {\n    const n = g.attributes.position.count;\n    g.setAttribute('ink',\n      new THREE.BufferAttribute(\n        new Float32Array(n).fill(\n          i < parts.length ? 0 : 1), 1));\n  });\n  return mergeGeometries(all);\n}\nconst mark = () => join([\n  tube(.21, [-.68, 2.3, 0], [-.52, 2.82, 0],\n    [0, 3.05, 0], [.54, 2.8, 0],\n    [.64, 2.3, 0], [.36, 1.86, 0],\n    [.05, 1.52, 0], [0, 1.02, 0]),\n  ball(.21, -.68, 2.3, 0),\n  ball(.21, 0, 1.02, 0),\n  ball(.29, 0, .3, 0)]);\nconst ear = (s) =>\n  new THREE.ConeGeometry(.24, .5, 32)\n    .scale(1, 1, .6).rotateZ(-s * .3)\n    .translate(s * .33, 2.33, 0);\nconst cat = () => join([\n  ball(.72, 0, .74, 0, 1, 1.12, .9),\n  ball(.58, 0, 1.78, .1, 1.12, .92, .95),\n  ear(-1), ear(1),\n  ball(.2, -.26, .16, .56, 1, .8, 1.3),\n  ball(.2, .26, .16, .56, 1, .8, 1.3),\n  tube(.13, [.4, .2, -.4], [.95, .22, -.2],\n    [1.2, .6, 0], [1.05, 1.05, .05],\n    [1.25, 1.4, .05]),\n  ball(.13, 1.25, 1.4, .05)],\n  [ball(.1, -.24, 1.84, .6, 1, 1.3, .6),\n    ball(.1, .24, 1.84, .6, 1, 1.3, .6),\n    ball(.055, 0, 1.66, .67, 1.3, .8, .6)]);\n\nconst toyMat = () =>\n  new THREE.ShaderMaterial({\n  uniforms: { level: { value: -9 } },\n  vertexShader: `\n  attribute float says, ink;\n  varying float a, dark, up;\n  varying vec3 n, v;\n  void main() {\n    a = says; dark = ink; up = position.y;\n    n = normalize(mat3(modelMatrix) * normal);\n    vec4 w = modelMatrix * vec4(position, 1.);\n    v = normalize(cameraPosition - w.xyz);\n    n = normalize((viewMatrix *\n      vec4(n, 0.)).xyz);\n    v = normalize((viewMatrix *\n      vec4(v, 0.)).xyz);\n    gl_Position = projectionMatrix *\n      viewMatrix * w;\n  }`,\n  fragmentShader: PAINT + `\n  uniform float level;\n  varying float a, dark, up;\n  varying vec3 n, v;\n  void main() {\n    vec3 m = normalize(n);\n    vec3 r = reflect(-v, m);\n    float key = max(0., dot(m,\n      normalize(vec3(-.5, .75, .6))));\n    float wet = smoothstep(level + .12,\n      level - .02, up);\n    vec3 skin = mix(vec3(.5, .52, .6),\n      paint(a) * .95 + .02, wet);\n    skin = mix(skin, vec3(.004), dark);\n    vec3 c = skin * (.3 + .85 * key +\n      .25 * max(0., -m.y));\n    float box = smoothstep(.62, .8, r.y) *\n      smoothstep(.5, .2, abs(r.x + .35));\n    c += box * .3 * (1. - dark);\n    c += dark * 1.5 * pow(max(0., dot(m,\n      normalize(vec3(-.35, .5, .8)))), 60.);\n    c += (skin + .12) * 1.3 * (1. - dark) *\n      pow(1. - max(0., dot(m, v)), 2.5);\n    c += (1. - dark) * paint(a) * 2. *\n      exp(-pow((up - level) / .1, 2.));\n    gl_FragColor = vec4(c, 1.);\n  }` });\n\nconst fx = new EffectComposer(gl);\nfx.addPass(new RenderPass(scene, camera));\nfx.addPass(new UnrealBloomPass(\n  new THREE.Vector2(W, HH), .34, .5, .8));\nfx.addPass(new OutputPass());\n\n// the answer, out loud, in its own color\nconst talk = new THREE.Scene();\nfunction speak(s, a) {\n  const { c, tail } = s.userData;\n  const g = c.getContext('2d');\n  g.clearRect(0, 0, 640, 300);\n  g.fillStyle = a > .5 ?\n    '#ffb02e' : '#5b9bff';\n  g.beginPath();\n  g.roundRect(45, 20, 550, 190, 70);\n  g.fill();\n  g.beginPath(); // points at what it means\n  if (tail) {\n    g.moveTo(320 + tail * 255, 75);\n    g.lineTo(320 + tail * 316, 115);\n    g.lineTo(320 + tail * 255, 155);\n  } else {\n    g.moveTo(275, 200);\n    g.lineTo(320, 285);\n    g.lineTo(365, 200);\n  }\n  g.fill();\n  g.fillStyle = '#07070d';\n  g.font = '800 102px Inter, Arial';\n  g.textAlign = 'center';\n  g.fillText(percent(surety(a)) + '% sure',\n    320, 152);\n  s.material.map.needsUpdate = true;\n}\nfunction bubble(a, tail) {\n  const c = document.createElement('canvas');\n  c.width = 640; c.height = 300;\n  const map = new THREE.CanvasTexture(c);\n  map.colorSpace = THREE.SRGBColorSpace;\n  const s = new THREE.Sprite(\n    new THREE.SpriteMaterial({ map,\n      toneMapped: false, depthTest: false }));\n  s.center.set(.5, tail ? .62 : .05);\n  s.userData = { c, tail };\n  speak(s, a);\n  talk.add(s);\n  return s;\n}\n\n// where gold turns into blue: walk a circle\nlet way = 0, gate = [0, 0];\nfunction border(r) {\n  let best = null;\n  for (let i = 0; i < 1440; i++) {\n    const t = i * PI / 720, w = .012;\n    const a = ask(r*cos(t), r*sin(t));\n    const b = ask(r*cos(t + PI / 720),\n      r * sin(t + PI / 720));\n    if ((a > .5) == (b > .5)) continue;\n    const s = min(...[t - w, t + w].map((u) =>\n      surety(ask(r*cos(u), r*sin(u)))));\n    if (!best || s > best[1]) best = [t, s];\n  }\n  return best ? best[0] : 0;\n}\nconst FROM = 13; // the last one lands here\nfunction plan() {\n  const n = border(FROM - 4);\n  const t = border(FROM);\n  const x = FROM * cos(t), y = FROM * sin(t);\n  gate = [x, y];\n  way = Math.atan2(y - (FROM - 4) * sin(n),\n    x - (FROM - 4) * cos(n));\n}\n// [lands at, toy, side, back, size, spin]\nconst FALL = [\n  [70, cat, -1.35, 4.2, 1, -.25],\n  [92, cat, 1.35, 4.2, 1, .25],\n  [111, mark, -3.55, 4.8, .8, 0],\n  [122, mark, 3.55, 4.8, .8, 0],\n  [161, mark, 0, 0, 1.2, 0]];\nconst LAST = FALL.at(-1)[0];\nconst toys = [];\nfunction place() {\n  const c = cos(way), s = sin(way);\n  for (const [at, make, side, back, big, spin]\n    of FALL) {\n    const geo = make();\n    const x = gate[0] + side * -s - back * c;\n    const z = gate[1] + side * c - back * s;\n    const toy = new THREE.Mesh(geo, toyMat());\n    toy.rotation.y = PI / 2 - way + spin;\n    toy.position.set(x, 0, z);\n    toy.scale.setScalar(big);\n    toy.updateMatrixWorld();\n    const pos = geo.attributes.position;\n    const v = new THREE.Vector3();\n    const a = new Float32Array(pos.count);\n    for (let i = 0; i < pos.count; i++) {\n      v.fromBufferAttribute(pos, i)\n        .applyMatrix4(toy.matrixWorld);\n      a[i] = ask(v.x, v.z);\n    }\n    geo.setAttribute('says',\n      new THREE.BufferAttribute(a, 1));\n    const half = side ? [0] : [-.62, .62];\n    const says = half.map((h) => {\n      const k = h * big;\n      const a = ask(x - k * s, z + k * c);\n      const b = bubble(a, side ? 0 :\n        Math.sign(h));\n      b.position.set(x - 3.16 * k * s,\n        (make == cat ? 2.7 : side ? 3.4 :\n          1.5) * big, z + 3.16 * k * c);\n      return b;\n    });\n    scene.add(toy);\n    toys.push({ at, toy, says, big, x, z,\n      last: !side, away: Math.sign(side),\n      loud: make == cat ? 2.9 : 2.4 });\n  }\n}\n\n// the cat waits where no dot has ever been\nconst SPOT = [1.6 * cos(2.75),\n  1.6 * sin(2.75)];\nconst SMALL = .5, HOP = 33;\nconst pet = new THREE.Mesh(cat(), toyMat());\nconst mind = new Float32Array(\n  pet.geometry.attributes.position.count);\npet.geometry.setAttribute('says',\n  new THREE.BufferAttribute(mind, 1));\nscene.add(pet);\nconst word = bubble(.5, 0);\nfunction wait(f) { // it answers all the time\n  const [x, z] = SPOT, a = ask(x, z);\n  const { level } = pet.material.uniforms;\n  pet.visible = f < FALL[0][0];\n  word.visible = f < HOP;\n  look.hit.value[7].set(x, z,\n    f < HOP ? 3 : -1, SMALL);\n  if (f < HOP) {\n    if (f <= START) {\n      speak(word, a); mind.fill(a);\n      pet.geometry.attributes.says\n        .needsUpdate = true;\n    }\n    const dip = .22 * ease((f - HOP + 7) / 6);\n    pet.position.set(x, 0, z);\n    pet.rotation.y = PI / 2 - LOOK;\n    const fat = SMALL * (1 + dip / 2);\n    pet.scale.set(fat, SMALL - SMALL * dip,\n      fat);\n    level.value = 9;\n    word.position.set(x, 2.62 * SMALL, z);\n    word.scale.set(1.22, .572, 1);\n  } else if (pet.visible) { // off it goes\n    const u = (f - HOP) / (FALL[0][0] - HOP);\n    const { x: tx, z: tz, toy } = toys[0];\n    const go = u ** 1.35;\n    const up = 4 * ARC * go * (1 - go);\n    pet.position.set(x + (tx - x) * go,\n      up, z + (tz - z) * go);\n    pet.rotation.y = mixTo(PI / 2 - LOOK,\n      toy.rotation.y, ease(u));\n    pet.rotation.z = -2 * PI * ease(u);\n    pet.scale.setScalar(SMALL +\n      (1 - SMALL) * u);\n    level.value = 2.8 - 24 * u;\n  }\n}\nconst back = (t) => { // pop, a bit too far\n  t = min(1, max(0, t)) - 1;\n  return 1 + 2.7 * t * t * t + 1.7 * t * t;\n};\nfunction drop(f) {\n  toys.forEach((o, i) => {\n    const t = (f - o.at) / 30;\n    o.toy.visible = t > (i ? -.4 : -.01);\n    o.toy.position.y = t < 0 ? 75 * t * t : 0;\n    const q = t < 0 ? -.08 : .3 *\n      exp(-9 * t) * cos(24 * t);\n    o.toy.scale.set(o.big * (1 + q / 2),\n      o.big * (1 - q), o.big * (1 + q / 2));\n    o.toy.material.uniforms.level.value =\n      t < 0 ? -9 : 14 * t;\n    look.hit.value[i].set(o.x, o.z, t, o.big);\n    // the last one is heavy: all others fly\n    const w = (f - LAST) / 30;\n    if (w > 0 && !o.last) {\n      const d = 13 * w * o.away;\n      o.toy.position.set(\n        o.x - d * sin(way),\n        9 * w - 12 * w * w,\n        o.z + d * cos(way));\n      o.toy.rotation.z = -5 * w * o.away;\n      o.toy.visible = w < .8;\n      look.hit.value[i].z = -1;\n    }\n    for (const s of o.says) {\n      const k = back((t - .1) / .2) *\n        (o.last ? 2.5 : o.loud -\n          (o.loud - 2) *\n          ease((t - .45) / .2));\n      s.visible = t > .1 &&\n        (o.last || f < LAST - 19);\n      s.scale.set(k, k * 300 / 640, 1);\n    }\n  });\n}\n\nfunction mix(f, keys) {\n  let i = 0;\n  while (i < keys.length - 2 &&\n    f > keys[i + 1][0]) i++;\n  const [a, b] = [keys[i], keys[i + 1]];\n  const u = ease((f - a[0]) /\n    (b[0] - a[0]));\n  return a.map((x, k) =>\n    x + (b[k] - x) * u);\n}\nconst START = 30, WAVE = 40, LOOK = 3.05;\nconst ARC = 2.9;\n// turn from a to b, the short way round\nfunction mixTo(a, b, u) {\n  const d = b - a;\n  return a + u * Math.atan2(sin(d), cos(d));\n}\nconst SHOT = [ // frame tilt dist out height\n  [0, 32, 5.8, 0, .77],\n  [30, 30, 5.6, 0, .79],\n  [50, 32, 11.5, 2.6, 1.7],\n  [72, 25, 16, 9, 3.4],\n  [136, 24, 15.4, 9, 3.4],\n  [165, 19, 13.4, FROM, 3.5],\n  [FRAMES - 10, 19, 12.8, FROM, 3.4],\n  [FRAMES, 19, 12.8, FROM, 3.4]];\nfunction fly(f) {\n  const [, tilt, d, out, h] = mix(f, SHOT);\n  const u = ease((f - 26) / 40);\n  const t = mixTo(LOOK, way, u);\n  const a = tilt * PI / 180;\n  const k = out / FROM;\n  const x = gate[0] * k - .55 * (1 - u);\n  const z = gate[1] * k + .12 * (1 - u);\n  camera.position.set(\n    x + d * cos(a) * cos(t),\n    h + d * sin(a), z + d * cos(a) * sin(t));\n  camera.lookAt(x, h, z);\n  look.zoom.value = HH / 2 /\n    Math.tan(17 * PI / 180);\n}\n\nconst ISLE = 1.22; // home ends here\nconst HOME = seat.findIndex(\n  (b) => b[3] > ISLE);\nlet asked = HOME, sum = 0, n = 0;\n// nobody taught it anything out here\nfunction wander(reach) {\n  while (seat[asked]?.[3] < reach) {\n    const a = ask(...seat[asked]);\n    says[asked++] = a;\n    sum += surety(a);\n    sure = sum / ++n;\n  }\n}\n\nexport function frame(f) {\n  // one second of school\n  while (step < LESSONS *\n    min(1, .02 + (f / 27) ** 2)) learn();\n  if (f <= START)\n    for (let i = 0; i < HOME; i++)\n      says[i] = ask(...seat[i]);\n  if (f == START) { plan(); place(); }\n  const reach = ISLE *\n    exp(max(0, f - WAVE) / 9.5);\n  if (f > WAVE) wander(reach);\n  told.needsUpdate = true;\n  look.reach.value = f > WAVE ? reach : 0;\n  if (f >= START) drop(f);\n  wait(f);\n  fly(f);\n  fx.render();\n  gl.autoClear = false;\n  gl.render(talk, camera);\n  gl.autoClear = true;\n  return { right, sure, says: f <= WAVE ?\n    percent(score()) + '% right at home' :\n    percent(sure) + '% sure out here' };\n}\n";
+let n = 0;
+function calistir() { document.getElementById('v').srcdoc = SABLON + '<!-- ' + (n++) + ' -->'; }
+function geri() { document.getElementById('k').value = ILK; calistir(); }
+calistir();
+</script>
+<p class="alt">License: 0BSD (use it for anything). Keeping the first line is a kind request, not a condition.
+More: <a href="../">all programs</a>.</p>
+</body></html>

@@ -1,0 +1,1270 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>left my cat alone with my code · in60lines</title>
+<style>
+body{background:#0b0a10;color:#d7dae2;font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:24px}
+h1{font-size:22px;margin:0 0 4px} .alt{color:#8a90a2;margin:0 0 18px}
+iframe{width:100%;max-width:400px;aspect-ratio:4/7.11;border:0;border-radius:10px;display:block;background:#0b0a10}
+textarea{width:100%;box-sizing:border-box;min-height:60vh;background:#14131c;color:#d7dae2;border:0;border-radius:8px;
+padding:16px;font:14px/1.45 "JetBrains Mono",Consolas,monospace;tab-size:2}
+button{background:#ffc45c;color:#0b0a10;border:0;border-radius:6px;padding:8px 16px;font-weight:600;cursor:pointer;
+margin:12px 8px 12px 0}
+code{color:#c3e88d} a{color:#82aaff}
+</style></head><body>
+<h1>left my cat alone with my code</h1>
+<p class="alt">1238 lines of JavaScript (three.js) · <code>cat_vs_code.js</code> · running live below</p>
+<iframe id="v" title="the program, running"></iframe>
+<p><button onclick="calistir()">▶ Run</button><button onclick="geri()">Reset code</button>
+<button onclick="navigator.clipboard.writeText(document.getElementById('k').value);this.textContent='Copied'">Copy code</button></p>
+<p><b>Change LINE at the top. &#x27;gravity = 31&#x27; leaves a 1 standing: everything floats down slowly. &#x27;gravity = 25&#x27; leaves a 5: nothing takes off.</b></p>
+<p class="alt">This is the exact program from the reel. Change a number (try the ones in CAPITALS), press Run, and it
+redraws in your browser. Same seed, so the first run is the reel's picture.</p>
+<textarea id="k" spellcheck="false">// in60lines
+// I left my cat alone with my code.
+import * as THREE from &#x27;three&#x27;;
+import { EffectComposer } from
+  &#x27;post/EffectComposer.js&#x27;;
+import { RenderPass } from
+  &#x27;post/RenderPass.js&#x27;;
+import { UnrealBloomPass } from
+  &#x27;post/UnrealBloomPass.js&#x27;;
+import { OutputPass } from
+  &#x27;post/OutputPass.js&#x27;;
+const { RoomEnvironment: Room } =
+  await import(&#x27;three/addons/&#x27; +
+  &#x27;environments/RoomEnvironment.js&#x27;);
+
+const { sin, cos, exp, sqrt, abs, max, min,
+  floor, random, hypot, PI } = Math;
+const lerp = (a, b, u) =&gt; a + (b - a) * u;
+const clamp = (x) =&gt; min(1, max(0, x));
+const ease = (x) =&gt; { x = clamp(x);
+  return x * x * (3 - 2 * x); };
+const part = (f, a, b) =&gt;
+  ease((f - a) / (b - a));
+
+// This line stands on the table, letter by
+// letter. The cat pushes the first digit.
+const LINE = &#x27;gravity = 10&#x27;;
+export const FRAMES = 183; // 6.1 s
+
+// The room only knows what still stands
+function read() {
+  const code = line.filter((c) =&gt; c.stands)
+    .map((c) =&gt; c.ch).join(&#x27;&#x27;);
+  return Number(code.split(&#x27;=&#x27;)[1]);
+}
+
+// Everything in the room obeys this
+function move(o, dt) {
+  let push = -gravity * SLOW;
+  if (o.y &lt; 0) // the table pushes back
+    push += max(0, -o.y * o.k - o.v * o.c);
+  else push -= AIR * o.v;
+  o.v += push * dt;
+  o.y += o.v * dt;
+}
+
+// 1 unit = 10 cm, filmed at half speed:
+// 10 m/s2 = 100 units/s2, / 4 = 25
+const SLOW = 2.5, AIR = 1.2;
+
+// When things happen, in frames
+const NUDGE = 4, STARE = 14, PUSH = 26;
+const HOLD = 22; // claws, in frames
+const SHOVE = 64; // the duck is next
+const DOT = 114; // then the full stop
+let gravity = 0, landed = 1e9;
+
+const W = innerWidth, H = innerHeight;
+const U = W / 1080;
+const gl = new THREE.WebGLRenderer(
+  { antialias: false });
+gl.setSize(W, H);
+gl.toneMapping = THREE.NeutralToneMapping;
+gl.toneMappingExposure = 1;
+gl.shadowMap.enabled = true;
+gl.shadowMap.type = THREE.PCFShadowMap;
+document.body.append(gl.domElement);
+const scene = new THREE.Scene();
+const eye = new THREE.PerspectiveCamera(
+  29.4, W / H, 1, 60);
+const V3 = (x, y, z) =&gt;
+  new THREE.Vector3(x, y, z);
+
+// ---- morning light through a window ----
+const SUN = V3(-.62, .80, .62).normalize();
+{ const room = new THREE.PMREMGenerator(gl)
+    .fromScene(new Room(), .04);
+  scene.environment = room.texture;
+  scene.environmentIntensity = .42; }
+scene.add(new THREE.HemisphereLight(
+  &#x27;#dff1ff&#x27;, &#x27;#f2c9a0&#x27;, .95));
+const sun = new THREE.DirectionalLight(
+  &#x27;#ffe2b8&#x27;, 4.1);
+sun.position.copy(SUN).multiplyScalar(14);
+sun.castShadow = true;
+sun.shadow.mapSize.set(3072, 3072);
+Object.assign(sun.shadow.camera, { left: -9,
+  right: 9, top: 9, bottom: -9, near: 1,
+  far: 26 });
+sun.shadow.radius = 4;
+sun.shadow.bias = -.0004;
+scene.add(sun);
+
+const solid = (color, rough = .5, more) =&gt;
+  new THREE.MeshPhysicalMaterial({ color,
+    roughness: rough, ...more });
+function put(geo, mat, x, y, z, home) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  m.castShadow = m.receiveShadow = true;
+  (home || scene).add(m);
+  return m; }
+// a small canvas, painted by code
+function paint(w, h, draw) {
+  const c = document.createElement(&#x27;canvas&#x27;);
+  c.width = w; c.height = h;
+  draw(c.getContext(&#x27;2d&#x27;));
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t; }
+
+// ---- solid shape -&gt; skin (surface nets)
+const ball = (p, x, y, z, a, b = a, c = a) =&gt;
+  { const k = hypot((p[0] - x) / a,
+    (p[1] - y) / b, (p[2] - z) / c);
+    return (k - 1) * min(a, b, c); };
+function bone(p, a, b, ra, rb) {
+  const d = [0, 1, 2].map((i) =&gt; b[i]-a[i]);
+  const e = [0, 1, 2].map((i) =&gt; p[i]-a[i]);
+  const t = clamp((d[0]*e[0] + d[1]*e[1] +
+    d[2]*e[2]) / (d[0] ** 2 + d[1] ** 2 +
+    d[2] ** 2));
+  return hypot(e[0] - d[0]*t, e[1] - d[1]*t,
+    e[2] - d[2]*t) - lerp(ra, rb, t); }
+const melt = (a, b, k) =&gt; {
+  const h = max(k - abs(a - b), 0) / k;
+  return min(a, b) - h * h * k / 4; };
+function skin(shape, lo, hi, s) {
+  const n = lo.map((a, i) =&gt;
+    floor((hi[i] - a) / s) + 2);
+  const at = (i, j, k) =&gt;
+    i + n[0] * (j + n[1] * k);
+  const v = new Float32Array(
+    n[0] * n[1] * n[2]);
+  for (let k = 0; k &lt; n[2]; k++)
+    for (let j = 0; j &lt; n[1]; j++)
+      for (let i = 0; i &lt; n[0]; i++)
+        v[at(i, j, k)] = shape([lo[0] + i*s,
+          lo[1] + j * s, lo[2] + k * s]);
+  const id = new Int32Array(v.length)
+    .fill(-1);
+  const pos = [], nor = [], tri = [];
+  for (let k = 0; k &lt; n[2] - 1; k++)
+  for (let j = 0; j &lt; n[1] - 1; j++)
+  for (let i = 0; i &lt; n[0] - 1; i++) {
+    let c = 0, x = 0, y = 0, z = 0;
+    const edge = (a, b, c0, d, e, g) =&gt; {
+      const p = v[at(i + a, j + b, k + c0)];
+      const q = v[at(i + d, j + e, k + g)];
+      if ((p &lt; 0) == (q &lt; 0)) return;
+      const t = p / (p - q); c++;
+      x += a + (d - a) * t;
+      y += b + (e - b) * t;
+      z += c0 + (g - c0) * t; };
+    for (const a of [0, 1])
+      for (const b of [0, 1]) {
+        edge(0, a, b, 1, a, b);
+        edge(a, 0, b, a, 1, b);
+        edge(a, b, 0, a, b, 1); }
+    if (!c) continue;
+    id[at(i, j, k)] = pos.length / 3;
+    const p = [lo[0] + (i + x / c) * s,
+      lo[1] + (j + y / c) * s,
+      lo[2] + (k + z / c) * s];
+    const e = s * .35;
+    const g = [0, 1, 2].map((m) =&gt; {
+      const a = [...p], b = [...p];
+      a[m] += e; b[m] -= e;
+      return shape(a) - shape(b); });
+    const l = hypot(...g) || 1;
+    pos.push(...p);
+    nor.push(...g.map((q) =&gt; q / l));
+  }
+  const quad = (a, b, c, d, flip) =&gt; {
+    if (min(a, b, c, d) &lt; 0) return;
+    if (flip) tri.push(a, c, b, a, d, c);
+    else tri.push(a, b, c, a, c, d); };
+  for (let k = 1; k &lt; n[2] - 1; k++)
+  for (let j = 1; j &lt; n[1] - 1; j++)
+  for (let i = 1; i &lt; n[0] - 1; i++) {
+    const a = v[at(i, j, k)] &lt; 0;
+    const g = (x, y, z) =&gt;
+      id[at(i - x, j - y, k - z)];
+    if (a != v[at(i + 1, j, k)] &lt; 0)
+      quad(g(0, 0, 0), g(0, 1, 0),
+        g(0, 1, 1), g(0, 0, 1), !a);
+    if (a != v[at(i, j + 1, k)] &lt; 0)
+      quad(g(0, 0, 0), g(0, 0, 1),
+        g(1, 0, 1), g(1, 0, 0), !a);
+    if (a != v[at(i, j, k + 1)] &lt; 0)
+      quad(g(0, 0, 0), g(1, 0, 0),
+        g(1, 1, 0), g(0, 1, 0), !a);
+  }
+  const geo = new THREE.BufferGeometry();
+  const set = (name, a) =&gt; geo.setAttribute(
+    name, new THREE.BufferAttribute(
+    new Float32Array(a), 3));
+  set(&#x27;position&#x27;, pos); set(&#x27;normal&#x27;, nor);
+  geo.setIndex(tri);
+  return geo; }
+
+// ---- the room ----
+const DOWN = -.88; // the floor
+put(new THREE.PlaneGeometry(26, 16),
+  solid(&#x27;#7fc4c4&#x27;, .95), 0, 4, -4.4)
+  .castShadow = false;
+put(new THREE.BoxGeometry(26, .34, .1),
+  solid(&#x27;#f4efe4&#x27;, .6), 0, DOWN + .17, -4.3);
+const boards = paint(1024, 1024, (c) =&gt; {
+  for (let i = 0; i &lt; 8; i++) {
+    c.fillStyle = [&#x27;#d9a878&#x27;, &#x27;#d09c6a&#x27;,
+      &#x27;#dfb083&#x27;, &#x27;#d5a372&#x27;][(i * 3) % 4];
+    c.fillRect(i * 128, 0, 128, 1024);
+    c.fillStyle = &#x27;rgba(110,66,30,.5)&#x27;;
+    c.fillRect(i * 128, 0, 3, 1024); } });
+boards.wrapS = boards.wrapT =
+  THREE.RepeatWrapping;
+boards.repeat.set(4, 1);
+const floor1 = put(
+  new THREE.PlaneGeometry(26, 14),
+  solid(&#x27;#ffffff&#x27;, .55, { map: boards }),
+  0, DOWN, 2);
+floor1.rotation.x = -PI / 2;
+floor1.castShadow = false;
+const rug = put(new THREE.CylinderGeometry(
+  3.1, 3.1, .05, 90), solid(&#x27;#ee9d8a&#x27;, 1),
+  .3, DOWN + .02, .1);
+rug.scale.z = .62;
+put(new THREE.TorusGeometry(2.9, .05, 8, 90),
+  solid(&#x27;#f7d9c4&#x27;, 1), .3, DOWN + .045, .1)
+  .rotation.x = PI / 2;
+put(new THREE.TorusGeometry(2.2, .03, 8, 90),
+  solid(&#x27;#f7d9c4&#x27;, 1), .3, DOWN + .045, .1)
+  .rotation.x = PI / 2;
+// the window frame: only its shadow shows
+{ const pane = new THREE.Shape()
+    .moveTo(-16, -16).lineTo(16, -16)
+    .lineTo(16, 16).lineTo(-16, 16);
+  const hole = (x, y, w, h) =&gt;
+    pane.holes.push(new THREE.Path()
+      .moveTo(x, y).lineTo(x, y + h)
+      .lineTo(x + w, y + h).lineTo(x+w, y));
+  for (const [x, w] of [[-3.1, 3.9],
+    [1.0, 1.25], [2.45, 1.25]])
+    for (const [y, h] of [[-3.4, 4.5],
+      [1.3, 1.9]]) hole(x, y, w, h);
+  const m = put(new THREE.ShapeGeometry(
+    pane), new THREE.MeshBasicMaterial({
+    colorWrite: false, depthWrite: false,
+    side: THREE.DoubleSide }), 0, 0, 0);
+  m.position.copy(SUN).multiplyScalar(11);
+  m.lookAt(0, 0, 0); }
+
+// ---- the table ----
+const grain = paint(2048, 512, (c) =&gt; {
+  c.fillStyle = &#x27;#f0d3a6&#x27;;
+  c.fillRect(0, 0, 2048, 512);
+  for (let i = 0; i &lt; 150; i++) {
+    const y = random() * 512;
+    c.strokeStyle = `rgba(176,116,58,${
+      .05 + .13 * random()})`;
+    c.lineWidth = 1 + 3 * random();
+    c.beginPath();
+    for (let x = 0; x &lt;= 2048; x += 32)
+      c.lineTo(x, y + 9 * sin(x * .004 + i) +
+        4 * sin(x * .011 + i * 3));
+    c.stroke(); } });
+const wood = solid(&#x27;#ffffff&#x27;, .42, {
+  map: grain, clearcoat: .25,
+  clearcoatRoughness: .4 });
+const TOP = .26;
+put(skin((p) =&gt; { // a board, soft edges
+  const a = max(abs(p[0]) - 2.42, 0);
+  const b = max(abs(p[1]) - .07, 0);
+  const c = max(abs(p[2]) - 1.12, 0);
+  return hypot(a, b, c) - .06; },
+  [-2.6, -.2, -1.3], [2.6, .2, 1.3], .04),
+  wood, 0, -TOP / 2, -1.18);
+{ const b = scene.children.at(-1).geometry;
+  const p = b.attributes.position;
+  const uv = new Float32Array(p.count * 2);
+  for (let i = 0; i &lt; p.count; i++) uv.set([
+    p.getX(i) * .19 + .5, (p.getZ(i) +
+    p.getY(i)) * .36 + .5], i * 2);
+  b.setAttribute(&#x27;uv&#x27;,
+    new THREE.BufferAttribute(uv, 2)); }
+for (const x of [-2.1, 2.1])
+  for (const z of [-2, -.35])
+    put(new THREE.CylinderGeometry(.09, .06,
+      -DOWN - TOP, 20), wood, x,
+      (DOWN - TOP) / 2, z);
+
+// ---- the line of code, cut from Inter ----
+const EM = 210; // pixels per letter height
+const pad = document.createElement(&#x27;canvas&#x27;)
+  .getContext(&#x27;2d&#x27;,
+  { willReadFrequently: true });
+const face1 = `800 ${EM}px Inter, sans-serif`;
+// distance to the ink, one row at a time
+function far(g, n, step, from) {
+  const d = new Float32Array(n);
+  const v = new Int32Array(n);
+  const z = new Float32Array(n + 1);
+  let k = 0; z[0] = -1e9; z[1] = 1e9;
+  for (let q = 0; q &lt; n; q++)
+    d[q] = g[from + q * step];
+  for (let q = 1; q &lt; n; q++) {
+    let s;
+    do { const r = v[k];
+      s = (d[q] + q*q - d[r] - r*r) /
+        (2 * (q - r)); }
+    while (s &lt;= z[k] &amp;&amp; --k &gt; -1);
+    v[++k] = q; z[k] = s; z[k + 1] = 1e9; }
+  k = 0;
+  for (let q = 0; q &lt; n; q++) {
+    while (z[k + 1] &lt; q) k++;
+    g[from + q * step] = (q - v[k]) ** 2 +
+      d[v[k]]; } }
+function letter(ch, size) {
+  pad.font = face1;
+  const wide = pad.measureText(ch).width;
+  const w = floor(wide) + 60, h = EM + 90;
+  pad.canvas.width = w; pad.canvas.height = h;
+  pad.font = face1;
+  pad.fillText(ch, 30, EM);
+  const ink = pad.getImageData(0, 0, w, h)
+    .data;
+  const [out, in1] = [0, 1].map((side) =&gt; {
+    const g = new Float32Array(w * h);
+    for (let i = 0; i &lt; w * h; i++)
+      g[i] = (ink[i*4 + 3] &gt; 127) == !side ?
+        0 : 1e6;
+    for (let x = 0; x &lt; w; x++)
+      far(g, h, w, x);
+    for (let y = 0; y &lt; h; y++)
+      far(g, w, 1, y * w);
+    return g; });
+  const px = size / EM;
+  const edge = (x, y) =&gt; { // smooth lookup
+    x = x / px + w / 2; y = EM - y / px;
+    const i = min(w - 2, max(0, floor(x)));
+    const j = min(h - 2, max(0, floor(y)));
+    const at = (a, b) =&gt; { const q =
+      a + b * w; return sqrt(out[q]) -
+      sqrt(in1[q]); };
+    return px * lerp(lerp(at(i, j),
+      at(i + 1, j), x - i), lerp(at(i, j+1),
+      at(i + 1, j + 1), x - i), y - j); };
+  const R = .03 * size / .45;
+  const deep = .105;
+  const s = .013;
+  return { wide: wide * px, geo: skin((p) =&gt; {
+    const a = edge(p[0], p[1]) + R;
+    const b = abs(p[2]) - deep + R;
+    return min(max(a, b), 0) + hypot(
+      max(a, 0), max(b, 0)) - R; },
+    [-w / 2 * px, -.32 * size, -deep - .03],
+    [w / 2 * px, .84 * size, deep + .03],
+    s) }; }
+const navy = solid(&#x27;#0e1440&#x27;, .42, {
+  clearcoat: .3, clearcoatRoughness: .3 });
+const blue = solid(&#x27;#1f55ff&#x27;, .28, {
+  clearcoat: 1, clearcoatRoughness: .12 });
+const line = [];
+const SPOT = -.24; // how deep they stand
+{ let x = 0;
+  for (const ch of LINE) {
+    if (ch == &#x27; &#x27;) { x += .075; continue; }
+    const digit = ch &gt;= &#x27;0&#x27; &amp;&amp; ch &lt;= &#x27;9&#x27;;
+    const size = digit ? .585 : .44;
+    const g = letter(ch, size);
+    const m = put(g.geo, digit ? blue : navy,
+      x + g.wide / 2, 0, SPOT);
+    // g and y stand on their tails
+    g.geo.computeBoundingBox();
+    const foot = ch == &#x27;=&#x27; ? 0 :
+      -g.geo.boundingBox.min.y;
+    m.position.y = foot;
+    line.push({ ch, m, foot, digit,
+      stands: true,
+      x: x + g.wide / 2 });
+    x += g.wide + (digit ? .03 : .012); }
+  for (const c of line) {
+    c.x -= x / 2 + .15;
+    c.m.position.x = c.x; } }
+gravity = read();
+const one = line.find((c) =&gt; c.digit) ||
+  line.at(-1);
+
+// ---- things on the table ----
+const things = [];
+// a sideways shove, to either side of it
+function shove(a, b, v) {
+  a.vx = v; a.spin = 5;
+  b.vx = -v * .12; b.spin = -.10; }
+function thing(x, z, k, c, turn, side, m) {
+  m = m || new THREE.Group();
+  m.position.set(x, 0, z);
+  scene.add(m);
+  const o = { m, x, z, k, c, turn, side,
+    y: -gravity * SLOW / k, v: 0, up: 0,
+    vx: 0, spin: 0, roll: 0 };
+  o.sag = -o.y; // it sinks in a little
+  things.push(o);
+  return o; }
+// the letters obey it as well
+line.forEach((c, i) =&gt; {
+  if (c == one) return;
+  const a = sin(i * 7 + 1), b = cos(i * 5);
+  thing(c.x, SPOT, 2400 + 900 * b, 20,
+    [.5 * b, .7 * a, .55 * a], [0, .1],
+    c.m).lift = c.foot; });
+const mug = thing(-.98, -.86, 420, 9,
+  [.42, .25, .55], [-.10, .10]);
+{ const p = [[0, .02], [.20, .02],
+    [.235, .05], [.25, .12], [.25, .56],
+    [.235, .58],
+    [.215, .56], [.212, .12], [0, .09]];
+  const cup = solid(&#x27;#f7f3ea&#x27;, .25, {
+    clearcoat: .8, side: THREE.DoubleSide });
+  put(new THREE.LatheGeometry(p.map((q) =&gt;
+    new THREE.Vector2(...q)), 60), cup,
+    0, 0, 0, mug.m);
+  put(new THREE.CylinderGeometry(.2525,
+    .2525, .13, 60, 1, true), solid(&#x27;#ff6f61&#x27;,
+    .3, { clearcoat: .8 }), 0, .30, 0,
+    mug.m);
+  const h = put(new THREE.TorusGeometry(.135,
+    .036, 16, 40, PI * 1.12), cup, -.24, .31,
+    0, mug.m);
+  h.rotation.z = PI / 2 - .19; }
+const brown = solid(&#x27;#6b3719&#x27;, .12, {
+  clearcoat: 1 });
+const drink = put(new THREE.CylinderGeometry(
+  .212, .212, .01, 40), brown, 0, .49, 0,
+  mug.m);
+// the coffee leaves the mug by itself
+const blobs = [[0, .15, 520, 5], [.03, .085,
+  300, 4], [-.05, .055, 230, 3.4]].map(
+  ([x, r, k, c], i) =&gt; {
+  const o = thing(-.98 + x, -.86, k, c,
+    [0, 0, 0], [.16 - .22 * i, .12]);
+  o.r = r;
+  o.ball = put(new THREE.IcosahedronGeometry(
+    r, 12), brown, 0, .3 + .04 * i, 0, o.m);
+  o.skin = o.ball.geometry.attributes
+    .position.array.slice();
+  return o; });
+function wobble(o, f) {
+  const g = o.ball.geometry;
+  const a = g.attributes.position;
+  const t = max(0, f - landed);
+  const q = .30 * exp(-t / 70);
+  for (let i = 0; i &lt; a.count; i++) {
+    const [x, y, z] = o.skin.slice(i * 3,
+      i * 3 + 3);
+    const s = 1 + q * ((y * y - x * x) /
+      o.r ** 2 * cos(t * .34 + o.r * 40) +
+      .5 * sin(3 * x / o.r + t * .23) *
+      cos(2 * z / o.r));
+    a.setXYZ(i, x * s, y * s, z * s); }
+  g.computeVertexNormals();
+  a.needsUpdate = true; }
+
+const duck = thing(1.36, -.95, 330, 8,
+  [-.35, .7, -.4], [.02, .12]);
+{ const yellow = solid(&#x27;#ffc814&#x27;, .3, {
+    clearcoat: .6 });
+  const book = (y, w, c, a) =&gt; {
+    const g = new THREE.Group();
+    g.rotation.y = a; g.position.y = y;
+    books.m.add(g);
+    put(new THREE.BoxGeometry(w, .13, .62),
+      solid(c, .6), 0, 0, 0, g);
+    put(new THREE.BoxGeometry(w - .02, .095,
+      .60), solid(&#x27;#fbf6ea&#x27;, .9), .02, 0, .02,
+      g); };
+  const books = thing(1.36, -.95, 640, 14,
+    [.16, -.3, .13], [.05, .02]);
+  book(.066, .84, &#x27;#e8505b&#x27;, .12);
+  book(.198, .76, &#x27;#3f8f7f&#x27;, -.10);
+  duck.lift = .265;
+  put(skin((p) =&gt; {
+    let d = ball(p, 0, .15, 0, .22, .15, .27);
+    d = melt(d, bone(p, [0, .16, -.16],
+      [0, .27, -.32], .09, .03), .08);
+    d = melt(d, ball([abs(p[0]), p[1], p[2]],
+      .19, .17, -.02, .055, .085, .15), .04);
+    return melt(d, ball(p, 0, .38, .12, .155,
+      .15, .155), .07); }, [-.34, -.05, -.42],
+    [.34, .6, .42], .02), yellow, 0, 0, 0,
+    duck.m);
+  put(skin((p) =&gt; melt(ball(p, 0, .355, .285,
+    .085, .028, .075), ball(p, 0, .33, .27,
+    .065, .022, .06), .02), [-.12, .27, .16],
+    [.12, .42, .4], .012), solid(&#x27;#ff7a1a&#x27;,
+    .35), 0, 0, 0, duck.m);
+  for (const s of [-1, 1])
+    put(new THREE.SphereGeometry(.026, 20,
+      16), solid(&#x27;#15131a&#x27;, .1), s * .075,
+      .415, .25, duck.m);
+  duck.m.rotation.y = -.35; }
+
+const pot = thing(-1.42, -1.25, 700, 16,
+  [-.18, .4, -.32], [-.02, .04]);
+{ const clay = solid(&#x27;#f08a7a&#x27;, .7);
+  put(new THREE.CylinderGeometry(.27, .2, .36,
+    48), clay, 0, .18, 0, pot.m);
+  put(new THREE.CylinderGeometry(.30, .30,
+    .09, 48), clay, 0, .37, 0, pot.m);
+  put(new THREE.CylinderGeometry(.26, .26,
+    .02, 40), solid(&#x27;#5b3a28&#x27;, 1), 0, .415, 0,
+    pot.m);
+  const green = solid(&#x27;#3f9a55&#x27;, .55);
+  const rib = (p, x, y, r, h) =&gt; {
+    const a = Math.atan2(p[2], p[0] - x);
+    return ball(p, x, y, 0, r, h, r) +
+      .022 * (.5 - .5 * cos(a * 11)); };
+  put(skin((p) =&gt; melt(rib(p, 0, .72, .20,
+    .36), min(bone(p, [.12, .68, 0], [.30,
+    .72, 0], .07, .075), bone(p, [.30, .72,
+    0], [.31, .92, 0], .075, .07)), .04),
+    [-.3, .38, -.3], [.45, 1.15, .3], .02),
+    green, 0, 0, 0, pot.m);
+  const pink = solid(&#x27;#ff86b0&#x27;, .6);
+  for (let i = 0; i &lt; 7; i++) {
+    const a = i / 7 * 2 * PI;
+    const m = put(new THREE.SphereGeometry(
+      .055, 16, 12), pink, .05 * cos(a),
+      1.075, .05 * sin(a), pot.m);
+    m.scale.y = .8; }
+}
+
+// ---- the cat, sculpted from round shapes
+function head(p) {
+  const x = abs(p[0]), y = p[1], z = p[2];
+  const q = [x, y, z];
+  let d = ball(q, 0, .02, 0, .53, .44, .46);
+  d = melt(d, ball(q, .26, -.13, .13, .27,
+    .24, .27), .16);
+  d = melt(d, ball(q, .085, -.165, .435, .125,
+    .105, .115), .07);
+  d = melt(d, ball(q, 0, -.265, .39, .10,
+    .07, .10), .06);
+  d = melt(d, bone(q, [0, .14, .36],
+    [0, -.07, .49], .10, .065), .10);
+  // ears: a flat cone with a scoop
+  const s = [x, y, (z + .02) * 1.9];
+  let ear = bone(s, [.29, .27, 0],
+    [.415, .74, 0], .20, .018);
+  ear = max(ear, -bone([x, y, (z - .115) *
+    1.7], [.30, .27, 0], [.405, .66, 0],
+    .15, .01));
+  return melt(d, ear, .07); }
+// 0 is the seat, .95 the neck
+function torso(p) {
+  const q = [abs(p[0]), p[1], p[2]];
+  let d = ball(q, 0, .42, -.04, .40, .44,
+    .38);
+  d = melt(d, ball(q, 0, .78, .06, .30, .30,
+    .29), .2);
+  return melt(d, ball(q, .22, .24, .06, .22,
+    .23, .28), .12); }
+const LEG = .74;
+function limb(p) { // hangs down from 0
+  const q = [p[0], p[1] + LEG, p[2]];
+  let d = ball(q, 0, 0, .03, .135, .105,
+    .155);
+  for (const a of [-.09, -.03, .03, .09])
+    d = melt(d, ball(q, a, -.02, .135 -
+      2.5 * a * a, .045, .06, .065), .025);
+  return melt(d, bone(p, [0, 0, 0], [0,
+    .08 - LEG, 0], .145, .095), .08); }
+
+// Fur: the same skin 26 times, each a bit
+// further out, with fewer hairs left on it
+const HAIRS = 26;
+const FUR = `
+uniform float kind; uniform vec3 sun;
+uniform vec3 shade;
+varying vec3 b, n, p; varying float layer;`;
+const furMat = (kind) =&gt;
+  new THREE.ShaderMaterial({
+  uniforms: { kind: { value: kind },
+    sun: { value: SUN }, curl: { value: 1 },
+    shade: { value: V3(0, 0, 0) } },
+  vertexShader: `${FUR}
+  attribute float shell; uniform float curl;
+  void main() {
+    b = position; layer = shell;
+    vec3 m = normal, q = position;
+    float long1 = .085;
+    if (kind &lt; .5) {
+      vec3 a = vec3(abs(q.x), q.yz);
+      float face = smoothstep(.15, .50, q.z);
+      long1 = mix(.12, .055, face);
+      long1 += .07 * smoothstep(.22, .42,
+        a.x) * smoothstep(.12, -.12, q.y) *
+        (1. - face);
+      // short on the nose, lips and ears
+      long1 *= 1. - .80 * smoothstep(.30,
+        .14, length((a - vec3(.0, -.14,
+        .50)) * vec3(.8, 1., 1.)));
+      long1 *= 1. - .62 * smoothstep(.36,
+        .50, q.y);
+      long1 *= smoothstep(.13, .24, length(
+        (a - vec3(.225, .04, .44)) *
+        vec3(1., 1.05, .8)));
+    } else if (kind &lt; 1.5) long1 = mix(.034,
+      .075, smoothstep(-.6, -.25, q.y));
+    else if (kind &gt; 2.5) long1 = .10 + .05 *
+      smoothstep(.55, .85, q.y) *
+      smoothstep(.1, .3, q.z);
+    vec3 comb = kind &lt; .5 ? normalize(vec3(
+      q.x * 1.5, -.35 + q.y * 1.2, -.9)) :
+      kind &lt; 1.5 ? vec3(0., -1., .3) :
+      kind &lt; 2.5 ? vec3(0., .9, 0.) :
+      vec3(q.x * .6, -1., 0.);
+    comb -= m * dot(comb, m);
+    q += long1 * (m * shell + comb * .75 *
+      shell * shell);
+    if (kind &gt; 1.5 &amp;&amp; kind &lt; 2.5) {
+      // the tail is a tube, bent here
+      float a = curl * q.y;
+      float r = 1. / curl;
+      float x = q.x;
+      q = vec3(r - (r - x) * cos(a),
+        (r - x) * sin(a), q.z);
+      m = vec3(m.x * cos(a) + m.y * sin(a),
+        m.y * cos(a) - m.x * sin(a), m.z);
+    }
+    vec4 g = modelMatrix * vec4(q, 1.);
+    p = g.xyz; n = normalize(
+      mat3(modelMatrix) * m);
+    gl_Position = projectionMatrix *
+      viewMatrix * g; }`,
+  fragmentShader: `${FUR}
+  vec3 hash3(vec3 q) { q = fract(q * vec3(
+    .1031, .1030, .0973)); q += dot(q, q.yxz
+    + 33.33); return fract((q.xxy + q.yxx) *
+    q.zyx); }
+  vec3 tint(vec3 q, float wild) {
+    float x = abs(q.x);
+    vec3 orange = vec3(.98, .38, .055);
+    vec3 rust = vec3(.66, .145, .018);
+    vec3 pale = vec3(.95, .92, .86);
+    float s = kind &lt; .5 ? q.y * 26. + 9. *
+      q.x * q.x + 3. * q.z :
+      kind &lt; 1.5 ? q.y * 30. + 1. :
+      kind &lt; 2.5 ? q.y * 26. :
+      q.y * 21. + 2.4 * cos(q.x * 5.);
+    float bands = sin(s) * .5 + .5;
+    vec3 c = mix(orange, rust,
+      smoothstep(.50, .82, bands + wild *
+      5.));
+    float w = 0.;
+    if (kind &lt; .5) {
+      // white: muzzle, a blaze, the chin
+      float m = length((vec3(x, q.yz) -
+        vec3(.0, -.21, .47)) *
+        vec3(.82, 1., .8));
+      w = smoothstep(.275, .225, m + wild);
+      w = max(w, smoothstep(.0, -.03, x -
+        .045 + .19 * (q.y - .02) + wild) *
+        step(.2, q.z) * step(-.1, q.y) *
+        step(q.y, .30));
+    } else if (kind &lt; 1.5) w = smoothstep(
+      -.52, -.57, q.y + wild);
+    else if (kind &lt; 2.5) c = mix(c, rust,
+      smoothstep(.92, 1.0, q.y + wild));
+    else w = smoothstep(.27, .19, x + wild) *
+      smoothstep(.02, .14, q.z);
+    c = mix(c, pale, w);
+    if (kind &lt; .5) {
+      // inside the ears
+      float in1 = smoothstep(.030, .0, abs(x -
+        .345 - .27 * (q.y - .45)) - .085 *
+        smoothstep(.74, .34, q.y)) *
+        smoothstep(.30, .42, q.y) *
+        smoothstep(-.02, .02, q.z);
+      c = mix(c, vec3(.95, .50, .44), in1 *
+        .85);
+      // the nose and the smile
+      vec2 o = q.xy - vec2(0., -.085);
+      float nose = smoothstep(.012, -.008,
+        max(abs(o.x) * .9 + (-o.y) * .75 -
+        .062, o.y - .028)) * step(.4, q.z);
+      float lip = smoothstep(.013, .004,
+        abs(o.x)) * step(o.y, -.05) *
+        step(-.115, o.y);
+      vec2 l = vec2(x - .072, q.y + .196);
+      lip = max(lip, smoothstep(.013, .004,
+        abs(length(l) - .073)) *
+        step(l.y, .012));
+      lip *= step(.38, q.z);
+      c = mix(c, vec3(.20, .06, .05), lip *
+        .92);
+      c = mix(c, vec3(.92, .34, .34), nose);
+    }
+    return c; }
+  void main() {
+    vec3 N = normalize(n);
+    // hairs sit at random, not on a grid
+    vec3 q = b * mat3(.36, .48, -.80, -.80,
+      .60, 0., .48, .64, .60);
+    q += .011 * sin(q.yzx * 47. + 2.) +
+      .006 * sin(q.zxy * 113.);
+    float near = kind &lt; .5 ? smoothstep(.42,
+      .24, length(b - vec3(0., -.16, .46))) :
+      kind &lt; 1.5 ? 1. : 0.;
+    q *= near &gt; .5 ? 104. : 62.;
+    vec3 cell = floor(q);
+    vec3 r = hash3(cell);
+    if (layer &gt; .001) {
+      vec3 d = fract(q) - .5 -
+        (r - .5) * .6;
+      float tall = .45 + .55 * r.x;
+      float thick = .62 * (1. - layer / tall);
+      if (length(d) &gt; thick + .10 ||
+        thick &lt;= 0.) discard; }
+    vec3 c = tint(b, (r.y - .5) * .028);
+    c *= .90 + .20 * r.z;
+    vec3 v = normalize(cameraPosition - p);
+    float s = dot(N, sun);
+    float side = 1. - max(0., dot(N, v));
+    float deep = mix(.50, 1.08, layer);
+    // sky from above, warm wood from below
+    vec3 light = mix(vec3(.52, .40, .30),
+      vec3(.62, .72, .80), N.y * .5 + .5);
+    light += vec3(.30, .28, .27) * max(0.,
+      dot(N, v));
+    light += vec3(1.22, 1.0, .76) *
+      smoothstep(-.25, 1., s) * 1.25;
+    vec3 col = c * light * deep;
+    // sunlit edge
+    col += vec3(1.3, .95, .55) * pow(side,
+      3.) * smoothstep(-.2, .7, s) * (.1 +
+      .9 * layer) * (.25 + c) * .5;
+    gl_FragColor = vec4(col, 1.); }` });
+const ghost = new THREE.MeshBasicMaterial({
+  colorWrite: false, depthWrite: false });
+function furry(geo, kind, home) {
+  const g = new THREE
+    .InstancedBufferGeometry();
+  g.index = geo.index;
+  g.attributes.position =
+    geo.attributes.position;
+  g.attributes.normal =
+    geo.attributes.normal;
+  g.instanceCount = HAIRS;
+  g.setAttribute(&#x27;shell&#x27;, new THREE
+    .InstancedBufferAttribute(new
+    Float32Array(HAIRS).map((_, i) =&gt;
+    i / HAIRS), 1));
+  const m = new THREE.Mesh(g, furMat(kind));
+  m.frustumCulled = false;
+  // a plain twin that only casts a shadow
+  if (kind != 2) put(geo, ghost, 0, 0, 0, m)
+    .receiveShadow = false;
+  home.add(m);
+  return m; }
+
+// Eyes: green, one slit each
+const eyeMat = (s) =&gt;
+  new THREE.ShaderMaterial({
+  uniforms: { gaze: { value:
+      new THREE.Vector2() },
+    lids: { value: 1 }, wide: { value: .5 },
+    s: { value: s } },
+  vertexShader: `varying vec3 b;
+  void main() { b = normalize(position);
+    gl_Position = projectionMatrix *
+      modelViewMatrix * vec4(position, 1.);
+  }`,
+  fragmentShader: `
+  uniform vec2 gaze; uniform float lids, wide,
+    s; varying vec3 b;
+  float hash(vec2 p) { vec3 q = fract(p.xyx *
+    .1031); q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z); }
+  float noise(vec2 p) { vec2 i = floor(p),
+    u = fract(p); u = u * u * (3. - 2. * u);
+    return mix(mix(hash(i), hash(i +
+      vec2(1., 0.)), u.x), mix(hash(i +
+      vec2(0., 1.)), hash(i + 1.), u.x),
+      u.y); }
+  void main() {
+    vec2 e = b.xy; e.x *= s; // + is outward
+    // the almond opening, a little tilted
+    vec2 t = vec2(e.x, e.y - .09 * e.x);
+    float bow = sqrt(max(0., 1. - pow(
+      t.x / .90, 2.)));
+    float hi = mix(-.12, .84, lids) * bow;
+    float lo = -.70 * bow;
+    float in1 = min(hi - t.y, t.y - lo);
+    in1 = min(in1, (.88 - abs(t.x)) * .8);
+    // iris and pupil follow the gaze
+    vec2 i = b.xy - gaze;
+    float r = length(i);
+    float a = atan(i.y, i.x);
+    float rays = noise(vec2(a * 14., r *
+      3.)) * .5 + noise(vec2(a * 40., 2.)) *
+      .35;
+    vec3 iris = mix(vec3(.72, .92, .30),
+      vec3(.10, .52, .22), smoothstep(.25,
+      .80, r + .16 * rays));
+    iris *= .72 + .55 * rays;
+    iris *= 1. - .75 * smoothstep(.66, .86,
+      r);
+    float slit = length(i / vec2(.10 + .46 *
+      wide, .56));
+    iris *= smoothstep(.93, 1.07, slit);
+    float low = .75 + .60 * smoothstep(.45,
+      -.6, i.y); // light pools at the bottom
+    vec3 c = iris * low * 1.25;
+    c *= mix(.40, 1., smoothstep(.02, .26,
+      hi - t.y));
+    // the window, reflected
+    vec2 q = b.xy - vec2(-.27, .33);
+    float shine = smoothstep(.17, .14,
+      max(abs(q.x), abs(q.y) * .85)) *
+      smoothstep(.010, .022, abs(q.x)) *
+      smoothstep(.010, .022, abs(q.y));
+    c = mix(c, vec3(1.5, 1.42, 1.3), shine);
+    q = b.xy - vec2(.26, -.24);
+    c += .28 * smoothstep(.10, .04,
+      length(q)) * vec3(.9, .9, .7);
+    vec3 lid = vec3(.62, .22, .05) * (1.1 +
+      .4 * b.y);
+    lid *= smoothstep(-.10, .10, abs(in1));
+    c = mix(lid, c, smoothstep(.0, .045,
+      in1));
+    gl_FragColor = vec4(c, 1.); }` });
+
+const cat = thing(.40, -1.12, 660, 9,
+  [0, 0, 0], [-.18, .10]);
+cat.m.scale.setScalar(1.12);
+const lean = new THREE.Group();
+lean.position.y = .55;
+cat.m.add(lean);
+const torso1 = furry(skin(torso, [-.62, -.1,
+  -.6], [.62, 1.2, .52], .03), 3, lean);
+torso1.position.y = -.55;
+const face = new THREE.Group();
+lean.add(face);
+furry(skin(head, [-.72, -.58, -.62], [.72,
+  .86, .66], .027), 0, face);
+const eyes = [-1, 1].map((s) =&gt; {
+  const m = new THREE.Mesh(
+    new THREE.SphereGeometry(.172, 48, 32),
+    eyeMat(s));
+  m.position.set(s * .222, .04, .325);
+  m.rotation.set(-.04, s * .34, 0);
+  face.add(m); return m; });
+const hair = solid(&#x27;#ffffff&#x27;, .5);
+for (const s of [-1, 1])
+  for (let i = 0; i &lt; 5; i++) {
+    const y = -.12 - .03 * i;
+    const a = .22 - .13 * i;
+    const l = .62 + .10 * sin(i * 2 + s);
+    const m = put(new THREE.TubeGeometry(
+      new THREE.CatmullRomCurve3([
+      V3(s * .13, y, .52), V3(s * (.13 +
+        l * .5), y + a * .42, .60),
+      V3(s * (.13 + l), y + a * .55 - .07,
+        .46)]), 24, .0042, 7), hair, 0, 0, 0,
+      face);
+    m.castShadow = false; }
+const paws = skin(limb, [-.22, -.94, -.24],
+  [.22, .22, .3], .022);
+// left, right (the busy one), two behind
+const limbs = [[-.2, .30, .14], [.2, .30,
+  .14], [-.27, -.27, .02], [.27, -.27, .02]]
+  .map((at) =&gt; { const m = furry(paws, 1,
+    lean); m.position.set(...at);
+    m.at = V3(...at); return m; });
+const tube = new THREE.CylinderGeometry(.045,
+  .075, 1.2, 20, 60, true)
+  .translate(0, .6, 0);
+{ const a = tube.attributes.position;
+  for (let i = 0; i &lt; a.count; i++) {
+    const u = a.getY(i) / 1.2;
+    const k = sqrt(max(0, 1 - max(0,
+      (u - .94) / .06) ** 2));
+    a.setX(i, a.getX(i) * k);
+    a.setZ(i, a.getZ(i) * k); } }
+const tail = furry(tube, 2, lean);
+tail.position.set(-.18, -.40, -.32);
+
+// ---- the full stop, in page pixels ----
+const LAST = &#x27;it was one number&#x27;;
+const dot = { x: 0, y: 0, gone: 0, v: 0 };
+// how far the paw has pushed it by now
+const poke = (t) =&gt; 9 * part(t, DOT - 14,
+  DOT - 10) + 120 * part(t, DOT, DOT + 14);
+function slide(t) { // nothing stops it
+  if (gravity) return;
+  dot.v *= .9;
+  dot.gone += dot.v;
+  const by = poke(t) - dot.gone;
+  if (by &gt; 0) {
+    dot.v += by; dot.gone += by; } }
+function behind(t, to) { // the paw&#x27;s place
+  const h = poke(t);
+  to.set((dot.x + h - 62) / 540 - 1, 1 -
+    (dot.y - .3 * h + 26) * 2 * U / H, .5)
+    .unproject(eye).sub(eye.position);
+  to.multiplyScalar((cat.z + .45 -
+    eye.position.z) / to.z)
+    .add(eye.position); }
+
+// ---- how the cat moves ----
+const HAND = V3(0, -1, 0);
+function reach(m, to, stretch = 1.35) {
+  const d = lean.worldToLocal(to.clone())
+    .sub(m.at);
+  const l = d.length();
+  m.quaternion.setFromUnitVectors(HAND,
+    d.normalize());
+  m.scale.set(1, min(stretch, l / LEG), 1);
+}
+function swing(m, x, y, z) {
+  m.rotation.set(x, y, z);
+  m.scale.set(1, 1, 1); }
+const spot = V3(0, 0, 0);
+const shoved = V3(0, 0, 0);
+function act(f) {
+  const t = f - landed; // since the thud
+  const free = part(t, HOLD, HOLD + 26) *
+    ease(cat.y * 5); // only in the air
+  const aim = gravity || !dot.x ? 0 :
+    part(t, DOT - 28, DOT - 15);
+  const go = part(f, NUDGE, STARE - 1);
+  const go2 = part(f, PUSH, PUSH + 9);
+  const busy = part(f, 0, 1) *
+    (1 - part(f, PUSH + 12, PUSH + 22));
+  // body
+  lean.position.y = .55 + .16 * aim;
+  lean.rotation.set(
+    .10 * go + .16 * go2 * (1 - part(t, 2,
+    12)) - .34 * free, .10 * free,
+    -.36 * free * (1 + .10 * sin(t * .05))
+    + .80 * aim);
+  lean.position.x = .17 * aim;
+  // the head looks where the eyes look
+  const down = part(f, PUSH + 10, PUSH + 17) *
+    (1 - part(t, 7, 14));
+  const left = part(t, 8, 14) *
+    (1 - part(t, HOLD + 6, HOLD + 12));
+  const at1 = part(t, SHOVE - 14, SHOVE - 8) *
+    (1 - part(t, SHOVE + 10, SHOVE + 16));
+  face.position.set(0, .73 - .05 * down,
+    .12 + .10 * down);
+  face.rotation.set(.42 * down - .10 * left +
+    .20 * free, -.38 * left + .22 * down +
+    .34 * at1, .10 * part(f, STARE, STARE+7)
+    * (1 - down) * (1 - part(t, 0, 5)) +
+    .22 * free);
+  // arms and legs
+  lean.updateWorldMatrix(true, false);
+  const rest = (s, z) =&gt; spot.set(cat.x + s,
+    .10 + max(0, cat.y + cat.sag), cat.z +z);
+  reach(limbs[0], rest(-.2, .34));
+  if (busy &gt; 0) {
+    const p = one.m.position;
+    spot.set(lerp(cat.x + .2, p.x + .02,
+      busy), lerp(.10, .30 + .12 * part(f,
+      PUSH + 9, PUSH + 14), busy),
+      lerp(cat.z + .34, min(p.z, .06) - .17,
+      busy));
+    reach(limbs[1], spot);
+  } else reach(limbs[1], rest(.2, .34));
+  for (const s of [0, 1]) { // tucked in
+    swing(limbs[2 + s], -1.32, (s * 2 - 1) *
+      .30, 0);
+    limbs[2 + s].scale.y = .55; }
+  if (free &gt; 0) limbs.forEach((m, i) =&gt; {
+    const s = i % 2 ? 1 : -1;
+    const q = m.quaternion.clone();
+    const l = m.scale.y;
+    const w = .16 * sin(t * .16 + i * 2);
+    if (i &lt; 2) swing(m, -.55 + w, 0,
+      s * (1.25 + w));
+    else swing(m, -.75 + w, 0, s * (.62 +w));
+    m.quaternion.slerpQuaternions(q,
+      m.quaternion.clone(), free);
+    m.scale.y = lerp(l, 1, free); });
+  const jab = part(t, SHOVE - 6, SHOVE) *
+    (1 - part(t, SHOVE + 5, SHOVE + 16));
+  if (jab &gt; 0 &amp;&amp; !gravity) {
+    const m = limbs[1];
+    const q = m.quaternion.clone();
+    const l = m.scale.y;
+    spot.copy(duck.m.position);
+    spot.x = shoved.x - .12; spot.y =
+      shoved.y + .16; spot.z += .1;
+    if (t &lt; SHOVE) shoved.copy(
+      duck.m.position);
+    reach(m, spot, 1.5);
+    m.quaternion.slerpQuaternions(q,
+      m.quaternion.clone(), jab);
+    m.scale.y = lerp(l, m.scale.y, jab); }
+  if (t == SHOVE &amp;&amp; !gravity)
+    shove(duck, cat, 2.1);
+  if (aim &gt; 0) { // up, behind the full stop
+    const m = limbs[1];
+    const q = m.quaternion.clone();
+    const l = m.scale.y;
+    behind(t, spot);
+    reach(m, spot, 2.1);
+    m.quaternion.slerpQuaternions(q,
+      m.quaternion.clone(), aim);
+    m.scale.y = lerp(l, m.scale.y, aim); }
+  // tail
+  tail.rotation.set(-.2 - .3 * free, .3,
+    1.22 + .08 * sin(f * .16) - .8 * free);
+  tail.material.uniforms.curl.value = .45 +
+    .25 * sin(f * .13) + .5 * free;
+  // eyes: you, the 1, the mug, you, the 1
+  const high = aim * // the dot, then you
+    (1 - part(t, DOT - 9, DOT - 5));
+  const shock = part(t, HOLD - 2, HOLD + 4);
+  eyes.forEach((m, i) =&gt; {
+    const s = i ? 1 : -1;
+    const g = m.material.uniforms;
+    const peek = part(f, NUDGE - 2, NUDGE+2)
+      * (1 - part(f, STARE - 2, STARE + 1));
+    g.gaze.value.set(-s * .12 + .16 * peek +
+      .10 * down - .30 * left + .32 * at1 +
+      .30 * high, .04 - .26 * peek -
+      .26 * down + .12 * left + .10 * high);
+    const bored = part(f, STARE, STARE + 4) *
+      (1 - part(f, PUSH + 8, PUSH + 12)) +
+      part(t, 84, 90); // unimpressed
+    g.lids.value = 1 - .42 * bored;
+    g.wide.value = .42 + .3 * down + .25 *
+      left + .45 * shock - .30 *
+      part(t, 84, 90); });
+}
+
+// ---- the 1 ----
+const TALL = .44; // its height
+Object.assign(one, { z: SPOT, y: 0, a: 0,
+  w: 0, vy: 0, vz: 0, free: false });
+function push(f) { // the paw decides
+  return SPOT + .13 * part(f, NUDGE + 1,
+    STARE - 2) + .19 * part(f, PUSH,
+    PUSH + 8); }
+function drop(o, f, dt) {
+  const g = gravity * SLOW;
+  if (!o.free) {
+    o.z = push(f);
+    if (o.z &gt; .02 || o.a &gt; 0) // it tips
+      o.w += dt * (g * sin(o.a + .12) /
+        (TALL * .67));
+    o.a += o.w * dt;
+    if (o.a &gt; 1.05) { // and leaves the table
+      o.free = true; o.stands = false;
+      o.vz = o.w * TALL / 2 * cos(o.a);
+      o.vy = -o.w * TALL / 2 * sin(o.a);
+      o.y = TALL / 2 * cos(o.a);
+      o.z += TALL / 2 * sin(o.a); }
+    return; }
+  o.vy -= (g + (g ? 0 : AIR * o.vy)) * dt;
+  o.vz *= 1 - .8 * dt;
+  o.y += o.vy * dt; o.z += o.vz * dt;
+  o.a += o.w * dt;
+  if (o.y &lt; DOWN + .12 &amp;&amp; o.vy &lt; 0) { // thud
+    o.y = DOWN + .12;
+    o.vy *= -.09; o.vz *= -.10; o.w *= -.16;
+    if (landed &gt; f) {
+      landed = f;
+      gravity = read(); } // saved
+  } }
+function place(o) {
+  const m = o.m;
+  if (!o.free) {
+    m.position.set(o.x, o.foot, o.z);
+    m.rotation.set(o.a, 0, 0);
+    return; }
+  m.rotation.set(o.a, .25 * sin(o.a), 0);
+  const c = V3(0, TALL / 2, 0)
+    .applyEuler(m.rotation);
+  m.position.set(o.x - c.x, o.y - c.y,
+    o.z - c.z); }
+
+// ---- a puff of dust where it lands ----
+const DUST = 260;
+const dust = new THREE.InstancedMesh(
+  new THREE.SphereGeometry(1, 10, 8),
+  new THREE.MeshBasicMaterial({
+    color: &#x27;#fff3e2&#x27;, transparent: true,
+    opacity: .55 }), DUST);
+dust.frustumCulled = false;
+scene.add(dust);
+const bits = Array.from({ length: DUST },
+  () =&gt; [random() * 2 * PI, random(),
+    random()]);
+const pose = new THREE.Object3D();
+function puff(f) {
+  const t = (f - landed) / 30;
+  bits.forEach(([a, r, q], i) =&gt; {
+    const e = 1 - exp(-4 * t);
+    const s = t &gt; 0 ? (.012 + .022 * q) *
+      exp(-1.5 * t) : 0;
+    pose.position.set(one.x + cos(a) * (.1 +
+      .55 * r * e), DOWN + .06 + .42 * q * e,
+      one.hit + sin(a) * (.05 + .4 * r * e));
+    pose.scale.setScalar(max(1e-4, s));
+    pose.updateMatrix();
+    dust.setMatrixAt(i, pose.matrix); });
+  dust.instanceMatrix.needsUpdate = true; }
+one.hit = .5;
+
+// ---- the camera ----
+function film(f) {
+  const t = f - landed;
+  const jolt = t &lt; 0 ? 0 : .05 * exp(-t / 3) *
+    cos(t * 1.7);
+  const back = part(t, HOLD, HOLD + 50);
+  const wide = max(1, W / H / .5625);
+  eye.position.set(0, 2.1 + jolt, 11.4 +
+    .8 * back);
+  eye.fov = 29.4 / min(1.25, wide);
+  eye.lookAt(0, 1.08 + jolt - .06 *
+    part(f, PUSH + 10, PUSH + 20) *
+    (1 - back), -.3);
+  eye.updateProjectionMatrix(); }
+
+const fx = new EffectComposer(gl,
+  new THREE.WebGLRenderTarget(W, H, {
+  type: THREE.HalfFloatType, samples: 4 }));
+fx.addPass(new RenderPass(scene, eye));
+fx.addPass(new UnrealBloomPass(
+  new THREE.Vector2(W, H), .06, .4, 1.1));
+fx.addPass(new OutputPass());
+
+// ---- two short sentences ----
+const page = document.createElement(&#x27;canvas&#x27;);
+page.width = W; page.height = H;
+const ink = page.getContext(&#x27;2d&#x27;);
+const words = new THREE.CanvasTexture(page);
+words.colorSpace = THREE.SRGBColorSpace;
+const flat = new THREE.OrthographicCamera(
+  -1, 1, 1, -1, -1, 1);
+const glass = new THREE.Scene().add(
+  new THREE.Mesh(
+  new THREE.PlaneGeometry(2, 2),
+  new THREE.MeshBasicMaterial({
+  map: words, transparent: true,
+  toneMapped: false, depthTest: false })));
+function say(f) {
+  ink.setTransform(U, 0, 0, U, 0, 0);
+  ink.clearRect(0, 0, 1080, H / U);
+  ink.textAlign = &#x27;center&#x27;;
+  ink.fillStyle = &#x27;#10203c&#x27;;
+  const t = f - landed;
+  const put1 = (text, y, size, a) =&gt; {
+    if (a &lt;= 0) return;
+    ink.globalAlpha = a;
+    ink.font =
+      `800 ${size}px Inter, sans-serif`;
+    ink.fillText(text, 540, y); };
+  const first = 1 - part(t, HOLD + 2,
+    HOLD + 8);
+  put1(&#x27;left my cat alone&#x27;, 356, 88, first);
+  put1(&#x27;with my code&#x27;, 456, 88, first);
+  const last = part(t, HOLD + 10, HOLD + 16);
+  if (last &gt; 0) {
+    const y = 372 + 16 * (1 - last);
+    const wide = (s) =&gt;
+      ink.measureText(s).width;
+    ink.globalAlpha = last;
+    ink.font = &#x27;800 92px Inter, sans-serif&#x27;;
+    const all = wide(LAST + &#x27;.&#x27;);
+    const stop = wide(&#x27;.&#x27;);
+    ink.textAlign = &#x27;left&#x27;;
+    ink.fillText(LAST, 540 - all / 2, y);
+    // the full stop is not tied to them
+    dot.x = 540 + all / 2 - stop / 2;
+    dot.y = y - 11;
+    ink.translate(dot.x + dot.gone,
+      dot.y - .3 * dot.gone);
+    ink.rotate(dot.gone * .02);
+    // and it comes off the page, to you
+    const near = 1 + min(1, dot.gone / 90);
+    ink.scale(near, near);
+    ink.fillText(&#x27;.&#x27;, -stop / 2, 11); }
+  ink.globalAlpha = 1;
+  words.needsUpdate = true; }
+
+function room(f) {
+  for (const o of things) {
+    const air = o.y &gt; 0 ? 1 : 0;
+    const v = o.v / 240 * air;
+    o.up += v;
+    o.x += o.side[0] * v + o.vx / 240;
+    o.roll += o.spin / 240;
+    o.z += o.side[1] * v;
+    const r = o.m.rotation;
+    if (o.r0 === undefined) o.r0 = r.y;
+    r.set(o.turn[0] * o.up, o.r0 + o.turn[1] *
+      o.up, o.turn[2] * o.up - o.roll);
+    o.m.position.set(o.x, (o.lift || 0) +
+      o.y + o.sag, o.z); } }
+
+function draw(f) {
+  const calm = gravity &gt; 0;
+  drink.visible = calm;
+  for (const o of blobs) {
+    o.ball.visible = !calm;
+    if (!calm) wobble(o, f); }
+  place(one);
+  if (landed == f) one.hit = one.z;
+  puff(f);
+  act(f);
+  film(f);
+  slide(f - landed);
+  say(f);
+  fx.render();
+  gl.autoClear = false;
+  gl.render(glass, flat);
+  gl.autoClear = true;
+}
+
+export function frame(f) {
+  for (let i = 0; i &lt; 8; i++) {
+    drop(one, f, 1 / 240);
+    for (const o of things) {
+      const hold = o == cat &amp;&amp;
+        f &lt; landed + HOLD;
+      if (!hold) move(o, 1 / 240); }
+    room(f);
+  }
+  draw(f);
+  return { gravity };
+}
+</textarea>
+<script>
+const SABLON = "<!DOCTYPE html><html><head><meta charset=\"utf-8\">\n<style>html,body{margin:0;height:100%;background:#0b0a10;overflow:hidden}canvas{display:block}\n#h{position:fixed;left:8px;bottom:8px;color:#ff8a8a;font:12px monospace;white-space:pre-wrap}\n#b{position:fixed;inset:0;display:grid;place-items:center;color:#8a90a2;font:15px system-ui,sans-serif}<\/style>\n<style>@font-face{font-family:Inter;font-weight:100 900;src:url('https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5/files/inter-latin-wght-normal.woff2')}<\/style>\n<style>@font-face{font-family:Inter;font-weight:100 900;src:url('https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5/files/inter-latin-ext-wght-normal.woff2');unicode-range:U+0100-02BA,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20C0,U+2C60-2C7F,U+A720-A7FF}<\/style>\n<script type=\"importmap\">{\"imports\": {\"three\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js\", \"three/addons/\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/\", \"post/\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/postprocessing/\"}}<\/script>\n<script>(function(){let s=60>>>0;Math.random=function(){s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);\nt=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}})();<\/script>\n<script type=\"module\">\ntry {\n  const kod = parent.document.getElementById('k').value;\n  if (kod.includes('px Inter')) await Promise.race([document.fonts.load('900 100px Inter', kod), new Promise((r) => setTimeout(r, 3000))]).catch(() => 0);\n  const m = await import(URL.createObjectURL(new Blob([kod], {type: 'text/javascript'})));\n  let f = 0, t0 = null;                       // 30 kare/sn: reelle ayn\u0131 h\u0131z\n  const adim = (t) => {\n    if (t0 === null) t0 = t;\n    let n = 0;                                // yava\u015f telefonda yeti\u015fmeye \u00e7al\u0131\u015f\u0131p donmas\u0131n: yava\u015f ama ak\u0131c\u0131\n    while (f < m.FRAMES && f <= (t - t0) * 0.03 && n++ < 2) { m.frame(f); f++; }\n    if (f <= (t - t0) * 0.03) t0 = t - f / 0.03;\n    if (f < m.FRAMES) requestAnimationFrame(adim);\n    document.getElementById('b')?.remove();   // ilk kare \u00e7izildi (a\u011f\u0131r sahne telefonda saniyelerce kurulur)\n  };\n  requestAnimationFrame(adim);\n  // kod sayfas\u0131n\u0131n s\u00fcrg\u00fcleri (reel.json `surgu`): program\u0131n d\u0131\u015fa a\u00e7t\u0131\u011f\u0131 i\u015flevi \u00e7a\u011f\u0131r\u0131r, son kareyi yeniden \u00e7izer\n  addEventListener('message', (e) => {\n    const d = e.data;\n    if (!d || typeof m[d.islev] !== 'function') return;\n    m[d.islev](...d.args);\n    if (f >= m.FRAMES) m.frame(m.FRAMES - 1);\n  });\n} catch (e) { document.getElementById('b')?.remove();\n  document.body.insertAdjacentHTML('beforeend', '<div id=h><\/div>'); h.textContent = String(e); }\n<\/script><\/head><body><div id=\"b\">building the scene\u2026<\/div><\/body><\/html>", ILK = "// in60lines\n// I left my cat alone with my code.\nimport * as THREE from 'three';\nimport { EffectComposer } from\n  'post/EffectComposer.js';\nimport { RenderPass } from\n  'post/RenderPass.js';\nimport { UnrealBloomPass } from\n  'post/UnrealBloomPass.js';\nimport { OutputPass } from\n  'post/OutputPass.js';\nconst { RoomEnvironment: Room } =\n  await import('three/addons/' +\n  'environments/RoomEnvironment.js');\n\nconst { sin, cos, exp, sqrt, abs, max, min,\n  floor, random, hypot, PI } = Math;\nconst lerp = (a, b, u) => a + (b - a) * u;\nconst clamp = (x) => min(1, max(0, x));\nconst ease = (x) => { x = clamp(x);\n  return x * x * (3 - 2 * x); };\nconst part = (f, a, b) =>\n  ease((f - a) / (b - a));\n\n// This line stands on the table, letter by\n// letter. The cat pushes the first digit.\nconst LINE = 'gravity = 10';\nexport const FRAMES = 183; // 6.1 s\n\n// The room only knows what still stands\nfunction read() {\n  const code = line.filter((c) => c.stands)\n    .map((c) => c.ch).join('');\n  return Number(code.split('=')[1]);\n}\n\n// Everything in the room obeys this\nfunction move(o, dt) {\n  let push = -gravity * SLOW;\n  if (o.y < 0) // the table pushes back\n    push += max(0, -o.y * o.k - o.v * o.c);\n  else push -= AIR * o.v;\n  o.v += push * dt;\n  o.y += o.v * dt;\n}\n\n// 1 unit = 10 cm, filmed at half speed:\n// 10 m/s2 = 100 units/s2, / 4 = 25\nconst SLOW = 2.5, AIR = 1.2;\n\n// When things happen, in frames\nconst NUDGE = 4, STARE = 14, PUSH = 26;\nconst HOLD = 22; // claws, in frames\nconst SHOVE = 64; // the duck is next\nconst DOT = 114; // then the full stop\nlet gravity = 0, landed = 1e9;\n\nconst W = innerWidth, H = innerHeight;\nconst U = W / 1080;\nconst gl = new THREE.WebGLRenderer(\n  { antialias: false });\ngl.setSize(W, H);\ngl.toneMapping = THREE.NeutralToneMapping;\ngl.toneMappingExposure = 1;\ngl.shadowMap.enabled = true;\ngl.shadowMap.type = THREE.PCFShadowMap;\ndocument.body.append(gl.domElement);\nconst scene = new THREE.Scene();\nconst eye = new THREE.PerspectiveCamera(\n  29.4, W / H, 1, 60);\nconst V3 = (x, y, z) =>\n  new THREE.Vector3(x, y, z);\n\n// ---- morning light through a window ----\nconst SUN = V3(-.62, .80, .62).normalize();\n{ const room = new THREE.PMREMGenerator(gl)\n    .fromScene(new Room(), .04);\n  scene.environment = room.texture;\n  scene.environmentIntensity = .42; }\nscene.add(new THREE.HemisphereLight(\n  '#dff1ff', '#f2c9a0', .95));\nconst sun = new THREE.DirectionalLight(\n  '#ffe2b8', 4.1);\nsun.position.copy(SUN).multiplyScalar(14);\nsun.castShadow = true;\nsun.shadow.mapSize.set(3072, 3072);\nObject.assign(sun.shadow.camera, { left: -9,\n  right: 9, top: 9, bottom: -9, near: 1,\n  far: 26 });\nsun.shadow.radius = 4;\nsun.shadow.bias = -.0004;\nscene.add(sun);\n\nconst solid = (color, rough = .5, more) =>\n  new THREE.MeshPhysicalMaterial({ color,\n    roughness: rough, ...more });\nfunction put(geo, mat, x, y, z, home) {\n  const m = new THREE.Mesh(geo, mat);\n  m.position.set(x, y, z);\n  m.castShadow = m.receiveShadow = true;\n  (home || scene).add(m);\n  return m; }\n// a small canvas, painted by code\nfunction paint(w, h, draw) {\n  const c = document.createElement('canvas');\n  c.width = w; c.height = h;\n  draw(c.getContext('2d'));\n  const t = new THREE.CanvasTexture(c);\n  t.colorSpace = THREE.SRGBColorSpace;\n  t.anisotropy = 8;\n  return t; }\n\n// ---- solid shape -> skin (surface nets)\nconst ball = (p, x, y, z, a, b = a, c = a) =>\n  { const k = hypot((p[0] - x) / a,\n    (p[1] - y) / b, (p[2] - z) / c);\n    return (k - 1) * min(a, b, c); };\nfunction bone(p, a, b, ra, rb) {\n  const d = [0, 1, 2].map((i) => b[i]-a[i]);\n  const e = [0, 1, 2].map((i) => p[i]-a[i]);\n  const t = clamp((d[0]*e[0] + d[1]*e[1] +\n    d[2]*e[2]) / (d[0] ** 2 + d[1] ** 2 +\n    d[2] ** 2));\n  return hypot(e[0] - d[0]*t, e[1] - d[1]*t,\n    e[2] - d[2]*t) - lerp(ra, rb, t); }\nconst melt = (a, b, k) => {\n  const h = max(k - abs(a - b), 0) / k;\n  return min(a, b) - h * h * k / 4; };\nfunction skin(shape, lo, hi, s) {\n  const n = lo.map((a, i) =>\n    floor((hi[i] - a) / s) + 2);\n  const at = (i, j, k) =>\n    i + n[0] * (j + n[1] * k);\n  const v = new Float32Array(\n    n[0] * n[1] * n[2]);\n  for (let k = 0; k < n[2]; k++)\n    for (let j = 0; j < n[1]; j++)\n      for (let i = 0; i < n[0]; i++)\n        v[at(i, j, k)] = shape([lo[0] + i*s,\n          lo[1] + j * s, lo[2] + k * s]);\n  const id = new Int32Array(v.length)\n    .fill(-1);\n  const pos = [], nor = [], tri = [];\n  for (let k = 0; k < n[2] - 1; k++)\n  for (let j = 0; j < n[1] - 1; j++)\n  for (let i = 0; i < n[0] - 1; i++) {\n    let c = 0, x = 0, y = 0, z = 0;\n    const edge = (a, b, c0, d, e, g) => {\n      const p = v[at(i + a, j + b, k + c0)];\n      const q = v[at(i + d, j + e, k + g)];\n      if ((p < 0) == (q < 0)) return;\n      const t = p / (p - q); c++;\n      x += a + (d - a) * t;\n      y += b + (e - b) * t;\n      z += c0 + (g - c0) * t; };\n    for (const a of [0, 1])\n      for (const b of [0, 1]) {\n        edge(0, a, b, 1, a, b);\n        edge(a, 0, b, a, 1, b);\n        edge(a, b, 0, a, b, 1); }\n    if (!c) continue;\n    id[at(i, j, k)] = pos.length / 3;\n    const p = [lo[0] + (i + x / c) * s,\n      lo[1] + (j + y / c) * s,\n      lo[2] + (k + z / c) * s];\n    const e = s * .35;\n    const g = [0, 1, 2].map((m) => {\n      const a = [...p], b = [...p];\n      a[m] += e; b[m] -= e;\n      return shape(a) - shape(b); });\n    const l = hypot(...g) || 1;\n    pos.push(...p);\n    nor.push(...g.map((q) => q / l));\n  }\n  const quad = (a, b, c, d, flip) => {\n    if (min(a, b, c, d) < 0) return;\n    if (flip) tri.push(a, c, b, a, d, c);\n    else tri.push(a, b, c, a, c, d); };\n  for (let k = 1; k < n[2] - 1; k++)\n  for (let j = 1; j < n[1] - 1; j++)\n  for (let i = 1; i < n[0] - 1; i++) {\n    const a = v[at(i, j, k)] < 0;\n    const g = (x, y, z) =>\n      id[at(i - x, j - y, k - z)];\n    if (a != v[at(i + 1, j, k)] < 0)\n      quad(g(0, 0, 0), g(0, 1, 0),\n        g(0, 1, 1), g(0, 0, 1), !a);\n    if (a != v[at(i, j + 1, k)] < 0)\n      quad(g(0, 0, 0), g(0, 0, 1),\n        g(1, 0, 1), g(1, 0, 0), !a);\n    if (a != v[at(i, j, k + 1)] < 0)\n      quad(g(0, 0, 0), g(1, 0, 0),\n        g(1, 1, 0), g(0, 1, 0), !a);\n  }\n  const geo = new THREE.BufferGeometry();\n  const set = (name, a) => geo.setAttribute(\n    name, new THREE.BufferAttribute(\n    new Float32Array(a), 3));\n  set('position', pos); set('normal', nor);\n  geo.setIndex(tri);\n  return geo; }\n\n// ---- the room ----\nconst DOWN = -.88; // the floor\nput(new THREE.PlaneGeometry(26, 16),\n  solid('#7fc4c4', .95), 0, 4, -4.4)\n  .castShadow = false;\nput(new THREE.BoxGeometry(26, .34, .1),\n  solid('#f4efe4', .6), 0, DOWN + .17, -4.3);\nconst boards = paint(1024, 1024, (c) => {\n  for (let i = 0; i < 8; i++) {\n    c.fillStyle = ['#d9a878', '#d09c6a',\n      '#dfb083', '#d5a372'][(i * 3) % 4];\n    c.fillRect(i * 128, 0, 128, 1024);\n    c.fillStyle = 'rgba(110,66,30,.5)';\n    c.fillRect(i * 128, 0, 3, 1024); } });\nboards.wrapS = boards.wrapT =\n  THREE.RepeatWrapping;\nboards.repeat.set(4, 1);\nconst floor1 = put(\n  new THREE.PlaneGeometry(26, 14),\n  solid('#ffffff', .55, { map: boards }),\n  0, DOWN, 2);\nfloor1.rotation.x = -PI / 2;\nfloor1.castShadow = false;\nconst rug = put(new THREE.CylinderGeometry(\n  3.1, 3.1, .05, 90), solid('#ee9d8a', 1),\n  .3, DOWN + .02, .1);\nrug.scale.z = .62;\nput(new THREE.TorusGeometry(2.9, .05, 8, 90),\n  solid('#f7d9c4', 1), .3, DOWN + .045, .1)\n  .rotation.x = PI / 2;\nput(new THREE.TorusGeometry(2.2, .03, 8, 90),\n  solid('#f7d9c4', 1), .3, DOWN + .045, .1)\n  .rotation.x = PI / 2;\n// the window frame: only its shadow shows\n{ const pane = new THREE.Shape()\n    .moveTo(-16, -16).lineTo(16, -16)\n    .lineTo(16, 16).lineTo(-16, 16);\n  const hole = (x, y, w, h) =>\n    pane.holes.push(new THREE.Path()\n      .moveTo(x, y).lineTo(x, y + h)\n      .lineTo(x + w, y + h).lineTo(x+w, y));\n  for (const [x, w] of [[-3.1, 3.9],\n    [1.0, 1.25], [2.45, 1.25]])\n    for (const [y, h] of [[-3.4, 4.5],\n      [1.3, 1.9]]) hole(x, y, w, h);\n  const m = put(new THREE.ShapeGeometry(\n    pane), new THREE.MeshBasicMaterial({\n    colorWrite: false, depthWrite: false,\n    side: THREE.DoubleSide }), 0, 0, 0);\n  m.position.copy(SUN).multiplyScalar(11);\n  m.lookAt(0, 0, 0); }\n\n// ---- the table ----\nconst grain = paint(2048, 512, (c) => {\n  c.fillStyle = '#f0d3a6';\n  c.fillRect(0, 0, 2048, 512);\n  for (let i = 0; i < 150; i++) {\n    const y = random() * 512;\n    c.strokeStyle = `rgba(176,116,58,${\n      .05 + .13 * random()})`;\n    c.lineWidth = 1 + 3 * random();\n    c.beginPath();\n    for (let x = 0; x <= 2048; x += 32)\n      c.lineTo(x, y + 9 * sin(x * .004 + i) +\n        4 * sin(x * .011 + i * 3));\n    c.stroke(); } });\nconst wood = solid('#ffffff', .42, {\n  map: grain, clearcoat: .25,\n  clearcoatRoughness: .4 });\nconst TOP = .26;\nput(skin((p) => { // a board, soft edges\n  const a = max(abs(p[0]) - 2.42, 0);\n  const b = max(abs(p[1]) - .07, 0);\n  const c = max(abs(p[2]) - 1.12, 0);\n  return hypot(a, b, c) - .06; },\n  [-2.6, -.2, -1.3], [2.6, .2, 1.3], .04),\n  wood, 0, -TOP / 2, -1.18);\n{ const b = scene.children.at(-1).geometry;\n  const p = b.attributes.position;\n  const uv = new Float32Array(p.count * 2);\n  for (let i = 0; i < p.count; i++) uv.set([\n    p.getX(i) * .19 + .5, (p.getZ(i) +\n    p.getY(i)) * .36 + .5], i * 2);\n  b.setAttribute('uv',\n    new THREE.BufferAttribute(uv, 2)); }\nfor (const x of [-2.1, 2.1])\n  for (const z of [-2, -.35])\n    put(new THREE.CylinderGeometry(.09, .06,\n      -DOWN - TOP, 20), wood, x,\n      (DOWN - TOP) / 2, z);\n\n// ---- the line of code, cut from Inter ----\nconst EM = 210; // pixels per letter height\nconst pad = document.createElement('canvas')\n  .getContext('2d',\n  { willReadFrequently: true });\nconst face1 = `800 ${EM}px Inter, sans-serif`;\n// distance to the ink, one row at a time\nfunction far(g, n, step, from) {\n  const d = new Float32Array(n);\n  const v = new Int32Array(n);\n  const z = new Float32Array(n + 1);\n  let k = 0; z[0] = -1e9; z[1] = 1e9;\n  for (let q = 0; q < n; q++)\n    d[q] = g[from + q * step];\n  for (let q = 1; q < n; q++) {\n    let s;\n    do { const r = v[k];\n      s = (d[q] + q*q - d[r] - r*r) /\n        (2 * (q - r)); }\n    while (s <= z[k] && --k > -1);\n    v[++k] = q; z[k] = s; z[k + 1] = 1e9; }\n  k = 0;\n  for (let q = 0; q < n; q++) {\n    while (z[k + 1] < q) k++;\n    g[from + q * step] = (q - v[k]) ** 2 +\n      d[v[k]]; } }\nfunction letter(ch, size) {\n  pad.font = face1;\n  const wide = pad.measureText(ch).width;\n  const w = floor(wide) + 60, h = EM + 90;\n  pad.canvas.width = w; pad.canvas.height = h;\n  pad.font = face1;\n  pad.fillText(ch, 30, EM);\n  const ink = pad.getImageData(0, 0, w, h)\n    .data;\n  const [out, in1] = [0, 1].map((side) => {\n    const g = new Float32Array(w * h);\n    for (let i = 0; i < w * h; i++)\n      g[i] = (ink[i*4 + 3] > 127) == !side ?\n        0 : 1e6;\n    for (let x = 0; x < w; x++)\n      far(g, h, w, x);\n    for (let y = 0; y < h; y++)\n      far(g, w, 1, y * w);\n    return g; });\n  const px = size / EM;\n  const edge = (x, y) => { // smooth lookup\n    x = x / px + w / 2; y = EM - y / px;\n    const i = min(w - 2, max(0, floor(x)));\n    const j = min(h - 2, max(0, floor(y)));\n    const at = (a, b) => { const q =\n      a + b * w; return sqrt(out[q]) -\n      sqrt(in1[q]); };\n    return px * lerp(lerp(at(i, j),\n      at(i + 1, j), x - i), lerp(at(i, j+1),\n      at(i + 1, j + 1), x - i), y - j); };\n  const R = .03 * size / .45;\n  const deep = .105;\n  const s = .013;\n  return { wide: wide * px, geo: skin((p) => {\n    const a = edge(p[0], p[1]) + R;\n    const b = abs(p[2]) - deep + R;\n    return min(max(a, b), 0) + hypot(\n      max(a, 0), max(b, 0)) - R; },\n    [-w / 2 * px, -.32 * size, -deep - .03],\n    [w / 2 * px, .84 * size, deep + .03],\n    s) }; }\nconst navy = solid('#0e1440', .42, {\n  clearcoat: .3, clearcoatRoughness: .3 });\nconst blue = solid('#1f55ff', .28, {\n  clearcoat: 1, clearcoatRoughness: .12 });\nconst line = [];\nconst SPOT = -.24; // how deep they stand\n{ let x = 0;\n  for (const ch of LINE) {\n    if (ch == ' ') { x += .075; continue; }\n    const digit = ch >= '0' && ch <= '9';\n    const size = digit ? .585 : .44;\n    const g = letter(ch, size);\n    const m = put(g.geo, digit ? blue : navy,\n      x + g.wide / 2, 0, SPOT);\n    // g and y stand on their tails\n    g.geo.computeBoundingBox();\n    const foot = ch == '=' ? 0 :\n      -g.geo.boundingBox.min.y;\n    m.position.y = foot;\n    line.push({ ch, m, foot, digit,\n      stands: true,\n      x: x + g.wide / 2 });\n    x += g.wide + (digit ? .03 : .012); }\n  for (const c of line) {\n    c.x -= x / 2 + .15;\n    c.m.position.x = c.x; } }\ngravity = read();\nconst one = line.find((c) => c.digit) ||\n  line.at(-1);\n\n// ---- things on the table ----\nconst things = [];\n// a sideways shove, to either side of it\nfunction shove(a, b, v) {\n  a.vx = v; a.spin = 5;\n  b.vx = -v * .12; b.spin = -.10; }\nfunction thing(x, z, k, c, turn, side, m) {\n  m = m || new THREE.Group();\n  m.position.set(x, 0, z);\n  scene.add(m);\n  const o = { m, x, z, k, c, turn, side,\n    y: -gravity * SLOW / k, v: 0, up: 0,\n    vx: 0, spin: 0, roll: 0 };\n  o.sag = -o.y; // it sinks in a little\n  things.push(o);\n  return o; }\n// the letters obey it as well\nline.forEach((c, i) => {\n  if (c == one) return;\n  const a = sin(i * 7 + 1), b = cos(i * 5);\n  thing(c.x, SPOT, 2400 + 900 * b, 20,\n    [.5 * b, .7 * a, .55 * a], [0, .1],\n    c.m).lift = c.foot; });\nconst mug = thing(-.98, -.86, 420, 9,\n  [.42, .25, .55], [-.10, .10]);\n{ const p = [[0, .02], [.20, .02],\n    [.235, .05], [.25, .12], [.25, .56],\n    [.235, .58],\n    [.215, .56], [.212, .12], [0, .09]];\n  const cup = solid('#f7f3ea', .25, {\n    clearcoat: .8, side: THREE.DoubleSide });\n  put(new THREE.LatheGeometry(p.map((q) =>\n    new THREE.Vector2(...q)), 60), cup,\n    0, 0, 0, mug.m);\n  put(new THREE.CylinderGeometry(.2525,\n    .2525, .13, 60, 1, true), solid('#ff6f61',\n    .3, { clearcoat: .8 }), 0, .30, 0,\n    mug.m);\n  const h = put(new THREE.TorusGeometry(.135,\n    .036, 16, 40, PI * 1.12), cup, -.24, .31,\n    0, mug.m);\n  h.rotation.z = PI / 2 - .19; }\nconst brown = solid('#6b3719', .12, {\n  clearcoat: 1 });\nconst drink = put(new THREE.CylinderGeometry(\n  .212, .212, .01, 40), brown, 0, .49, 0,\n  mug.m);\n// the coffee leaves the mug by itself\nconst blobs = [[0, .15, 520, 5], [.03, .085,\n  300, 4], [-.05, .055, 230, 3.4]].map(\n  ([x, r, k, c], i) => {\n  const o = thing(-.98 + x, -.86, k, c,\n    [0, 0, 0], [.16 - .22 * i, .12]);\n  o.r = r;\n  o.ball = put(new THREE.IcosahedronGeometry(\n    r, 12), brown, 0, .3 + .04 * i, 0, o.m);\n  o.skin = o.ball.geometry.attributes\n    .position.array.slice();\n  return o; });\nfunction wobble(o, f) {\n  const g = o.ball.geometry;\n  const a = g.attributes.position;\n  const t = max(0, f - landed);\n  const q = .30 * exp(-t / 70);\n  for (let i = 0; i < a.count; i++) {\n    const [x, y, z] = o.skin.slice(i * 3,\n      i * 3 + 3);\n    const s = 1 + q * ((y * y - x * x) /\n      o.r ** 2 * cos(t * .34 + o.r * 40) +\n      .5 * sin(3 * x / o.r + t * .23) *\n      cos(2 * z / o.r));\n    a.setXYZ(i, x * s, y * s, z * s); }\n  g.computeVertexNormals();\n  a.needsUpdate = true; }\n\nconst duck = thing(1.36, -.95, 330, 8,\n  [-.35, .7, -.4], [.02, .12]);\n{ const yellow = solid('#ffc814', .3, {\n    clearcoat: .6 });\n  const book = (y, w, c, a) => {\n    const g = new THREE.Group();\n    g.rotation.y = a; g.position.y = y;\n    books.m.add(g);\n    put(new THREE.BoxGeometry(w, .13, .62),\n      solid(c, .6), 0, 0, 0, g);\n    put(new THREE.BoxGeometry(w - .02, .095,\n      .60), solid('#fbf6ea', .9), .02, 0, .02,\n      g); };\n  const books = thing(1.36, -.95, 640, 14,\n    [.16, -.3, .13], [.05, .02]);\n  book(.066, .84, '#e8505b', .12);\n  book(.198, .76, '#3f8f7f', -.10);\n  duck.lift = .265;\n  put(skin((p) => {\n    let d = ball(p, 0, .15, 0, .22, .15, .27);\n    d = melt(d, bone(p, [0, .16, -.16],\n      [0, .27, -.32], .09, .03), .08);\n    d = melt(d, ball([abs(p[0]), p[1], p[2]],\n      .19, .17, -.02, .055, .085, .15), .04);\n    return melt(d, ball(p, 0, .38, .12, .155,\n      .15, .155), .07); }, [-.34, -.05, -.42],\n    [.34, .6, .42], .02), yellow, 0, 0, 0,\n    duck.m);\n  put(skin((p) => melt(ball(p, 0, .355, .285,\n    .085, .028, .075), ball(p, 0, .33, .27,\n    .065, .022, .06), .02), [-.12, .27, .16],\n    [.12, .42, .4], .012), solid('#ff7a1a',\n    .35), 0, 0, 0, duck.m);\n  for (const s of [-1, 1])\n    put(new THREE.SphereGeometry(.026, 20,\n      16), solid('#15131a', .1), s * .075,\n      .415, .25, duck.m);\n  duck.m.rotation.y = -.35; }\n\nconst pot = thing(-1.42, -1.25, 700, 16,\n  [-.18, .4, -.32], [-.02, .04]);\n{ const clay = solid('#f08a7a', .7);\n  put(new THREE.CylinderGeometry(.27, .2, .36,\n    48), clay, 0, .18, 0, pot.m);\n  put(new THREE.CylinderGeometry(.30, .30,\n    .09, 48), clay, 0, .37, 0, pot.m);\n  put(new THREE.CylinderGeometry(.26, .26,\n    .02, 40), solid('#5b3a28', 1), 0, .415, 0,\n    pot.m);\n  const green = solid('#3f9a55', .55);\n  const rib = (p, x, y, r, h) => {\n    const a = Math.atan2(p[2], p[0] - x);\n    return ball(p, x, y, 0, r, h, r) +\n      .022 * (.5 - .5 * cos(a * 11)); };\n  put(skin((p) => melt(rib(p, 0, .72, .20,\n    .36), min(bone(p, [.12, .68, 0], [.30,\n    .72, 0], .07, .075), bone(p, [.30, .72,\n    0], [.31, .92, 0], .075, .07)), .04),\n    [-.3, .38, -.3], [.45, 1.15, .3], .02),\n    green, 0, 0, 0, pot.m);\n  const pink = solid('#ff86b0', .6);\n  for (let i = 0; i < 7; i++) {\n    const a = i / 7 * 2 * PI;\n    const m = put(new THREE.SphereGeometry(\n      .055, 16, 12), pink, .05 * cos(a),\n      1.075, .05 * sin(a), pot.m);\n    m.scale.y = .8; }\n}\n\n// ---- the cat, sculpted from round shapes\nfunction head(p) {\n  const x = abs(p[0]), y = p[1], z = p[2];\n  const q = [x, y, z];\n  let d = ball(q, 0, .02, 0, .53, .44, .46);\n  d = melt(d, ball(q, .26, -.13, .13, .27,\n    .24, .27), .16);\n  d = melt(d, ball(q, .085, -.165, .435, .125,\n    .105, .115), .07);\n  d = melt(d, ball(q, 0, -.265, .39, .10,\n    .07, .10), .06);\n  d = melt(d, bone(q, [0, .14, .36],\n    [0, -.07, .49], .10, .065), .10);\n  // ears: a flat cone with a scoop\n  const s = [x, y, (z + .02) * 1.9];\n  let ear = bone(s, [.29, .27, 0],\n    [.415, .74, 0], .20, .018);\n  ear = max(ear, -bone([x, y, (z - .115) *\n    1.7], [.30, .27, 0], [.405, .66, 0],\n    .15, .01));\n  return melt(d, ear, .07); }\n// 0 is the seat, .95 the neck\nfunction torso(p) {\n  const q = [abs(p[0]), p[1], p[2]];\n  let d = ball(q, 0, .42, -.04, .40, .44,\n    .38);\n  d = melt(d, ball(q, 0, .78, .06, .30, .30,\n    .29), .2);\n  return melt(d, ball(q, .22, .24, .06, .22,\n    .23, .28), .12); }\nconst LEG = .74;\nfunction limb(p) { // hangs down from 0\n  const q = [p[0], p[1] + LEG, p[2]];\n  let d = ball(q, 0, 0, .03, .135, .105,\n    .155);\n  for (const a of [-.09, -.03, .03, .09])\n    d = melt(d, ball(q, a, -.02, .135 -\n      2.5 * a * a, .045, .06, .065), .025);\n  return melt(d, bone(p, [0, 0, 0], [0,\n    .08 - LEG, 0], .145, .095), .08); }\n\n// Fur: the same skin 26 times, each a bit\n// further out, with fewer hairs left on it\nconst HAIRS = 26;\nconst FUR = `\nuniform float kind; uniform vec3 sun;\nuniform vec3 shade;\nvarying vec3 b, n, p; varying float layer;`;\nconst furMat = (kind) =>\n  new THREE.ShaderMaterial({\n  uniforms: { kind: { value: kind },\n    sun: { value: SUN }, curl: { value: 1 },\n    shade: { value: V3(0, 0, 0) } },\n  vertexShader: `${FUR}\n  attribute float shell; uniform float curl;\n  void main() {\n    b = position; layer = shell;\n    vec3 m = normal, q = position;\n    float long1 = .085;\n    if (kind < .5) {\n      vec3 a = vec3(abs(q.x), q.yz);\n      float face = smoothstep(.15, .50, q.z);\n      long1 = mix(.12, .055, face);\n      long1 += .07 * smoothstep(.22, .42,\n        a.x) * smoothstep(.12, -.12, q.y) *\n        (1. - face);\n      // short on the nose, lips and ears\n      long1 *= 1. - .80 * smoothstep(.30,\n        .14, length((a - vec3(.0, -.14,\n        .50)) * vec3(.8, 1., 1.)));\n      long1 *= 1. - .62 * smoothstep(.36,\n        .50, q.y);\n      long1 *= smoothstep(.13, .24, length(\n        (a - vec3(.225, .04, .44)) *\n        vec3(1., 1.05, .8)));\n    } else if (kind < 1.5) long1 = mix(.034,\n      .075, smoothstep(-.6, -.25, q.y));\n    else if (kind > 2.5) long1 = .10 + .05 *\n      smoothstep(.55, .85, q.y) *\n      smoothstep(.1, .3, q.z);\n    vec3 comb = kind < .5 ? normalize(vec3(\n      q.x * 1.5, -.35 + q.y * 1.2, -.9)) :\n      kind < 1.5 ? vec3(0., -1., .3) :\n      kind < 2.5 ? vec3(0., .9, 0.) :\n      vec3(q.x * .6, -1., 0.);\n    comb -= m * dot(comb, m);\n    q += long1 * (m * shell + comb * .75 *\n      shell * shell);\n    if (kind > 1.5 && kind < 2.5) {\n      // the tail is a tube, bent here\n      float a = curl * q.y;\n      float r = 1. / curl;\n      float x = q.x;\n      q = vec3(r - (r - x) * cos(a),\n        (r - x) * sin(a), q.z);\n      m = vec3(m.x * cos(a) + m.y * sin(a),\n        m.y * cos(a) - m.x * sin(a), m.z);\n    }\n    vec4 g = modelMatrix * vec4(q, 1.);\n    p = g.xyz; n = normalize(\n      mat3(modelMatrix) * m);\n    gl_Position = projectionMatrix *\n      viewMatrix * g; }`,\n  fragmentShader: `${FUR}\n  vec3 hash3(vec3 q) { q = fract(q * vec3(\n    .1031, .1030, .0973)); q += dot(q, q.yxz\n    + 33.33); return fract((q.xxy + q.yxx) *\n    q.zyx); }\n  vec3 tint(vec3 q, float wild) {\n    float x = abs(q.x);\n    vec3 orange = vec3(.98, .38, .055);\n    vec3 rust = vec3(.66, .145, .018);\n    vec3 pale = vec3(.95, .92, .86);\n    float s = kind < .5 ? q.y * 26. + 9. *\n      q.x * q.x + 3. * q.z :\n      kind < 1.5 ? q.y * 30. + 1. :\n      kind < 2.5 ? q.y * 26. :\n      q.y * 21. + 2.4 * cos(q.x * 5.);\n    float bands = sin(s) * .5 + .5;\n    vec3 c = mix(orange, rust,\n      smoothstep(.50, .82, bands + wild *\n      5.));\n    float w = 0.;\n    if (kind < .5) {\n      // white: muzzle, a blaze, the chin\n      float m = length((vec3(x, q.yz) -\n        vec3(.0, -.21, .47)) *\n        vec3(.82, 1., .8));\n      w = smoothstep(.275, .225, m + wild);\n      w = max(w, smoothstep(.0, -.03, x -\n        .045 + .19 * (q.y - .02) + wild) *\n        step(.2, q.z) * step(-.1, q.y) *\n        step(q.y, .30));\n    } else if (kind < 1.5) w = smoothstep(\n      -.52, -.57, q.y + wild);\n    else if (kind < 2.5) c = mix(c, rust,\n      smoothstep(.92, 1.0, q.y + wild));\n    else w = smoothstep(.27, .19, x + wild) *\n      smoothstep(.02, .14, q.z);\n    c = mix(c, pale, w);\n    if (kind < .5) {\n      // inside the ears\n      float in1 = smoothstep(.030, .0, abs(x -\n        .345 - .27 * (q.y - .45)) - .085 *\n        smoothstep(.74, .34, q.y)) *\n        smoothstep(.30, .42, q.y) *\n        smoothstep(-.02, .02, q.z);\n      c = mix(c, vec3(.95, .50, .44), in1 *\n        .85);\n      // the nose and the smile\n      vec2 o = q.xy - vec2(0., -.085);\n      float nose = smoothstep(.012, -.008,\n        max(abs(o.x) * .9 + (-o.y) * .75 -\n        .062, o.y - .028)) * step(.4, q.z);\n      float lip = smoothstep(.013, .004,\n        abs(o.x)) * step(o.y, -.05) *\n        step(-.115, o.y);\n      vec2 l = vec2(x - .072, q.y + .196);\n      lip = max(lip, smoothstep(.013, .004,\n        abs(length(l) - .073)) *\n        step(l.y, .012));\n      lip *= step(.38, q.z);\n      c = mix(c, vec3(.20, .06, .05), lip *\n        .92);\n      c = mix(c, vec3(.92, .34, .34), nose);\n    }\n    return c; }\n  void main() {\n    vec3 N = normalize(n);\n    // hairs sit at random, not on a grid\n    vec3 q = b * mat3(.36, .48, -.80, -.80,\n      .60, 0., .48, .64, .60);\n    q += .011 * sin(q.yzx * 47. + 2.) +\n      .006 * sin(q.zxy * 113.);\n    float near = kind < .5 ? smoothstep(.42,\n      .24, length(b - vec3(0., -.16, .46))) :\n      kind < 1.5 ? 1. : 0.;\n    q *= near > .5 ? 104. : 62.;\n    vec3 cell = floor(q);\n    vec3 r = hash3(cell);\n    if (layer > .001) {\n      vec3 d = fract(q) - .5 -\n        (r - .5) * .6;\n      float tall = .45 + .55 * r.x;\n      float thick = .62 * (1. - layer / tall);\n      if (length(d) > thick + .10 ||\n        thick <= 0.) discard; }\n    vec3 c = tint(b, (r.y - .5) * .028);\n    c *= .90 + .20 * r.z;\n    vec3 v = normalize(cameraPosition - p);\n    float s = dot(N, sun);\n    float side = 1. - max(0., dot(N, v));\n    float deep = mix(.50, 1.08, layer);\n    // sky from above, warm wood from below\n    vec3 light = mix(vec3(.52, .40, .30),\n      vec3(.62, .72, .80), N.y * .5 + .5);\n    light += vec3(.30, .28, .27) * max(0.,\n      dot(N, v));\n    light += vec3(1.22, 1.0, .76) *\n      smoothstep(-.25, 1., s) * 1.25;\n    vec3 col = c * light * deep;\n    // sunlit edge\n    col += vec3(1.3, .95, .55) * pow(side,\n      3.) * smoothstep(-.2, .7, s) * (.1 +\n      .9 * layer) * (.25 + c) * .5;\n    gl_FragColor = vec4(col, 1.); }` });\nconst ghost = new THREE.MeshBasicMaterial({\n  colorWrite: false, depthWrite: false });\nfunction furry(geo, kind, home) {\n  const g = new THREE\n    .InstancedBufferGeometry();\n  g.index = geo.index;\n  g.attributes.position =\n    geo.attributes.position;\n  g.attributes.normal =\n    geo.attributes.normal;\n  g.instanceCount = HAIRS;\n  g.setAttribute('shell', new THREE\n    .InstancedBufferAttribute(new\n    Float32Array(HAIRS).map((_, i) =>\n    i / HAIRS), 1));\n  const m = new THREE.Mesh(g, furMat(kind));\n  m.frustumCulled = false;\n  // a plain twin that only casts a shadow\n  if (kind != 2) put(geo, ghost, 0, 0, 0, m)\n    .receiveShadow = false;\n  home.add(m);\n  return m; }\n\n// Eyes: green, one slit each\nconst eyeMat = (s) =>\n  new THREE.ShaderMaterial({\n  uniforms: { gaze: { value:\n      new THREE.Vector2() },\n    lids: { value: 1 }, wide: { value: .5 },\n    s: { value: s } },\n  vertexShader: `varying vec3 b;\n  void main() { b = normalize(position);\n    gl_Position = projectionMatrix *\n      modelViewMatrix * vec4(position, 1.);\n  }`,\n  fragmentShader: `\n  uniform vec2 gaze; uniform float lids, wide,\n    s; varying vec3 b;\n  float hash(vec2 p) { vec3 q = fract(p.xyx *\n    .1031); q += dot(q, q.yzx + 33.33);\n    return fract((q.x + q.y) * q.z); }\n  float noise(vec2 p) { vec2 i = floor(p),\n    u = fract(p); u = u * u * (3. - 2. * u);\n    return mix(mix(hash(i), hash(i +\n      vec2(1., 0.)), u.x), mix(hash(i +\n      vec2(0., 1.)), hash(i + 1.), u.x),\n      u.y); }\n  void main() {\n    vec2 e = b.xy; e.x *= s; // + is outward\n    // the almond opening, a little tilted\n    vec2 t = vec2(e.x, e.y - .09 * e.x);\n    float bow = sqrt(max(0., 1. - pow(\n      t.x / .90, 2.)));\n    float hi = mix(-.12, .84, lids) * bow;\n    float lo = -.70 * bow;\n    float in1 = min(hi - t.y, t.y - lo);\n    in1 = min(in1, (.88 - abs(t.x)) * .8);\n    // iris and pupil follow the gaze\n    vec2 i = b.xy - gaze;\n    float r = length(i);\n    float a = atan(i.y, i.x);\n    float rays = noise(vec2(a * 14., r *\n      3.)) * .5 + noise(vec2(a * 40., 2.)) *\n      .35;\n    vec3 iris = mix(vec3(.72, .92, .30),\n      vec3(.10, .52, .22), smoothstep(.25,\n      .80, r + .16 * rays));\n    iris *= .72 + .55 * rays;\n    iris *= 1. - .75 * smoothstep(.66, .86,\n      r);\n    float slit = length(i / vec2(.10 + .46 *\n      wide, .56));\n    iris *= smoothstep(.93, 1.07, slit);\n    float low = .75 + .60 * smoothstep(.45,\n      -.6, i.y); // light pools at the bottom\n    vec3 c = iris * low * 1.25;\n    c *= mix(.40, 1., smoothstep(.02, .26,\n      hi - t.y));\n    // the window, reflected\n    vec2 q = b.xy - vec2(-.27, .33);\n    float shine = smoothstep(.17, .14,\n      max(abs(q.x), abs(q.y) * .85)) *\n      smoothstep(.010, .022, abs(q.x)) *\n      smoothstep(.010, .022, abs(q.y));\n    c = mix(c, vec3(1.5, 1.42, 1.3), shine);\n    q = b.xy - vec2(.26, -.24);\n    c += .28 * smoothstep(.10, .04,\n      length(q)) * vec3(.9, .9, .7);\n    vec3 lid = vec3(.62, .22, .05) * (1.1 +\n      .4 * b.y);\n    lid *= smoothstep(-.10, .10, abs(in1));\n    c = mix(lid, c, smoothstep(.0, .045,\n      in1));\n    gl_FragColor = vec4(c, 1.); }` });\n\nconst cat = thing(.40, -1.12, 660, 9,\n  [0, 0, 0], [-.18, .10]);\ncat.m.scale.setScalar(1.12);\nconst lean = new THREE.Group();\nlean.position.y = .55;\ncat.m.add(lean);\nconst torso1 = furry(skin(torso, [-.62, -.1,\n  -.6], [.62, 1.2, .52], .03), 3, lean);\ntorso1.position.y = -.55;\nconst face = new THREE.Group();\nlean.add(face);\nfurry(skin(head, [-.72, -.58, -.62], [.72,\n  .86, .66], .027), 0, face);\nconst eyes = [-1, 1].map((s) => {\n  const m = new THREE.Mesh(\n    new THREE.SphereGeometry(.172, 48, 32),\n    eyeMat(s));\n  m.position.set(s * .222, .04, .325);\n  m.rotation.set(-.04, s * .34, 0);\n  face.add(m); return m; });\nconst hair = solid('#ffffff', .5);\nfor (const s of [-1, 1])\n  for (let i = 0; i < 5; i++) {\n    const y = -.12 - .03 * i;\n    const a = .22 - .13 * i;\n    const l = .62 + .10 * sin(i * 2 + s);\n    const m = put(new THREE.TubeGeometry(\n      new THREE.CatmullRomCurve3([\n      V3(s * .13, y, .52), V3(s * (.13 +\n        l * .5), y + a * .42, .60),\n      V3(s * (.13 + l), y + a * .55 - .07,\n        .46)]), 24, .0042, 7), hair, 0, 0, 0,\n      face);\n    m.castShadow = false; }\nconst paws = skin(limb, [-.22, -.94, -.24],\n  [.22, .22, .3], .022);\n// left, right (the busy one), two behind\nconst limbs = [[-.2, .30, .14], [.2, .30,\n  .14], [-.27, -.27, .02], [.27, -.27, .02]]\n  .map((at) => { const m = furry(paws, 1,\n    lean); m.position.set(...at);\n    m.at = V3(...at); return m; });\nconst tube = new THREE.CylinderGeometry(.045,\n  .075, 1.2, 20, 60, true)\n  .translate(0, .6, 0);\n{ const a = tube.attributes.position;\n  for (let i = 0; i < a.count; i++) {\n    const u = a.getY(i) / 1.2;\n    const k = sqrt(max(0, 1 - max(0,\n      (u - .94) / .06) ** 2));\n    a.setX(i, a.getX(i) * k);\n    a.setZ(i, a.getZ(i) * k); } }\nconst tail = furry(tube, 2, lean);\ntail.position.set(-.18, -.40, -.32);\n\n// ---- the full stop, in page pixels ----\nconst LAST = 'it was one number';\nconst dot = { x: 0, y: 0, gone: 0, v: 0 };\n// how far the paw has pushed it by now\nconst poke = (t) => 9 * part(t, DOT - 14,\n  DOT - 10) + 120 * part(t, DOT, DOT + 14);\nfunction slide(t) { // nothing stops it\n  if (gravity) return;\n  dot.v *= .9;\n  dot.gone += dot.v;\n  const by = poke(t) - dot.gone;\n  if (by > 0) {\n    dot.v += by; dot.gone += by; } }\nfunction behind(t, to) { // the paw's place\n  const h = poke(t);\n  to.set((dot.x + h - 62) / 540 - 1, 1 -\n    (dot.y - .3 * h + 26) * 2 * U / H, .5)\n    .unproject(eye).sub(eye.position);\n  to.multiplyScalar((cat.z + .45 -\n    eye.position.z) / to.z)\n    .add(eye.position); }\n\n// ---- how the cat moves ----\nconst HAND = V3(0, -1, 0);\nfunction reach(m, to, stretch = 1.35) {\n  const d = lean.worldToLocal(to.clone())\n    .sub(m.at);\n  const l = d.length();\n  m.quaternion.setFromUnitVectors(HAND,\n    d.normalize());\n  m.scale.set(1, min(stretch, l / LEG), 1);\n}\nfunction swing(m, x, y, z) {\n  m.rotation.set(x, y, z);\n  m.scale.set(1, 1, 1); }\nconst spot = V3(0, 0, 0);\nconst shoved = V3(0, 0, 0);\nfunction act(f) {\n  const t = f - landed; // since the thud\n  const free = part(t, HOLD, HOLD + 26) *\n    ease(cat.y * 5); // only in the air\n  const aim = gravity || !dot.x ? 0 :\n    part(t, DOT - 28, DOT - 15);\n  const go = part(f, NUDGE, STARE - 1);\n  const go2 = part(f, PUSH, PUSH + 9);\n  const busy = part(f, 0, 1) *\n    (1 - part(f, PUSH + 12, PUSH + 22));\n  // body\n  lean.position.y = .55 + .16 * aim;\n  lean.rotation.set(\n    .10 * go + .16 * go2 * (1 - part(t, 2,\n    12)) - .34 * free, .10 * free,\n    -.36 * free * (1 + .10 * sin(t * .05))\n    + .80 * aim);\n  lean.position.x = .17 * aim;\n  // the head looks where the eyes look\n  const down = part(f, PUSH + 10, PUSH + 17) *\n    (1 - part(t, 7, 14));\n  const left = part(t, 8, 14) *\n    (1 - part(t, HOLD + 6, HOLD + 12));\n  const at1 = part(t, SHOVE - 14, SHOVE - 8) *\n    (1 - part(t, SHOVE + 10, SHOVE + 16));\n  face.position.set(0, .73 - .05 * down,\n    .12 + .10 * down);\n  face.rotation.set(.42 * down - .10 * left +\n    .20 * free, -.38 * left + .22 * down +\n    .34 * at1, .10 * part(f, STARE, STARE+7)\n    * (1 - down) * (1 - part(t, 0, 5)) +\n    .22 * free);\n  // arms and legs\n  lean.updateWorldMatrix(true, false);\n  const rest = (s, z) => spot.set(cat.x + s,\n    .10 + max(0, cat.y + cat.sag), cat.z +z);\n  reach(limbs[0], rest(-.2, .34));\n  if (busy > 0) {\n    const p = one.m.position;\n    spot.set(lerp(cat.x + .2, p.x + .02,\n      busy), lerp(.10, .30 + .12 * part(f,\n      PUSH + 9, PUSH + 14), busy),\n      lerp(cat.z + .34, min(p.z, .06) - .17,\n      busy));\n    reach(limbs[1], spot);\n  } else reach(limbs[1], rest(.2, .34));\n  for (const s of [0, 1]) { // tucked in\n    swing(limbs[2 + s], -1.32, (s * 2 - 1) *\n      .30, 0);\n    limbs[2 + s].scale.y = .55; }\n  if (free > 0) limbs.forEach((m, i) => {\n    const s = i % 2 ? 1 : -1;\n    const q = m.quaternion.clone();\n    const l = m.scale.y;\n    const w = .16 * sin(t * .16 + i * 2);\n    if (i < 2) swing(m, -.55 + w, 0,\n      s * (1.25 + w));\n    else swing(m, -.75 + w, 0, s * (.62 +w));\n    m.quaternion.slerpQuaternions(q,\n      m.quaternion.clone(), free);\n    m.scale.y = lerp(l, 1, free); });\n  const jab = part(t, SHOVE - 6, SHOVE) *\n    (1 - part(t, SHOVE + 5, SHOVE + 16));\n  if (jab > 0 && !gravity) {\n    const m = limbs[1];\n    const q = m.quaternion.clone();\n    const l = m.scale.y;\n    spot.copy(duck.m.position);\n    spot.x = shoved.x - .12; spot.y =\n      shoved.y + .16; spot.z += .1;\n    if (t < SHOVE) shoved.copy(\n      duck.m.position);\n    reach(m, spot, 1.5);\n    m.quaternion.slerpQuaternions(q,\n      m.quaternion.clone(), jab);\n    m.scale.y = lerp(l, m.scale.y, jab); }\n  if (t == SHOVE && !gravity)\n    shove(duck, cat, 2.1);\n  if (aim > 0) { // up, behind the full stop\n    const m = limbs[1];\n    const q = m.quaternion.clone();\n    const l = m.scale.y;\n    behind(t, spot);\n    reach(m, spot, 2.1);\n    m.quaternion.slerpQuaternions(q,\n      m.quaternion.clone(), aim);\n    m.scale.y = lerp(l, m.scale.y, aim); }\n  // tail\n  tail.rotation.set(-.2 - .3 * free, .3,\n    1.22 + .08 * sin(f * .16) - .8 * free);\n  tail.material.uniforms.curl.value = .45 +\n    .25 * sin(f * .13) + .5 * free;\n  // eyes: you, the 1, the mug, you, the 1\n  const high = aim * // the dot, then you\n    (1 - part(t, DOT - 9, DOT - 5));\n  const shock = part(t, HOLD - 2, HOLD + 4);\n  eyes.forEach((m, i) => {\n    const s = i ? 1 : -1;\n    const g = m.material.uniforms;\n    const peek = part(f, NUDGE - 2, NUDGE+2)\n      * (1 - part(f, STARE - 2, STARE + 1));\n    g.gaze.value.set(-s * .12 + .16 * peek +\n      .10 * down - .30 * left + .32 * at1 +\n      .30 * high, .04 - .26 * peek -\n      .26 * down + .12 * left + .10 * high);\n    const bored = part(f, STARE, STARE + 4) *\n      (1 - part(f, PUSH + 8, PUSH + 12)) +\n      part(t, 84, 90); // unimpressed\n    g.lids.value = 1 - .42 * bored;\n    g.wide.value = .42 + .3 * down + .25 *\n      left + .45 * shock - .30 *\n      part(t, 84, 90); });\n}\n\n// ---- the 1 ----\nconst TALL = .44; // its height\nObject.assign(one, { z: SPOT, y: 0, a: 0,\n  w: 0, vy: 0, vz: 0, free: false });\nfunction push(f) { // the paw decides\n  return SPOT + .13 * part(f, NUDGE + 1,\n    STARE - 2) + .19 * part(f, PUSH,\n    PUSH + 8); }\nfunction drop(o, f, dt) {\n  const g = gravity * SLOW;\n  if (!o.free) {\n    o.z = push(f);\n    if (o.z > .02 || o.a > 0) // it tips\n      o.w += dt * (g * sin(o.a + .12) /\n        (TALL * .67));\n    o.a += o.w * dt;\n    if (o.a > 1.05) { // and leaves the table\n      o.free = true; o.stands = false;\n      o.vz = o.w * TALL / 2 * cos(o.a);\n      o.vy = -o.w * TALL / 2 * sin(o.a);\n      o.y = TALL / 2 * cos(o.a);\n      o.z += TALL / 2 * sin(o.a); }\n    return; }\n  o.vy -= (g + (g ? 0 : AIR * o.vy)) * dt;\n  o.vz *= 1 - .8 * dt;\n  o.y += o.vy * dt; o.z += o.vz * dt;\n  o.a += o.w * dt;\n  if (o.y < DOWN + .12 && o.vy < 0) { // thud\n    o.y = DOWN + .12;\n    o.vy *= -.09; o.vz *= -.10; o.w *= -.16;\n    if (landed > f) {\n      landed = f;\n      gravity = read(); } // saved\n  } }\nfunction place(o) {\n  const m = o.m;\n  if (!o.free) {\n    m.position.set(o.x, o.foot, o.z);\n    m.rotation.set(o.a, 0, 0);\n    return; }\n  m.rotation.set(o.a, .25 * sin(o.a), 0);\n  const c = V3(0, TALL / 2, 0)\n    .applyEuler(m.rotation);\n  m.position.set(o.x - c.x, o.y - c.y,\n    o.z - c.z); }\n\n// ---- a puff of dust where it lands ----\nconst DUST = 260;\nconst dust = new THREE.InstancedMesh(\n  new THREE.SphereGeometry(1, 10, 8),\n  new THREE.MeshBasicMaterial({\n    color: '#fff3e2', transparent: true,\n    opacity: .55 }), DUST);\ndust.frustumCulled = false;\nscene.add(dust);\nconst bits = Array.from({ length: DUST },\n  () => [random() * 2 * PI, random(),\n    random()]);\nconst pose = new THREE.Object3D();\nfunction puff(f) {\n  const t = (f - landed) / 30;\n  bits.forEach(([a, r, q], i) => {\n    const e = 1 - exp(-4 * t);\n    const s = t > 0 ? (.012 + .022 * q) *\n      exp(-1.5 * t) : 0;\n    pose.position.set(one.x + cos(a) * (.1 +\n      .55 * r * e), DOWN + .06 + .42 * q * e,\n      one.hit + sin(a) * (.05 + .4 * r * e));\n    pose.scale.setScalar(max(1e-4, s));\n    pose.updateMatrix();\n    dust.setMatrixAt(i, pose.matrix); });\n  dust.instanceMatrix.needsUpdate = true; }\none.hit = .5;\n\n// ---- the camera ----\nfunction film(f) {\n  const t = f - landed;\n  const jolt = t < 0 ? 0 : .05 * exp(-t / 3) *\n    cos(t * 1.7);\n  const back = part(t, HOLD, HOLD + 50);\n  const wide = max(1, W / H / .5625);\n  eye.position.set(0, 2.1 + jolt, 11.4 +\n    .8 * back);\n  eye.fov = 29.4 / min(1.25, wide);\n  eye.lookAt(0, 1.08 + jolt - .06 *\n    part(f, PUSH + 10, PUSH + 20) *\n    (1 - back), -.3);\n  eye.updateProjectionMatrix(); }\n\nconst fx = new EffectComposer(gl,\n  new THREE.WebGLRenderTarget(W, H, {\n  type: THREE.HalfFloatType, samples: 4 }));\nfx.addPass(new RenderPass(scene, eye));\nfx.addPass(new UnrealBloomPass(\n  new THREE.Vector2(W, H), .06, .4, 1.1));\nfx.addPass(new OutputPass());\n\n// ---- two short sentences ----\nconst page = document.createElement('canvas');\npage.width = W; page.height = H;\nconst ink = page.getContext('2d');\nconst words = new THREE.CanvasTexture(page);\nwords.colorSpace = THREE.SRGBColorSpace;\nconst flat = new THREE.OrthographicCamera(\n  -1, 1, 1, -1, -1, 1);\nconst glass = new THREE.Scene().add(\n  new THREE.Mesh(\n  new THREE.PlaneGeometry(2, 2),\n  new THREE.MeshBasicMaterial({\n  map: words, transparent: true,\n  toneMapped: false, depthTest: false })));\nfunction say(f) {\n  ink.setTransform(U, 0, 0, U, 0, 0);\n  ink.clearRect(0, 0, 1080, H / U);\n  ink.textAlign = 'center';\n  ink.fillStyle = '#10203c';\n  const t = f - landed;\n  const put1 = (text, y, size, a) => {\n    if (a <= 0) return;\n    ink.globalAlpha = a;\n    ink.font =\n      `800 ${size}px Inter, sans-serif`;\n    ink.fillText(text, 540, y); };\n  const first = 1 - part(t, HOLD + 2,\n    HOLD + 8);\n  put1('left my cat alone', 356, 88, first);\n  put1('with my code', 456, 88, first);\n  const last = part(t, HOLD + 10, HOLD + 16);\n  if (last > 0) {\n    const y = 372 + 16 * (1 - last);\n    const wide = (s) =>\n      ink.measureText(s).width;\n    ink.globalAlpha = last;\n    ink.font = '800 92px Inter, sans-serif';\n    const all = wide(LAST + '.');\n    const stop = wide('.');\n    ink.textAlign = 'left';\n    ink.fillText(LAST, 540 - all / 2, y);\n    // the full stop is not tied to them\n    dot.x = 540 + all / 2 - stop / 2;\n    dot.y = y - 11;\n    ink.translate(dot.x + dot.gone,\n      dot.y - .3 * dot.gone);\n    ink.rotate(dot.gone * .02);\n    // and it comes off the page, to you\n    const near = 1 + min(1, dot.gone / 90);\n    ink.scale(near, near);\n    ink.fillText('.', -stop / 2, 11); }\n  ink.globalAlpha = 1;\n  words.needsUpdate = true; }\n\nfunction room(f) {\n  for (const o of things) {\n    const air = o.y > 0 ? 1 : 0;\n    const v = o.v / 240 * air;\n    o.up += v;\n    o.x += o.side[0] * v + o.vx / 240;\n    o.roll += o.spin / 240;\n    o.z += o.side[1] * v;\n    const r = o.m.rotation;\n    if (o.r0 === undefined) o.r0 = r.y;\n    r.set(o.turn[0] * o.up, o.r0 + o.turn[1] *\n      o.up, o.turn[2] * o.up - o.roll);\n    o.m.position.set(o.x, (o.lift || 0) +\n      o.y + o.sag, o.z); } }\n\nfunction draw(f) {\n  const calm = gravity > 0;\n  drink.visible = calm;\n  for (const o of blobs) {\n    o.ball.visible = !calm;\n    if (!calm) wobble(o, f); }\n  place(one);\n  if (landed == f) one.hit = one.z;\n  puff(f);\n  act(f);\n  film(f);\n  slide(f - landed);\n  say(f);\n  fx.render();\n  gl.autoClear = false;\n  gl.render(glass, flat);\n  gl.autoClear = true;\n}\n\nexport function frame(f) {\n  for (let i = 0; i < 8; i++) {\n    drop(one, f, 1 / 240);\n    for (const o of things) {\n      const hold = o == cat &&\n        f < landed + HOLD;\n      if (!hold) move(o, 1 / 240); }\n    room(f);\n  }\n  draw(f);\n  return { gravity };\n}\n";
+let n = 0;
+function calistir() { document.getElementById('v').srcdoc = SABLON + '<!-- ' + (n++) + ' -->'; }
+function geri() { document.getElementById('k').value = ILK; calistir(); }
+calistir();
+</script>
+<p class="alt">License: 0BSD (use it for anything). Keeping the first line is a kind request, not a condition.
+More: <a href="../">all programs</a>.</p>
+</body></html>

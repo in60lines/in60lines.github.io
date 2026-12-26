@@ -163,6 +163,10 @@ const tired = (f) => now * STEP >=
 
 // ---- the stage ----
 const W = innerWidth, H = innerHeight;
+// the picture is H0 tall. If there is more
+// room below (the reel has it, until the code
+// slides in) he starts bigger and lower
+const H0 = min(H, W * 1162 / 1080);
 const gl = new THREE.WebGLRenderer(
   { antialias: true });
 gl.setSize(W, H);
@@ -176,7 +180,7 @@ const scene = new THREE.Scene();
 const NIGHT = new THREE.Color('#121428');
 scene.background = NIGHT;
 const eye = new THREE.PerspectiveCamera(
-  24, W / H, .1, 900);
+  24, W / H0, .1, 900);
 const V3 = (x, y, z) =>
   new THREE.Vector3(x, y, z);
 { // something soft to mirror: three lamps
@@ -709,7 +713,7 @@ function look(f, me) {
     (1 / w2 - 1 / 118)) * (g > 0);
   x = lerp(x, WX * S, max(m, 0));
   z = lerp(z, WZ * S - w2 * .06, max(m, 0));
-  const d = wide / 2 / (W / H) /
+  const d = wide / 2 / (W / H0) /
     Math.tan(12 * PI / 180);
   eye.position.set(x, d * sin(up),
     z + d * cos(up));
@@ -731,8 +735,20 @@ function look(f, me) {
   return { wide, k, near };
 }
 
+// fill the whole page first, then make room
+function room4code(f) {
+  if (H - H0 < 2) return 1;
+  const p = part(f, SLOW - 2, 101);
+  const z = lerp(1.3, 1, p);
+  eye.setViewOffset(W * z, H0 * z,
+    W * (z - 1) / 2, H0 * z / 2 -
+    lerp(H * .469, H0 / 2, p), W, H);
+  return z;
+}
+
 let before = 1;
 export function frame(f) {
+  const z = room4code(f);
   crawl(f);
   day = min(365, 1 + floor(
     (now - 1) / A_DAY));
@@ -743,8 +759,8 @@ export function frame(f) {
   const { wide, k } = look(f,
     { a, x: r * cos(a), z: r * sin(a) });
   see.zoom.value = f
-    ? abs(log(wide / before)) : 0;
-  before = wide;
+    ? abs(log(wide / z / before)) : 0;
+  before = wide / z;
   he.all.position.set(r * cos(a), 0,
     r * sin(a));
   he.all.rotation.y = -(a + PI / 2);

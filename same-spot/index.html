@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>same spot · in60lines</title>
+<style>
+body{background:#0b0a10;color:#d7dae2;font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:24px}
+h1{font-size:22px;margin:0 0 4px} .alt{color:#8a90a2;margin:0 0 18px}
+iframe{width:100%;max-width:400px;aspect-ratio:4/7.11;border:0;border-radius:10px;display:block;background:#0b0a10}
+textarea{width:100%;box-sizing:border-box;min-height:60vh;background:#14131c;color:#d7dae2;border:0;border-radius:8px;
+padding:16px;font:14px/1.45 "JetBrains Mono",Consolas,monospace;tab-size:2}
+button{background:#ffc45c;color:#0b0a10;border:0;border-radius:6px;padding:8px 16px;font-weight:600;cursor:pointer;
+margin:12px 8px 12px 0}
+code{color:#c3e88d} a{color:#82aaff}
+</style></head><body>
+<h1>same spot</h1>
+<p class="alt">740 lines of JavaScript (three.js) · <code>same_spot.js</code> · running live below</p>
+<iframe id="v" title="the program, running"></iframe>
+<p><button onclick="calistir()">▶ Run</button><button onclick="geri()">Reset code</button>
+<button onclick="navigator.clipboard.writeText(document.getElementById('k').value);this.textContent='Copied'">Copy code</button></p>
+<p><b>Change 700 to 70 and press Run: it never gets past a creek.</b></p>
+<p class="alt">This is the exact program from the reel. Change a number (try the ones in CAPITALS), press Run, and it
+redraws in your browser. Same seed, so the first run is the reel's picture.</p>
+<textarea id="k" spellcheck="false">// in60lines
+// One drop does nothing to a rock.
+// So let it rain a little more.
+const rock = {};
+let storm = 0;
+
+const rain = () =&gt; {
+  while (storm &lt; 700) rock.wearDown();
+};
+
+import * as THREE from &#x27;three&#x27;;
+
+const { sin, cos, sqrt, exp, abs, min, max,
+  round, floor, ceil, atan2, PI } = Math;
+const clamp = (x, a = 0, b = 1) =&gt;
+  min(b, max(a, x));
+const mix = (a, b, k) =&gt; a + (b - a) * k;
+const ease = (x) =&gt; { x = clamp(x);
+  return x * x * (3 - 2 * x); };
+const part = (f, a, b) =&gt;
+  ease((f - a) / (b - a));
+
+// When things happen, in frames
+export const FRAMES = 207; // 6.9 s
+const TOK = 11, POUR = 28, DRY = 129;
+const AGAIN = 138, FALL = 144, PLIP = 178;
+
+// ---- the rock: a grid of heights ---------
+const NX = 144, NZ = 312, D = .11;
+const BACK = 21.5; // rows behind the spot
+const N = NX * NZ;
+const DEEP = 3.3; // rock above the sea
+const h = new Float32Array(N);
+const px = (i) =&gt; (i % NX - NX / 2) * D;
+const pz = (i) =&gt; floor(i / NX) * D - BACK;
+const cell = (x, z) =&gt;
+  round((z + BACK) / D) * NX +
+  round(x / D + NX / 2);
+// a faint, winding dip: the first water has
+// to go somewhere. It crosses the spot.
+const bend = (z) =&gt; 1.15 * sin(z * .33) *
+  (1 - .35 * exp(-z * z / 30)) +
+  .35 * sin(z * .81) * min(1, z * z / 9);
+for (let i = 0; i &lt; N; i++) {
+  const a = px(i) - bend(pz(i));
+  h[i] = .03 * Math.random() -
+    .012 * pz(i) - .05 * exp(-a * a * 2.2);
+}
+// layers: 1 is hard stone, 0 is soft stone
+const layer = (y) =&gt; {
+  const s = sin(y * 6.6 + 1.1) * .62 +
+    sin(y * 15.1) * .38;
+  return clamp(.5 + s * 1.9); };
+
+const SOFT = Float32Array.from(
+  { length: 999 }, (_, k) =&gt;
+    layer(k * .01 - 8));
+const hard = (y) =&gt; SOFT[(y + 8) * 100 | 0];
+
+// ---- where the water goes ----------------
+const NEAR = [-1, 1, -NX, NX, -NX - 1,
+  -NX + 1, NX - 1, NX + 1];
+const FAR = NEAR.map((_, k) =&gt;
+  k &lt; 4 ? D : D * Math.SQRT2);
+const to = new Int32Array(N); // next cell
+const run = new Float32Array(N);
+const order = new Int32Array(N);
+const flow = new Float32Array(N);
+const full = new Float32Array(N);
+const seen = new Uint8Array(N);
+const heap = new Int32Array(N + 1);
+const SEA = cell(bend(NZ * D - BACK - D),
+  (NZ - 1) * D - BACK);
+const SPRING = cell(bend(-BACK), -BACK);
+let count = 0, course = [];
+const river = [];
+function add(i) { // lowest cell on top
+  let k = ++count;
+  while (k &gt; 1) { const p = k &gt;&gt; 1;
+    if (full[heap[p]] &lt;= full[i]) break;
+    heap[k] = heap[p]; k = p; }
+  heap[k] = i; }
+function take() {
+  const top = heap[1], i = heap[count--];
+  let k = 1;
+  while (k * 2 &lt;= count) {
+    let c = k * 2;
+    if (c &lt; count &amp;&amp; full[heap[c + 1]] &lt;
+      full[heap[c]]) c++;
+    if (full[heap[c]] &gt;= full[i]) break;
+    heap[k] = heap[c]; k = c; }
+  heap[k] = i; return top; }
+function findRivers() {
+  // climb from the sea, lowest cell first:
+  // every cell learns where its water goes
+  seen.fill(0); count = 0;
+  full[SEA] = h[SEA]; seen[SEA] = 1;
+  to[SEA] = SEA; add(SEA);
+  let n = 0;
+  while (count) {
+    const i = take(); order[n++] = i;
+    const x = i % NX;
+    for (let k = 0; k &lt; 8; k++) {
+      const j = i + NEAR[k];
+      if (j &lt; 0 || j &gt;= N || seen[j] ||
+        abs(j % NX - x) &gt; 1) continue;
+      seen[j] = 1; to[j] = i; run[j] = FAR[k];
+      full[j] = max(h[j], full[i] + 1e-5);
+      add(j); } }
+  // then let it all run down. Most of it is
+  // the river, coming in from upstream
+  flow.fill(1); flow[SPRING] = 26000;
+  while (--n &gt; 0)
+    flow[to[order[n]]] += flow[order[n]];
+  // a river is heavy: it rounds its corners
+  river.length = 0;
+  for (let i = SPRING; i !== SEA; i = to[i])
+    river.push(i);
+  const R = river.length;
+  course = river.map((i, n) =&gt; {
+    let x = 0, z = 0, w = 0;
+    for (let k = -9; k &lt;= 9; k++) {
+      const j = river[clamp(n + k, 0, R - 1)];
+      const a = 10 - abs(k); w += a;
+      x += (j % NX) * a;
+      z += floor(j / NX) * a; }
+    return [x / w, z / w]; });
+}
+// every cell under the river, as the crow
+// sees it: call back with its distance
+function along(reach, go) {
+  course.forEach(([x, z], n) =&gt; {
+    const i = river[n];
+    for (let b = ceil(z - reach); b &lt;= z +
+      reach; b++) for (let a = ceil(x -
+      reach); a &lt;= x + reach; a++) {
+      const q = (a - x) ** 2 + (b - z) ** 2;
+      if (q &lt;= reach * reach &amp;&amp; b &gt;= 0 &amp;&amp;
+        b &lt; NZ &amp;&amp; a &gt; 0 &amp;&amp; a &lt; NX - 1)
+        go(b * NX + a, i, q); } });
+}
+
+// ---- one storm ---------------------------
+const STEEP = .8;
+const WIDE = 4.2; // half a river, in cells
+rock.wearDown = () =&gt; {
+  if (storm++ % 4 === 0) findRivers();
+  h[SEA] = max(-DEEP, h[SEA] - .03);
+  for (let n = 1; n &lt; N; n++) {
+    // more water, steeper: cuts faster
+    const i = order[n], low = h[to[i]];
+    if (h[i] &lt;= low) continue;
+    const cut = (.0011 - .0008 * hard(h[i]))
+      * sqrt(max(0, flow[i] - 70)) / run[i];
+    h[i] = (h[i] + cut * low) / (1 + cut);
+  }
+  // the river wears down its whole bed
+  along(WIDE + 1.6, (j, i, q) =&gt; {
+    const bed = h[i] + .004 * q + .9 *
+      max(0, sqrt(q) - WIDE);
+    if (h[j] &gt; bed) h[j] -= .16 *
+      (h[j] - bed); });
+  // too steep? the wall comes down
+  for (let i = NX + 1; i &lt; N - NX - 1; i++) {
+    const y = h[i];
+    let top = 99;
+    for (let k = 0; k &lt; 8; k++)
+      top = min(top, h[i + NEAR[k]] +
+        STEEP * FAR[k]);
+    if (y &lt;= top) continue; // not that steep
+    top = 99;
+    const s = STEEP + 5 * hard(y);
+    for (let k = 0; k &lt; 8; k++)
+      top = min(top, h[i + NEAR[k]] +
+        s * FAR[k]);
+    if (y &gt; top) h[i] -= .3 * (y - top);
+  }
+  h.copyWithin(0, NX, NX * 2);
+  if (storm % EVERY === 0) keep();
+};
+
+// ---- keep a picture every few storms -----
+const EVERY = 7, film = [];
+const half = THREE.DataUtils.toHalfFloat;
+const lake = new Float32Array(N);
+const soft = new Float32Array(N);
+function keep() {
+  lake.fill(-9);
+  const deep = .085 * min(1, storm / 50);
+  if (storm) along(WIDE + 2.5, (j, i, q) =&gt; {
+    lake[j] = max(lake[j], h[i] + deep -
+      .002 * q); });
+  for (let i = 0; i &lt; N; i++) { // smooth
+    let s = 0, w = 0;
+    if (lake[i] &gt; -9) for (const k of NEAR)
+      if (lake[i + k] &gt; -9) {
+        s += lake[i + k]; w++; }
+    soft[i] = w ? s / w : h[i] - .25; }
+  const p = new Float32Array(N * 2);
+  for (let i = 0; i &lt; N; i++) {
+    let s = h[i] * 4; // round off the grid
+    if (i &gt; NX &amp;&amp; i &lt; N - NX - 1)
+      for (let k = 0; k &lt; 8; k++)
+        s += h[i + NEAR[k]] * (k &lt; 4 ? 2 : 1);
+    else s *= 4;
+    p[i * 2] = s / 16;
+    p[i * 2 + 1] = soft[i]; }
+  film.push(p);
+}
+keep();
+rain();
+const STORMS = storm;
+
+const map = new THREE.DataTexture(
+  new Uint16Array(N * 2), NX, NZ,
+  THREE.RGFormat, THREE.HalfFloatType);
+map.minFilter = map.magFilter =
+  THREE.LinearFilter;
+function load(s) { // the rock after s storms
+  const t = min(s / EVERY, film.length - 1);
+  const a = film[floor(t)], k = t - floor(t);
+  const b = film[min(floor(t) + 1,
+    film.length - 1)];
+  const m = map.image.data;
+  for (let i = 0; i &lt; N * 2; i++)
+    m[i] = half(a[i] + (b[i] - a[i]) * k);
+  map.needsUpdate = true;
+  const c = cell(0, 0);
+  const at = (j) =&gt; a[j] + (b[j] - a[j]) * k;
+  return max(at(c * 2), at(c * 2 + 1));
+}
+
+// ---- the picture -------------------------
+const W = innerWidth, H = innerHeight;
+const gl = new THREE.WebGLRenderer({
+  antialias: true });
+gl.setSize(W, H);
+gl.outputColorSpace =
+  THREE.LinearSRGBColorSpace;
+document.body.appendChild(gl.domElement);
+const scene = new THREE.Scene();
+const eye = new THREE.PerspectiveCamera(60,
+  W / H, .1, 400);
+
+const U = { map: { value: map },
+  sun: { value: new THREE.Vector3(-.62, .62,
+    .30).normalize() },
+  drop: { value: new THREE.Vector4() },
+  wet: { value: 0 }, ring: { value: -1 },
+  t: { value: 0 }, grey: { value: 0 },
+  foam: { value: 0 } };
+const COMMON = `
+uniform sampler2D map; uniform vec3 sun;
+uniform vec4 drop;
+uniform float wet, ring, t, grey, foam;
+const vec2 GRID = vec2(${NX}., ${NZ}.);
+const float D = ${D}, BACK = ${BACK};
+float hash(vec3 p) {
+  p = fract(p * .3183099 + .1); p *= 17.;
+  return fract(p.x * p.y * p.z *
+    (p.x + p.y + p.z)); }
+float noise(vec3 x) {
+  vec3 i = floor(x), f = fract(x);
+  f = f * f * (3. - 2. * f);
+  return mix(mix(mix(hash(i),
+    hash(i + vec3(1, 0, 0)), f.x),
+    mix(hash(i + vec3(0, 1, 0)),
+    hash(i + vec3(1, 1, 0)), f.x), f.y),
+    mix(mix(hash(i + vec3(0, 0, 1)),
+    hash(i + vec3(1, 0, 1)), f.x),
+    mix(hash(i + vec3(0, 1, 1)),
+    hash(i + vec3(1, 1, 1)), f.x), f.y),
+    f.z); }
+float fbm(vec3 p) { float s = 0., a = .5;
+  for (int i = 0; i &lt; 4; i++) {
+    s += a * noise(p); p = p * 2.03 + 7.1;
+    a *= .5; }
+  return s; }
+vec2 uvOf(vec2 p) {
+  return vec2(p.x / D + GRID.x * .5 + .5,
+    (p.y + BACK) / D + .5) / GRID; }
+float inside(vec2 p) {
+  vec2 a = abs(p);
+  vec2 b = GRID * D * .5;
+  return smoothstep(.8, 2.4, b.x - a.x); }
+float bend(float z) {
+  return 1.15 * sin(z * .33) + .35 *
+    sin(z * .81); }
+vec2 on(vec2 p) { // it winds on, far away
+  if (p.y &lt; -BACK) p.x -= (bend(p.y) -
+    bend(-BACK)) * 1.4 * min(1.,
+    (-BACK - p.y) / 9.);
+  return p; }
+vec2 quick(vec2 p) { // height, water level
+  p = on(p);
+  float k = inside(p);
+  vec2 r = texture2D(map, uvOf(p)).rg;
+  return mix(vec2(0., -.3), r, k); }
+vec2 ground(vec2 p) { // the same, smoother
+  p = on(p);
+  vec2 q = uvOf(p) * GRID - .5;
+  vec2 i = floor(q), f = q - i;
+  vec2 f2 = f * f, f3 = f2 * f;
+  vec2 w0 = (1. - f) * (1. - f) * (1. - f)
+    / 6., w1 = (4. - 6. * f2 + 3. * f3) / 6.,
+    w3 = f3 / 6., w2 = 1. - w0 - w1 - w3;
+  vec2 g0 = w0 + w1, g1 = w2 + w3;
+  vec2 a = (i - .5 + w1 / g0) / GRID;
+  vec2 b = (i + 1.5 + w3 / g1) / GRID;
+  vec2 r = mix(mix(texture2D(map, b).rg,
+    texture2D(map, vec2(a.x, b.y)).rg, g0.x),
+    mix(texture2D(map, vec2(b.x, a.y)).rg,
+    texture2D(map, a).rg, g0.x), g0.y);
+  return mix(vec2(0., -.3), r, inside(p)); }
+vec3 sky(vec3 d) {
+  float y = max(d.y, 0.);
+  vec3 c = mix(vec3(.80, .92, .98),
+    vec3(.36, .67, .93), smoothstep(0., .62,
+    y));
+  float n = fbm(vec3(d.xz / (y + .16) * 1.1 +
+    vec2(t * .05, 0.), 3.));
+  c = mix(c, vec3(1.), .55 * smoothstep(.50,
+    .72, n) * smoothstep(.02, .16, y));
+  return mix(c, vec3(.70, .78, .85),
+    grey * .55); }
+`;
+const paint = (vertexShader, fragmentShader,
+  more = {}) =&gt; new THREE.ShaderMaterial({
+  uniforms: U, vertexShader: COMMON +
+    vertexShader, fragmentShader: COMMON +
+    fragmentShader, ...more });
+
+const land = new THREE.Mesh(
+  new THREE.BufferGeometry(), paint(`
+varying vec3 P;
+void main() { P = position;
+  vec2 g = ground(P.xz);
+  P.y = max(g.x, g.y);
+  gl_Position = projectionMatrix *
+    viewMatrix * vec4(P, 1.); }`, `
+varying vec3 P;
+float layer(float y) {
+  float s = sin(y * 6.6 + 1.1) * .62 +
+    sin(y * 15.1) * .38;
+  return clamp(.5 + s * 1.9, 0., 1.); }
+vec3 stone(vec3 p) { // colour by depth
+  float w = p.y + .05 * (fbm(p * 1.3) - .5);
+  float k = layer(w);
+  vec3 c = mix(vec3(.80, .36, .20),
+    vec3(.96, .68, .42), k);
+  c = mix(c, vec3(.62, .22, .17),
+    .75 * smoothstep(-1.2, -3.1, w) *
+    (1. - .5 * k));
+  float fine = noise(vec3(p.xz * .6,
+    w * 26.));
+  c *= .86 + .26 * fine;
+  float big = fbm(p * .55 + 4.);
+  vec3 top = mix(vec3(.86, .56, .38),
+    vec3(.97, .74, .53), smoothstep(.3, .62,
+    big)) * (.92 + .10 * noise(p * 34.));
+  // thin, old cracks: flat stone, not sand
+  vec2 u = p.xz * .42 + .35 * vec2(fbm(p),
+    fbm(p + 9.));
+  float d1 = 9., d2 = 9.;
+  for (int i = -1; i &lt; 2; i++)
+    for (int j = -1; j &lt; 2; j++) {
+    vec2 o = floor(u) + vec2(i, j);
+    vec2 a = o + .15 + .7 * vec2(hash(vec3(o,
+      1.)), hash(vec3(o, 5.))) - u;
+    float q = length(a);
+    if (q &lt; d1) { d2 = d1; d1 = q; }
+    else d2 = min(d2, q); }
+  float far = length(p - cameraPosition);
+  top *= 1. - .42 * (1. - smoothstep(0.,
+    .012 + .0022 * far, d2 - d1)) *
+    exp(-far * .05);
+  return mix(c, top, smoothstep(-.22, -.02,
+    p.y)); }
+void main() {
+  vec3 v = normalize(P - cameraPosition);
+  float far = length(P - cameraPosition);
+  const float e = .06;
+  vec2 g = ground(P.xz);
+  float gx = ground(P.xz + vec2(e, 0.)).x -
+    ground(P.xz - vec2(e, 0.)).x;
+  float gz = ground(P.xz + vec2(0., e)).x -
+    ground(P.xz - vec2(0., e)).x;
+  vec3 n = normalize(vec3(-gx, 2. * e, -gz));
+  float wall = 1. - n.y;
+  // small roughness the grid can&#x27;t hold
+  vec3 q = P * vec3(7., 15., 7.);
+  float b0 = fbm(q);
+  vec3 bump = vec3(fbm(q + vec3(.35, 0., 0.)),
+    fbm(q + vec3(0., .35, 0.)),
+    fbm(q + vec3(0., 0., .35))) - b0;
+  n = normalize(n - bump * (.5 + 2.2 * wall) *
+    exp(-far * .03));
+  // the sun, and what stands in its way
+  float lit = 1.;
+  for (int i = 1; i &lt; 34; i++) {
+    float s = float(i) * float(i) * .0065;
+    vec3 a = P + sun * (s + .05);
+    if (a.y &gt; .25) break;
+    lit = min(lit, 1. - smoothstep(0., .05 +
+      s * .06, quick(a.xz).x - a.y)); }
+  vec3 od = drop.xyz - P;
+  // the drop&#x27;s shadow, right below it
+  float shade = step(0., od.y) * (1. -
+    smoothstep(drop.w * .5, drop.w * 1.1 +
+    od.y * .03, length(od.xz)));
+  float open = 0.;
+  for (int i = 0; i &lt; 12; i++) {
+    float a = float(i) * 2.39996;
+    float r = .12 + .11 * float(i);
+    float up = quick(P.xz + r * vec2(cos(a),
+      sin(a))).x - P.y;
+    open += clamp(up / r, 0., 1.6); }
+  open = exp(-open / 12. * 1.5);
+  vec3 c = stone(vec3(P.x, g.x, P.z));
+  float dist = length(P.xz);
+  float ragged = dist + .12 *
+    (fbm(vec3(P.xz * 6., 1.)) - .5);
+  float mark = wet * (1. - smoothstep(.5,
+    .58, ragged)) * step(-.4, P.y);
+  c *= mix(vec3(1.), vec3(.50, .44, .46),
+    mark);
+  float damp = smoothstep(.16, .0, g.x - g.y);
+  c *= (1. - .35 * damp) *
+    (1. - .45 * shade);
+  float day = max(dot(n, sun), 0.) * lit *
+    (1. - .45 * grey);
+  vec3 light = vec3(1.18, 1.05, .86) * day +
+    open * (vec3(.36, .47, .62) * (.62 + .38 *
+    n.y) + vec3(.30, .15, .08) * wall);
+  c *= light;
+  // water
+  float deep = g.y - g.x;
+  float w = smoothstep(.0, .03, deep);
+  if (w &gt; 0.) {
+    vec3 r1 = vec3(P.x * 5., P.z * 2.2 -
+      t * 2.4, t * .5);
+    float a = noise(r1), b = noise(r1 * 2.3);
+    vec3 m = normalize(vec3((a - .5) * .22 +
+      (b - .5) * .16, 1., (noise(r1 + 9.) -
+      .5) * .3));
+    float rr = dist - ring * 1.5;
+    if (ring &gt;= 0.) m.xz += normalize(P.xz +
+      1e-4) * sin(rr * 26.) * exp(-rr * rr *
+      14.) * exp(-ring * 1.6) * 1.2;
+    m = normalize(m);
+    vec3 r = reflect(v, m);
+    float fr = .10 + .90 * pow(1. - max(
+      dot(-v, m), 0.), 4.);
+    vec3 body = mix(vec3(.10, .52, .70),
+      vec3(.03, .30, .58), smoothstep(.02,
+      .09, deep)) * (.55 + .6 * lit * open);
+    vec3 s = mix(body, sky(r) * (.55 + .45 *
+      open), fr * .7);
+    s += vec3(1.) * smoothstep(.62, .75, a *
+      .6 + b * .4) * .16;
+    s += lit * pow(max(dot(r, sun), 0.),
+      90.) * vec3(1., .95, .8) * .8;
+    float crest = exp(-rr * rr * 260.) + .6 *
+      exp(-(rr + .3) * (rr + .3) * 260.);
+    if (ring &gt;= 0. &amp;&amp; dist &lt; 2.4) s = mix(s,
+      vec3(.93, .98, 1.), crest *
+      exp(-ring * 1.5) * .85);
+    c = mix(c, s * (1. - .55 * shade), w); }
+  float haze = 1. - exp(-max(far - 15., 0.) *
+    .042);
+  c = mix(c, sky(vec3(v.x, 0., v.z)), haze);
+  gl_FragColor = vec4(pow(clamp(c, 0., 1.),
+    vec3(.90)), 1.); }`));
+{ // a sheet with small squares near us
+  const nx = 420, xs = [], zs = [];
+  for (let i = 0; i &lt;= nx; i++) {
+    const a = i / nx * 2 - 1;
+    xs.push(a * 7.5 + (abs(a) &gt; .96 ?
+      Math.sign(a) * (abs(a) - .96) * 2400 :
+      0)); }
+  for (let z = 13; z &gt; -22; z -= .05 +
+    max(0, 2 - z) * .0035) zs.push(z);
+  for (let z = -22; z &gt; -60; z -= .3)
+    zs.push(z);
+  zs.push(-80, -140, -300);
+  const v = [], q = [], m = nx + 1;
+  zs.forEach((z, r) =&gt; xs.forEach((x, i) =&gt; {
+    v.push(x, 0, z);
+    if (r &amp;&amp; i) { const k = r * m + i;
+      q.push(k, k - m, k - 1, k - 1, k - m,
+        k - m - 1); } }));
+  land.geometry.setAttribute(&#x27;position&#x27;,
+    new THREE.Float32BufferAttribute(v, 3));
+  land.geometry.setIndex(q);
+  land.material.side = THREE.DoubleSide;
+}
+land.frustumCulled = false;
+scene.add(land);
+
+const air = new THREE.Mesh(
+  new THREE.PlaneGeometry(2, 2), paint(`
+varying vec3 V;
+void main() {
+  vec4 p = inverse(projectionMatrix) *
+    vec4(position.xy, 1., 1.);
+  V = (inverse(viewMatrix) *
+    vec4(p.xyz, 0.)).xyz;
+  gl_Position = vec4(position.xy, 1., 1.); }`,
+`varying vec3 V; void main() {
+  gl_FragColor = vec4(sky(normalize(V)),
+    1.); }`, { depthWrite: false }));
+air.renderOrder = -1;
+air.frustumCulled = false;
+scene.add(air);
+
+// ---- a drop, and its splash --------------
+const outline = [];
+for (let i = 0; i &lt;= 40; i++) {
+  const a = i / 40 * PI; // round, one tip
+  outline.push(new THREE.Vector2(1.36 *
+    sin(a) * max(0, cos(a / 2)) ** 1.3,
+    .45 - 1.45 * cos(a))); }
+const water = () =&gt; paint(`
+varying vec3 Q, M, L;
+void main() { L = position;
+  vec4 p = modelMatrix * vec4(position, 1.);
+  Q = p.xyz; M = normalize(mat3(modelMatrix) *
+    normal);
+  gl_Position = projectionMatrix * viewMatrix
+    * p; }`, `
+varying vec3 Q, M, L;
+void main() {
+  vec3 v = normalize(Q - cameraPosition);
+  vec3 m = normalize(M);
+  float edge = 1. - max(dot(-v, m), 0.);
+  vec3 c = mix(vec3(.16, .60, .92),
+    vec3(.02, .22, .58), pow(edge, 1.6));
+  // light gathers on the side away from it
+  c += vec3(.35, .55, .55) * pow(max(dot(m,
+    normalize(vec3(.45, -.6, .55))), 0.), 3.);
+  vec3 r = reflect(v, m);
+  c = mix(c, sky(r), .12 + .3 * pow(edge,
+    4.));
+  c += .85 * smoothstep(.935, .965, dot(m,
+    normalize(vec3(-.5, .45, .74))));
+  c = mix(c, vec3(.92, .98, 1.), foam);
+  gl_FragColor = vec4(clamp(c, 0., 1.), 1.);
+}`);
+const BIG = .36; // so you can see it
+const one = new THREE.Mesh(
+  new THREE.LatheGeometry(outline, 48),
+  water());
+scene.add(one);
+const bits = new THREE.InstancedMesh(
+  new THREE.SphereGeometry(1, 16, 12),
+  water(), 22);
+bits.material.vertexShader =
+  bits.material.vertexShader.replaceAll(
+  &#x27;modelMatrix&#x27;, &#x27;instanceMatrix&#x27;);
+bits.frustumCulled = false;
+scene.add(bits);
+const O = new THREE.Object3D();
+const throws = Array.from({ length: 22 },
+  (_, i) =&gt; ({ a: i * 2.4 + Math.random(),
+    v: .5 + 1.1 * Math.random(),
+    u: 1.3 + 2.1 * Math.random(),
+    s: .022 + .05 * Math.random() }));
+function splash(t, y, size) {
+  throws.forEach((b, i) =&gt; {
+    const q = t &amp;&amp; t + .02;
+    const Y = y + b.u * size * q - 7 * q * q;
+    O.position.set(cos(b.a) * b.v * size * q,
+      Y, sin(b.a) * b.v * size * q);
+    O.scale.setScalar(t &gt; 0 &amp;&amp; Y &gt; y - .02 ?
+      b.s * size : 0);
+    O.updateMatrix();
+    bits.setMatrixAt(i, O.matrix); });
+  bits.instanceMatrix.needsUpdate = true;
+}
+
+// ---- rain, drawn for the eye -------------
+const DROPS = 420;
+const thin = new THREE.InstancedMesh(
+  new THREE.PlaneGeometry(.014, .85),
+  new THREE.MeshBasicMaterial({
+    color: &#x27;#eaf6ff&#x27;, transparent: true,
+    opacity: 0, depthWrite: false }), DROPS);
+thin.frustumCulled = false;
+scene.add(thin);
+const falls = Array.from({ length: DROPS },
+  () =&gt; [Math.random() * 14 - 7,
+    Math.random() * 14, 9 - Math.random() *
+    19, .8 + .4 * Math.random()]);
+function pour(f, k) {
+  thin.visible = k &gt; 0;
+  thin.material.opacity = .42 * k;
+  falls.forEach(([x, y, z, s], i) =&gt; {
+    const up = (y - f * s * .62) % 14;
+    O.position.set(x, (up + 14) % 14 - 3.2,
+      z);
+    O.rotation.set(0, 0, 0);
+    O.scale.setScalar(1);
+    O.updateMatrix();
+    thin.setMatrixAt(i, O.matrix); });
+  thin.instanceMatrix.needsUpdate = true;
+}
+
+// ---- the words ---------------------------
+const over = new THREE.Scene();
+const TALL = H * 1080 / W;
+const lens = new THREE.OrthographicCamera(
+  0, 1080, 0, -TALL, -1, 1);
+const board = (w, h, draw) =&gt; {
+  const c = document.createElement(&#x27;canvas&#x27;);
+  c.width = w; c.height = h;
+  draw(c.getContext(&#x27;2d&#x27;), w, h);
+  const t = new THREE.CanvasTexture(c);
+  const o = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, h),
+    new THREE.MeshBasicMaterial({ map: t,
+      transparent: true, depthTest: false }));
+  o.place = (x, y, s = 1) =&gt; {
+    o.position.set(x, -y, 0);
+    o.scale.setScalar(max(s, 1e-4));
+    o.visible = s &gt; .01; };
+  o.again = (d) =&gt; { d(c.getContext(&#x27;2d&#x27;), w,
+    h); t.needsUpdate = true; };
+  over.add(o); return o; };
+const NAVY = &#x27;#14284d&#x27;;
+const text = (size, ...rows) =&gt; board(1080,
+  rows.length * size * 1.16 + 40, (c) =&gt; {
+  c.textAlign = &#x27;center&#x27;; c.fillStyle = NAVY;
+  c.font = `800 ${size}px Inter, sans-serif`;
+  rows.forEach((r, i) =&gt; c.fillText(r, 540,
+    size + i * size * 1.16)); });
+const first = text(112, &#x27;one drop.&#x27;);
+const more = text(92, &#x27;then it rained&#x27;,
+  &#x27;a little more.&#x27;);
+const same = text(112, &#x27;same spot.&#x27;);
+const plip = board(1080, 330, (c) =&gt; {
+  c.textAlign = &#x27;center&#x27;;
+  c.font = &#x27;900 250px Inter, sans-serif&#x27;;
+  c.lineJoin = &#x27;round&#x27;;
+  c.lineWidth = 34; c.strokeStyle = NAVY;
+  c.strokeText(&#x27;plip.&#x27;, 540, 225);
+  c.fillStyle = &#x27;#ffffff&#x27;;
+  c.fillText(&#x27;plip.&#x27;, 540, 225); });
+// the line that runs, read from rain itself
+const LINE = String(rain).split(&#x27;\n&#x27;)[1]
+  .trim();
+const CW = 900, CH = 190;
+const mono = (c, px) =&gt; { c.font =
+  `700 ${px}px &quot;JetBrains Mono&quot;, monospace`;};
+const card = board(CW, CH, () =&gt; {});
+const drawCard = (n) =&gt; card.again((c) =&gt; {
+  c.clearRect(0, 0, CW, CH);
+  c.fillStyle = &#x27;#14131c&#x27;;
+  c.beginPath();
+  c.roundRect(0, 0, CW, CH, 34); c.fill();
+  mono(c, 37.5);
+  let x = 36;
+  for (const w of LINE.match(
+    /while|[a-zA-Z]+|\d+|\s+|./g)) {
+    c.fillStyle = w === &#x27;while&#x27; ? &#x27;#c792ea&#x27; :
+      /\d/.test(w) ? &#x27;#f78c6c&#x27; :
+      w === &#x27;wearDown&#x27; ? &#x27;#82aaff&#x27; :
+      &#x27;#d7dae2&#x27;;
+    c.fillText(w, x, 74);
+    x += c.measureText(w).width; }
+  mono(c, 46);
+  c.fillStyle = &#x27;#ffd479&#x27;;
+  c.fillText(`storm ${n}`, 36, 146); });
+const pop = (f, a) =&gt; { // a small bounce
+  const t = (f - a) / 9;
+  return t &lt;= 0 ? 0 : t &gt;= 1.6 ? 1 :
+    1 - .4 * exp(-5 * t) * cos(t * 7); };
+
+// ---- every frame -------------------------
+export function frame(f) {
+  const s = f &lt; POUR ? 0 : round(STORMS *
+    clamp((f - POUR) / (DRY - 7 - POUR)) **
+    1.25);
+  const floorY = load(s);
+  U.t.value = f / 30;
+  U.wet.value = part(f, TOK - 1, TOK + 3);
+  U.grey.value = part(f, POUR - 6, POUR + 14)
+    * (1 - part(f, DRY - 10, DRY + 10));
+
+  // look at the same spot, from further up
+  const k = part(f, POUR - 4, DRY + 6);
+  const slow = (f - DRY) * .0016;
+  eye.position.set(mix(.4, 2.3, k),
+    mix(3.1, 6.4, k), mix(9.2, 15.8, k) -
+    max(0, slow) * 3);
+  eye.rotation.set(-mix(.205, .355, k),
+    atan2(eye.position.x, eye.position.z), 0,
+    &#x27;YXZ&#x27;);
+  eye.updateMatrixWorld();
+
+  // the drop falls, then hits
+  const again = f &gt;= FALL - 6;
+  let y, hit = again ? PLIP : TOK;
+  if (again) { const a = clamp((f - FALL) /
+    (PLIP - FALL));
+    y = mix(2.7, floorY, mix(a, a * a, .75));
+  } else { const a = (f + 4) / (TOK + 4);
+    y = mix(2.75, 0, a * a); }
+  const on = f &lt;= hit;
+  const r = BIG * (again ? 1.45 *
+    pop(f, FALL - 6) : 1);
+  one.visible = on;
+  one.position.set(0, y + r, 0);
+  one.scale.set(r, r, r);
+  U.drop.value.set(0, y + r, 0, on ? r : 0);
+  U.foam.value = f &gt; PLIP ? .4 : 0;
+  U.ring.value = f &gt; PLIP ? (f - PLIP) / 30 :
+    -1;
+  splash(on ? 0 : (f - hit) / 30, floorY,
+    again ? 2.3 : 1.1);
+  pour(f, part(f, POUR - 4, POUR + 8) *
+    (1 - part(f, DRY - 8, DRY + 4)));
+
+  first.place(540, 345, f &lt; POUR - 1 ? 1 : 0);
+  more.place(540, 335, f &lt; DRY + 4 ?
+    pop(f, POUR) : 0);
+  same.place(540, 345, f &lt; PLIP ?
+    pop(f, AGAIN) : 0);
+  plip.place(540, 880, pop(f, PLIP));
+  const c = f &lt; DRY + 7 ? pop(f, POUR + 13) :
+    0;
+  if (c) drawCard(s);
+  card.place(500, TALL * .77, c);
+
+  gl.autoClear = false;
+  gl.clear();
+  gl.render(scene, eye);
+  gl.clearDepth();
+  gl.render(over, lens);
+  return { storm: s };
+}
+</textarea>
+<script>
+const SABLON = "<!DOCTYPE html><html><head><meta charset=\"utf-8\">\n<style>html,body{margin:0;height:100%;background:#0b0a10;overflow:hidden}canvas{display:block}\n#h{position:fixed;left:8px;bottom:8px;color:#ff8a8a;font:12px monospace;white-space:pre-wrap}\n#b{position:fixed;inset:0;display:grid;place-items:center;color:#8a90a2;font:15px system-ui,sans-serif}<\/style>\n<style>@font-face{font-family:Inter;font-weight:100 900;src:url('https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5/files/inter-latin-wght-normal.woff2')}<\/style>\n<style>@font-face{font-family:Inter;font-weight:100 900;src:url('https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5/files/inter-latin-ext-wght-normal.woff2');unicode-range:U+0100-02BA,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20C0,U+2C60-2C7F,U+A720-A7FF}<\/style>\n<style>@font-face{font-family:'JetBrains Mono';font-weight:100 800;src:url('https://cdn.jsdelivr.net/npm/@fontsource-variable/jetbrains-mono@5/files/jetbrains-mono-latin-wght-normal.woff2')}<\/style>\n<script type=\"importmap\">{\"imports\": {\"three\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js\", \"three/addons/\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/\", \"post/\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/postprocessing/\"}}<\/script>\n<script>(function(){let s=60>>>0;Math.random=function(){s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);\nt=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}})();<\/script>\n<script type=\"module\">\ntry {\n  const kod = parent.document.getElementById('k').value;\n  if (kod.includes('px Inter')) await Promise.race([document.fonts.load('900 100px Inter', kod), new Promise((r) => setTimeout(r, 3000))]).catch(() => 0);\n  await Promise.race([document.fonts.load('700 42px \"JetBrains Mono\"'), new Promise((r) => setTimeout(r, 3000))]).catch(() => 0);\n  const m = await import(URL.createObjectURL(new Blob([kod], {type: 'text/javascript'})));\n  let f = 0, t0 = null;                       // 30 kare/sn: reelle ayn\u0131 h\u0131z\n  const adim = (t) => {\n    if (t0 === null) t0 = t;\n    let n = 0;                                // yava\u015f telefonda yeti\u015fmeye \u00e7al\u0131\u015f\u0131p donmas\u0131n: yava\u015f ama ak\u0131c\u0131\n    while (f < m.FRAMES && f <= (t - t0) * 0.03 && n++ < 2) { m.frame(f); f++; }\n    if (f <= (t - t0) * 0.03) t0 = t - f / 0.03;\n    if (f < m.FRAMES) requestAnimationFrame(adim);\n    document.getElementById('b')?.remove();   // ilk kare \u00e7izildi (a\u011f\u0131r sahne telefonda saniyelerce kurulur)\n  };\n  requestAnimationFrame(adim);\n  // kod sayfas\u0131n\u0131n s\u00fcrg\u00fcleri (reel.json `surgu`): program\u0131n d\u0131\u015fa a\u00e7t\u0131\u011f\u0131 i\u015flevi \u00e7a\u011f\u0131r\u0131r, son kareyi yeniden \u00e7izer\n  addEventListener('message', (e) => {\n    const d = e.data;\n    if (!d || typeof m[d.islev] !== 'function') return;\n    m[d.islev](...d.args);\n    if (f >= m.FRAMES) m.frame(m.FRAMES - 1);\n  });\n} catch (e) { document.getElementById('b')?.remove();\n  document.body.insertAdjacentHTML('beforeend', '<div id=h><\/div>'); h.textContent = String(e); }\n<\/script><\/head><body><div id=\"b\">building the scene\u2026<\/div><\/body><\/html>", ILK = "// in60lines\n// One drop does nothing to a rock.\n// So let it rain a little more.\nconst rock = {};\nlet storm = 0;\n\nconst rain = () => {\n  while (storm < 700) rock.wearDown();\n};\n\nimport * as THREE from 'three';\n\nconst { sin, cos, sqrt, exp, abs, min, max,\n  round, floor, ceil, atan2, PI } = Math;\nconst clamp = (x, a = 0, b = 1) =>\n  min(b, max(a, x));\nconst mix = (a, b, k) => a + (b - a) * k;\nconst ease = (x) => { x = clamp(x);\n  return x * x * (3 - 2 * x); };\nconst part = (f, a, b) =>\n  ease((f - a) / (b - a));\n\n// When things happen, in frames\nexport const FRAMES = 207; // 6.9 s\nconst TOK = 11, POUR = 28, DRY = 129;\nconst AGAIN = 138, FALL = 144, PLIP = 178;\n\n// ---- the rock: a grid of heights ---------\nconst NX = 144, NZ = 312, D = .11;\nconst BACK = 21.5; // rows behind the spot\nconst N = NX * NZ;\nconst DEEP = 3.3; // rock above the sea\nconst h = new Float32Array(N);\nconst px = (i) => (i % NX - NX / 2) * D;\nconst pz = (i) => floor(i / NX) * D - BACK;\nconst cell = (x, z) =>\n  round((z + BACK) / D) * NX +\n  round(x / D + NX / 2);\n// a faint, winding dip: the first water has\n// to go somewhere. It crosses the spot.\nconst bend = (z) => 1.15 * sin(z * .33) *\n  (1 - .35 * exp(-z * z / 30)) +\n  .35 * sin(z * .81) * min(1, z * z / 9);\nfor (let i = 0; i < N; i++) {\n  const a = px(i) - bend(pz(i));\n  h[i] = .03 * Math.random() -\n    .012 * pz(i) - .05 * exp(-a * a * 2.2);\n}\n// layers: 1 is hard stone, 0 is soft stone\nconst layer = (y) => {\n  const s = sin(y * 6.6 + 1.1) * .62 +\n    sin(y * 15.1) * .38;\n  return clamp(.5 + s * 1.9); };\n\nconst SOFT = Float32Array.from(\n  { length: 999 }, (_, k) =>\n    layer(k * .01 - 8));\nconst hard = (y) => SOFT[(y + 8) * 100 | 0];\n\n// ---- where the water goes ----------------\nconst NEAR = [-1, 1, -NX, NX, -NX - 1,\n  -NX + 1, NX - 1, NX + 1];\nconst FAR = NEAR.map((_, k) =>\n  k < 4 ? D : D * Math.SQRT2);\nconst to = new Int32Array(N); // next cell\nconst run = new Float32Array(N);\nconst order = new Int32Array(N);\nconst flow = new Float32Array(N);\nconst full = new Float32Array(N);\nconst seen = new Uint8Array(N);\nconst heap = new Int32Array(N + 1);\nconst SEA = cell(bend(NZ * D - BACK - D),\n  (NZ - 1) * D - BACK);\nconst SPRING = cell(bend(-BACK), -BACK);\nlet count = 0, course = [];\nconst river = [];\nfunction add(i) { // lowest cell on top\n  let k = ++count;\n  while (k > 1) { const p = k >> 1;\n    if (full[heap[p]] <= full[i]) break;\n    heap[k] = heap[p]; k = p; }\n  heap[k] = i; }\nfunction take() {\n  const top = heap[1], i = heap[count--];\n  let k = 1;\n  while (k * 2 <= count) {\n    let c = k * 2;\n    if (c < count && full[heap[c + 1]] <\n      full[heap[c]]) c++;\n    if (full[heap[c]] >= full[i]) break;\n    heap[k] = heap[c]; k = c; }\n  heap[k] = i; return top; }\nfunction findRivers() {\n  // climb from the sea, lowest cell first:\n  // every cell learns where its water goes\n  seen.fill(0); count = 0;\n  full[SEA] = h[SEA]; seen[SEA] = 1;\n  to[SEA] = SEA; add(SEA);\n  let n = 0;\n  while (count) {\n    const i = take(); order[n++] = i;\n    const x = i % NX;\n    for (let k = 0; k < 8; k++) {\n      const j = i + NEAR[k];\n      if (j < 0 || j >= N || seen[j] ||\n        abs(j % NX - x) > 1) continue;\n      seen[j] = 1; to[j] = i; run[j] = FAR[k];\n      full[j] = max(h[j], full[i] + 1e-5);\n      add(j); } }\n  // then let it all run down. Most of it is\n  // the river, coming in from upstream\n  flow.fill(1); flow[SPRING] = 26000;\n  while (--n > 0)\n    flow[to[order[n]]] += flow[order[n]];\n  // a river is heavy: it rounds its corners\n  river.length = 0;\n  for (let i = SPRING; i !== SEA; i = to[i])\n    river.push(i);\n  const R = river.length;\n  course = river.map((i, n) => {\n    let x = 0, z = 0, w = 0;\n    for (let k = -9; k <= 9; k++) {\n      const j = river[clamp(n + k, 0, R - 1)];\n      const a = 10 - abs(k); w += a;\n      x += (j % NX) * a;\n      z += floor(j / NX) * a; }\n    return [x / w, z / w]; });\n}\n// every cell under the river, as the crow\n// sees it: call back with its distance\nfunction along(reach, go) {\n  course.forEach(([x, z], n) => {\n    const i = river[n];\n    for (let b = ceil(z - reach); b <= z +\n      reach; b++) for (let a = ceil(x -\n      reach); a <= x + reach; a++) {\n      const q = (a - x) ** 2 + (b - z) ** 2;\n      if (q <= reach * reach && b >= 0 &&\n        b < NZ && a > 0 && a < NX - 1)\n        go(b * NX + a, i, q); } });\n}\n\n// ---- one storm ---------------------------\nconst STEEP = .8;\nconst WIDE = 4.2; // half a river, in cells\nrock.wearDown = () => {\n  if (storm++ % 4 === 0) findRivers();\n  h[SEA] = max(-DEEP, h[SEA] - .03);\n  for (let n = 1; n < N; n++) {\n    // more water, steeper: cuts faster\n    const i = order[n], low = h[to[i]];\n    if (h[i] <= low) continue;\n    const cut = (.0011 - .0008 * hard(h[i]))\n      * sqrt(max(0, flow[i] - 70)) / run[i];\n    h[i] = (h[i] + cut * low) / (1 + cut);\n  }\n  // the river wears down its whole bed\n  along(WIDE + 1.6, (j, i, q) => {\n    const bed = h[i] + .004 * q + .9 *\n      max(0, sqrt(q) - WIDE);\n    if (h[j] > bed) h[j] -= .16 *\n      (h[j] - bed); });\n  // too steep? the wall comes down\n  for (let i = NX + 1; i < N - NX - 1; i++) {\n    const y = h[i];\n    let top = 99;\n    for (let k = 0; k < 8; k++)\n      top = min(top, h[i + NEAR[k]] +\n        STEEP * FAR[k]);\n    if (y <= top) continue; // not that steep\n    top = 99;\n    const s = STEEP + 5 * hard(y);\n    for (let k = 0; k < 8; k++)\n      top = min(top, h[i + NEAR[k]] +\n        s * FAR[k]);\n    if (y > top) h[i] -= .3 * (y - top);\n  }\n  h.copyWithin(0, NX, NX * 2);\n  if (storm % EVERY === 0) keep();\n};\n\n// ---- keep a picture every few storms -----\nconst EVERY = 7, film = [];\nconst half = THREE.DataUtils.toHalfFloat;\nconst lake = new Float32Array(N);\nconst soft = new Float32Array(N);\nfunction keep() {\n  lake.fill(-9);\n  const deep = .085 * min(1, storm / 50);\n  if (storm) along(WIDE + 2.5, (j, i, q) => {\n    lake[j] = max(lake[j], h[i] + deep -\n      .002 * q); });\n  for (let i = 0; i < N; i++) { // smooth\n    let s = 0, w = 0;\n    if (lake[i] > -9) for (const k of NEAR)\n      if (lake[i + k] > -9) {\n        s += lake[i + k]; w++; }\n    soft[i] = w ? s / w : h[i] - .25; }\n  const p = new Float32Array(N * 2);\n  for (let i = 0; i < N; i++) {\n    let s = h[i] * 4; // round off the grid\n    if (i > NX && i < N - NX - 1)\n      for (let k = 0; k < 8; k++)\n        s += h[i + NEAR[k]] * (k < 4 ? 2 : 1);\n    else s *= 4;\n    p[i * 2] = s / 16;\n    p[i * 2 + 1] = soft[i]; }\n  film.push(p);\n}\nkeep();\nrain();\nconst STORMS = storm;\n\nconst map = new THREE.DataTexture(\n  new Uint16Array(N * 2), NX, NZ,\n  THREE.RGFormat, THREE.HalfFloatType);\nmap.minFilter = map.magFilter =\n  THREE.LinearFilter;\nfunction load(s) { // the rock after s storms\n  const t = min(s / EVERY, film.length - 1);\n  const a = film[floor(t)], k = t - floor(t);\n  const b = film[min(floor(t) + 1,\n    film.length - 1)];\n  const m = map.image.data;\n  for (let i = 0; i < N * 2; i++)\n    m[i] = half(a[i] + (b[i] - a[i]) * k);\n  map.needsUpdate = true;\n  const c = cell(0, 0);\n  const at = (j) => a[j] + (b[j] - a[j]) * k;\n  return max(at(c * 2), at(c * 2 + 1));\n}\n\n// ---- the picture -------------------------\nconst W = innerWidth, H = innerHeight;\nconst gl = new THREE.WebGLRenderer({\n  antialias: true });\ngl.setSize(W, H);\ngl.outputColorSpace =\n  THREE.LinearSRGBColorSpace;\ndocument.body.appendChild(gl.domElement);\nconst scene = new THREE.Scene();\nconst eye = new THREE.PerspectiveCamera(60,\n  W / H, .1, 400);\n\nconst U = { map: { value: map },\n  sun: { value: new THREE.Vector3(-.62, .62,\n    .30).normalize() },\n  drop: { value: new THREE.Vector4() },\n  wet: { value: 0 }, ring: { value: -1 },\n  t: { value: 0 }, grey: { value: 0 },\n  foam: { value: 0 } };\nconst COMMON = `\nuniform sampler2D map; uniform vec3 sun;\nuniform vec4 drop;\nuniform float wet, ring, t, grey, foam;\nconst vec2 GRID = vec2(${NX}., ${NZ}.);\nconst float D = ${D}, BACK = ${BACK};\nfloat hash(vec3 p) {\n  p = fract(p * .3183099 + .1); p *= 17.;\n  return fract(p.x * p.y * p.z *\n    (p.x + p.y + p.z)); }\nfloat noise(vec3 x) {\n  vec3 i = floor(x), f = fract(x);\n  f = f * f * (3. - 2. * f);\n  return mix(mix(mix(hash(i),\n    hash(i + vec3(1, 0, 0)), f.x),\n    mix(hash(i + vec3(0, 1, 0)),\n    hash(i + vec3(1, 1, 0)), f.x), f.y),\n    mix(mix(hash(i + vec3(0, 0, 1)),\n    hash(i + vec3(1, 0, 1)), f.x),\n    mix(hash(i + vec3(0, 1, 1)),\n    hash(i + vec3(1, 1, 1)), f.x), f.y),\n    f.z); }\nfloat fbm(vec3 p) { float s = 0., a = .5;\n  for (int i = 0; i < 4; i++) {\n    s += a * noise(p); p = p * 2.03 + 7.1;\n    a *= .5; }\n  return s; }\nvec2 uvOf(vec2 p) {\n  return vec2(p.x / D + GRID.x * .5 + .5,\n    (p.y + BACK) / D + .5) / GRID; }\nfloat inside(vec2 p) {\n  vec2 a = abs(p);\n  vec2 b = GRID * D * .5;\n  return smoothstep(.8, 2.4, b.x - a.x); }\nfloat bend(float z) {\n  return 1.15 * sin(z * .33) + .35 *\n    sin(z * .81); }\nvec2 on(vec2 p) { // it winds on, far away\n  if (p.y < -BACK) p.x -= (bend(p.y) -\n    bend(-BACK)) * 1.4 * min(1.,\n    (-BACK - p.y) / 9.);\n  return p; }\nvec2 quick(vec2 p) { // height, water level\n  p = on(p);\n  float k = inside(p);\n  vec2 r = texture2D(map, uvOf(p)).rg;\n  return mix(vec2(0., -.3), r, k); }\nvec2 ground(vec2 p) { // the same, smoother\n  p = on(p);\n  vec2 q = uvOf(p) * GRID - .5;\n  vec2 i = floor(q), f = q - i;\n  vec2 f2 = f * f, f3 = f2 * f;\n  vec2 w0 = (1. - f) * (1. - f) * (1. - f)\n    / 6., w1 = (4. - 6. * f2 + 3. * f3) / 6.,\n    w3 = f3 / 6., w2 = 1. - w0 - w1 - w3;\n  vec2 g0 = w0 + w1, g1 = w2 + w3;\n  vec2 a = (i - .5 + w1 / g0) / GRID;\n  vec2 b = (i + 1.5 + w3 / g1) / GRID;\n  vec2 r = mix(mix(texture2D(map, b).rg,\n    texture2D(map, vec2(a.x, b.y)).rg, g0.x),\n    mix(texture2D(map, vec2(b.x, a.y)).rg,\n    texture2D(map, a).rg, g0.x), g0.y);\n  return mix(vec2(0., -.3), r, inside(p)); }\nvec3 sky(vec3 d) {\n  float y = max(d.y, 0.);\n  vec3 c = mix(vec3(.80, .92, .98),\n    vec3(.36, .67, .93), smoothstep(0., .62,\n    y));\n  float n = fbm(vec3(d.xz / (y + .16) * 1.1 +\n    vec2(t * .05, 0.), 3.));\n  c = mix(c, vec3(1.), .55 * smoothstep(.50,\n    .72, n) * smoothstep(.02, .16, y));\n  return mix(c, vec3(.70, .78, .85),\n    grey * .55); }\n`;\nconst paint = (vertexShader, fragmentShader,\n  more = {}) => new THREE.ShaderMaterial({\n  uniforms: U, vertexShader: COMMON +\n    vertexShader, fragmentShader: COMMON +\n    fragmentShader, ...more });\n\nconst land = new THREE.Mesh(\n  new THREE.BufferGeometry(), paint(`\nvarying vec3 P;\nvoid main() { P = position;\n  vec2 g = ground(P.xz);\n  P.y = max(g.x, g.y);\n  gl_Position = projectionMatrix *\n    viewMatrix * vec4(P, 1.); }`, `\nvarying vec3 P;\nfloat layer(float y) {\n  float s = sin(y * 6.6 + 1.1) * .62 +\n    sin(y * 15.1) * .38;\n  return clamp(.5 + s * 1.9, 0., 1.); }\nvec3 stone(vec3 p) { // colour by depth\n  float w = p.y + .05 * (fbm(p * 1.3) - .5);\n  float k = layer(w);\n  vec3 c = mix(vec3(.80, .36, .20),\n    vec3(.96, .68, .42), k);\n  c = mix(c, vec3(.62, .22, .17),\n    .75 * smoothstep(-1.2, -3.1, w) *\n    (1. - .5 * k));\n  float fine = noise(vec3(p.xz * .6,\n    w * 26.));\n  c *= .86 + .26 * fine;\n  float big = fbm(p * .55 + 4.);\n  vec3 top = mix(vec3(.86, .56, .38),\n    vec3(.97, .74, .53), smoothstep(.3, .62,\n    big)) * (.92 + .10 * noise(p * 34.));\n  // thin, old cracks: flat stone, not sand\n  vec2 u = p.xz * .42 + .35 * vec2(fbm(p),\n    fbm(p + 9.));\n  float d1 = 9., d2 = 9.;\n  for (int i = -1; i < 2; i++)\n    for (int j = -1; j < 2; j++) {\n    vec2 o = floor(u) + vec2(i, j);\n    vec2 a = o + .15 + .7 * vec2(hash(vec3(o,\n      1.)), hash(vec3(o, 5.))) - u;\n    float q = length(a);\n    if (q < d1) { d2 = d1; d1 = q; }\n    else d2 = min(d2, q); }\n  float far = length(p - cameraPosition);\n  top *= 1. - .42 * (1. - smoothstep(0.,\n    .012 + .0022 * far, d2 - d1)) *\n    exp(-far * .05);\n  return mix(c, top, smoothstep(-.22, -.02,\n    p.y)); }\nvoid main() {\n  vec3 v = normalize(P - cameraPosition);\n  float far = length(P - cameraPosition);\n  const float e = .06;\n  vec2 g = ground(P.xz);\n  float gx = ground(P.xz + vec2(e, 0.)).x -\n    ground(P.xz - vec2(e, 0.)).x;\n  float gz = ground(P.xz + vec2(0., e)).x -\n    ground(P.xz - vec2(0., e)).x;\n  vec3 n = normalize(vec3(-gx, 2. * e, -gz));\n  float wall = 1. - n.y;\n  // small roughness the grid can't hold\n  vec3 q = P * vec3(7., 15., 7.);\n  float b0 = fbm(q);\n  vec3 bump = vec3(fbm(q + vec3(.35, 0., 0.)),\n    fbm(q + vec3(0., .35, 0.)),\n    fbm(q + vec3(0., 0., .35))) - b0;\n  n = normalize(n - bump * (.5 + 2.2 * wall) *\n    exp(-far * .03));\n  // the sun, and what stands in its way\n  float lit = 1.;\n  for (int i = 1; i < 34; i++) {\n    float s = float(i) * float(i) * .0065;\n    vec3 a = P + sun * (s + .05);\n    if (a.y > .25) break;\n    lit = min(lit, 1. - smoothstep(0., .05 +\n      s * .06, quick(a.xz).x - a.y)); }\n  vec3 od = drop.xyz - P;\n  // the drop's shadow, right below it\n  float shade = step(0., od.y) * (1. -\n    smoothstep(drop.w * .5, drop.w * 1.1 +\n    od.y * .03, length(od.xz)));\n  float open = 0.;\n  for (int i = 0; i < 12; i++) {\n    float a = float(i) * 2.39996;\n    float r = .12 + .11 * float(i);\n    float up = quick(P.xz + r * vec2(cos(a),\n      sin(a))).x - P.y;\n    open += clamp(up / r, 0., 1.6); }\n  open = exp(-open / 12. * 1.5);\n  vec3 c = stone(vec3(P.x, g.x, P.z));\n  float dist = length(P.xz);\n  float ragged = dist + .12 *\n    (fbm(vec3(P.xz * 6., 1.)) - .5);\n  float mark = wet * (1. - smoothstep(.5,\n    .58, ragged)) * step(-.4, P.y);\n  c *= mix(vec3(1.), vec3(.50, .44, .46),\n    mark);\n  float damp = smoothstep(.16, .0, g.x - g.y);\n  c *= (1. - .35 * damp) *\n    (1. - .45 * shade);\n  float day = max(dot(n, sun), 0.) * lit *\n    (1. - .45 * grey);\n  vec3 light = vec3(1.18, 1.05, .86) * day +\n    open * (vec3(.36, .47, .62) * (.62 + .38 *\n    n.y) + vec3(.30, .15, .08) * wall);\n  c *= light;\n  // water\n  float deep = g.y - g.x;\n  float w = smoothstep(.0, .03, deep);\n  if (w > 0.) {\n    vec3 r1 = vec3(P.x * 5., P.z * 2.2 -\n      t * 2.4, t * .5);\n    float a = noise(r1), b = noise(r1 * 2.3);\n    vec3 m = normalize(vec3((a - .5) * .22 +\n      (b - .5) * .16, 1., (noise(r1 + 9.) -\n      .5) * .3));\n    float rr = dist - ring * 1.5;\n    if (ring >= 0.) m.xz += normalize(P.xz +\n      1e-4) * sin(rr * 26.) * exp(-rr * rr *\n      14.) * exp(-ring * 1.6) * 1.2;\n    m = normalize(m);\n    vec3 r = reflect(v, m);\n    float fr = .10 + .90 * pow(1. - max(\n      dot(-v, m), 0.), 4.);\n    vec3 body = mix(vec3(.10, .52, .70),\n      vec3(.03, .30, .58), smoothstep(.02,\n      .09, deep)) * (.55 + .6 * lit * open);\n    vec3 s = mix(body, sky(r) * (.55 + .45 *\n      open), fr * .7);\n    s += vec3(1.) * smoothstep(.62, .75, a *\n      .6 + b * .4) * .16;\n    s += lit * pow(max(dot(r, sun), 0.),\n      90.) * vec3(1., .95, .8) * .8;\n    float crest = exp(-rr * rr * 260.) + .6 *\n      exp(-(rr + .3) * (rr + .3) * 260.);\n    if (ring >= 0. && dist < 2.4) s = mix(s,\n      vec3(.93, .98, 1.), crest *\n      exp(-ring * 1.5) * .85);\n    c = mix(c, s * (1. - .55 * shade), w); }\n  float haze = 1. - exp(-max(far - 15., 0.) *\n    .042);\n  c = mix(c, sky(vec3(v.x, 0., v.z)), haze);\n  gl_FragColor = vec4(pow(clamp(c, 0., 1.),\n    vec3(.90)), 1.); }`));\n{ // a sheet with small squares near us\n  const nx = 420, xs = [], zs = [];\n  for (let i = 0; i <= nx; i++) {\n    const a = i / nx * 2 - 1;\n    xs.push(a * 7.5 + (abs(a) > .96 ?\n      Math.sign(a) * (abs(a) - .96) * 2400 :\n      0)); }\n  for (let z = 13; z > -22; z -= .05 +\n    max(0, 2 - z) * .0035) zs.push(z);\n  for (let z = -22; z > -60; z -= .3)\n    zs.push(z);\n  zs.push(-80, -140, -300);\n  const v = [], q = [], m = nx + 1;\n  zs.forEach((z, r) => xs.forEach((x, i) => {\n    v.push(x, 0, z);\n    if (r && i) { const k = r * m + i;\n      q.push(k, k - m, k - 1, k - 1, k - m,\n        k - m - 1); } }));\n  land.geometry.setAttribute('position',\n    new THREE.Float32BufferAttribute(v, 3));\n  land.geometry.setIndex(q);\n  land.material.side = THREE.DoubleSide;\n}\nland.frustumCulled = false;\nscene.add(land);\n\nconst air = new THREE.Mesh(\n  new THREE.PlaneGeometry(2, 2), paint(`\nvarying vec3 V;\nvoid main() {\n  vec4 p = inverse(projectionMatrix) *\n    vec4(position.xy, 1., 1.);\n  V = (inverse(viewMatrix) *\n    vec4(p.xyz, 0.)).xyz;\n  gl_Position = vec4(position.xy, 1., 1.); }`,\n`varying vec3 V; void main() {\n  gl_FragColor = vec4(sky(normalize(V)),\n    1.); }`, { depthWrite: false }));\nair.renderOrder = -1;\nair.frustumCulled = false;\nscene.add(air);\n\n// ---- a drop, and its splash --------------\nconst outline = [];\nfor (let i = 0; i <= 40; i++) {\n  const a = i / 40 * PI; // round, one tip\n  outline.push(new THREE.Vector2(1.36 *\n    sin(a) * max(0, cos(a / 2)) ** 1.3,\n    .45 - 1.45 * cos(a))); }\nconst water = () => paint(`\nvarying vec3 Q, M, L;\nvoid main() { L = position;\n  vec4 p = modelMatrix * vec4(position, 1.);\n  Q = p.xyz; M = normalize(mat3(modelMatrix) *\n    normal);\n  gl_Position = projectionMatrix * viewMatrix\n    * p; }`, `\nvarying vec3 Q, M, L;\nvoid main() {\n  vec3 v = normalize(Q - cameraPosition);\n  vec3 m = normalize(M);\n  float edge = 1. - max(dot(-v, m), 0.);\n  vec3 c = mix(vec3(.16, .60, .92),\n    vec3(.02, .22, .58), pow(edge, 1.6));\n  // light gathers on the side away from it\n  c += vec3(.35, .55, .55) * pow(max(dot(m,\n    normalize(vec3(.45, -.6, .55))), 0.), 3.);\n  vec3 r = reflect(v, m);\n  c = mix(c, sky(r), .12 + .3 * pow(edge,\n    4.));\n  c += .85 * smoothstep(.935, .965, dot(m,\n    normalize(vec3(-.5, .45, .74))));\n  c = mix(c, vec3(.92, .98, 1.), foam);\n  gl_FragColor = vec4(clamp(c, 0., 1.), 1.);\n}`);\nconst BIG = .36; // so you can see it\nconst one = new THREE.Mesh(\n  new THREE.LatheGeometry(outline, 48),\n  water());\nscene.add(one);\nconst bits = new THREE.InstancedMesh(\n  new THREE.SphereGeometry(1, 16, 12),\n  water(), 22);\nbits.material.vertexShader =\n  bits.material.vertexShader.replaceAll(\n  'modelMatrix', 'instanceMatrix');\nbits.frustumCulled = false;\nscene.add(bits);\nconst O = new THREE.Object3D();\nconst throws = Array.from({ length: 22 },\n  (_, i) => ({ a: i * 2.4 + Math.random(),\n    v: .5 + 1.1 * Math.random(),\n    u: 1.3 + 2.1 * Math.random(),\n    s: .022 + .05 * Math.random() }));\nfunction splash(t, y, size) {\n  throws.forEach((b, i) => {\n    const q = t && t + .02;\n    const Y = y + b.u * size * q - 7 * q * q;\n    O.position.set(cos(b.a) * b.v * size * q,\n      Y, sin(b.a) * b.v * size * q);\n    O.scale.setScalar(t > 0 && Y > y - .02 ?\n      b.s * size : 0);\n    O.updateMatrix();\n    bits.setMatrixAt(i, O.matrix); });\n  bits.instanceMatrix.needsUpdate = true;\n}\n\n// ---- rain, drawn for the eye -------------\nconst DROPS = 420;\nconst thin = new THREE.InstancedMesh(\n  new THREE.PlaneGeometry(.014, .85),\n  new THREE.MeshBasicMaterial({\n    color: '#eaf6ff', transparent: true,\n    opacity: 0, depthWrite: false }), DROPS);\nthin.frustumCulled = false;\nscene.add(thin);\nconst falls = Array.from({ length: DROPS },\n  () => [Math.random() * 14 - 7,\n    Math.random() * 14, 9 - Math.random() *\n    19, .8 + .4 * Math.random()]);\nfunction pour(f, k) {\n  thin.visible = k > 0;\n  thin.material.opacity = .42 * k;\n  falls.forEach(([x, y, z, s], i) => {\n    const up = (y - f * s * .62) % 14;\n    O.position.set(x, (up + 14) % 14 - 3.2,\n      z);\n    O.rotation.set(0, 0, 0);\n    O.scale.setScalar(1);\n    O.updateMatrix();\n    thin.setMatrixAt(i, O.matrix); });\n  thin.instanceMatrix.needsUpdate = true;\n}\n\n// ---- the words ---------------------------\nconst over = new THREE.Scene();\nconst TALL = H * 1080 / W;\nconst lens = new THREE.OrthographicCamera(\n  0, 1080, 0, -TALL, -1, 1);\nconst board = (w, h, draw) => {\n  const c = document.createElement('canvas');\n  c.width = w; c.height = h;\n  draw(c.getContext('2d'), w, h);\n  const t = new THREE.CanvasTexture(c);\n  const o = new THREE.Mesh(\n    new THREE.PlaneGeometry(w, h),\n    new THREE.MeshBasicMaterial({ map: t,\n      transparent: true, depthTest: false }));\n  o.place = (x, y, s = 1) => {\n    o.position.set(x, -y, 0);\n    o.scale.setScalar(max(s, 1e-4));\n    o.visible = s > .01; };\n  o.again = (d) => { d(c.getContext('2d'), w,\n    h); t.needsUpdate = true; };\n  over.add(o); return o; };\nconst NAVY = '#14284d';\nconst text = (size, ...rows) => board(1080,\n  rows.length * size * 1.16 + 40, (c) => {\n  c.textAlign = 'center'; c.fillStyle = NAVY;\n  c.font = `800 ${size}px Inter, sans-serif`;\n  rows.forEach((r, i) => c.fillText(r, 540,\n    size + i * size * 1.16)); });\nconst first = text(112, 'one drop.');\nconst more = text(92, 'then it rained',\n  'a little more.');\nconst same = text(112, 'same spot.');\nconst plip = board(1080, 330, (c) => {\n  c.textAlign = 'center';\n  c.font = '900 250px Inter, sans-serif';\n  c.lineJoin = 'round';\n  c.lineWidth = 34; c.strokeStyle = NAVY;\n  c.strokeText('plip.', 540, 225);\n  c.fillStyle = '#ffffff';\n  c.fillText('plip.', 540, 225); });\n// the line that runs, read from rain itself\nconst LINE = String(rain).split('\\n')[1]\n  .trim();\nconst CW = 900, CH = 190;\nconst mono = (c, px) => { c.font =\n  `700 ${px}px \"JetBrains Mono\", monospace`;};\nconst card = board(CW, CH, () => {});\nconst drawCard = (n) => card.again((c) => {\n  c.clearRect(0, 0, CW, CH);\n  c.fillStyle = '#14131c';\n  c.beginPath();\n  c.roundRect(0, 0, CW, CH, 34); c.fill();\n  mono(c, 37.5);\n  let x = 36;\n  for (const w of LINE.match(\n    /while|[a-zA-Z]+|\\d+|\\s+|./g)) {\n    c.fillStyle = w === 'while' ? '#c792ea' :\n      /\\d/.test(w) ? '#f78c6c' :\n      w === 'wearDown' ? '#82aaff' :\n      '#d7dae2';\n    c.fillText(w, x, 74);\n    x += c.measureText(w).width; }\n  mono(c, 46);\n  c.fillStyle = '#ffd479';\n  c.fillText(`storm ${n}`, 36, 146); });\nconst pop = (f, a) => { // a small bounce\n  const t = (f - a) / 9;\n  return t <= 0 ? 0 : t >= 1.6 ? 1 :\n    1 - .4 * exp(-5 * t) * cos(t * 7); };\n\n// ---- every frame -------------------------\nexport function frame(f) {\n  const s = f < POUR ? 0 : round(STORMS *\n    clamp((f - POUR) / (DRY - 7 - POUR)) **\n    1.25);\n  const floorY = load(s);\n  U.t.value = f / 30;\n  U.wet.value = part(f, TOK - 1, TOK + 3);\n  U.grey.value = part(f, POUR - 6, POUR + 14)\n    * (1 - part(f, DRY - 10, DRY + 10));\n\n  // look at the same spot, from further up\n  const k = part(f, POUR - 4, DRY + 6);\n  const slow = (f - DRY) * .0016;\n  eye.position.set(mix(.4, 2.3, k),\n    mix(3.1, 6.4, k), mix(9.2, 15.8, k) -\n    max(0, slow) * 3);\n  eye.rotation.set(-mix(.205, .355, k),\n    atan2(eye.position.x, eye.position.z), 0,\n    'YXZ');\n  eye.updateMatrixWorld();\n\n  // the drop falls, then hits\n  const again = f >= FALL - 6;\n  let y, hit = again ? PLIP : TOK;\n  if (again) { const a = clamp((f - FALL) /\n    (PLIP - FALL));\n    y = mix(2.7, floorY, mix(a, a * a, .75));\n  } else { const a = (f + 4) / (TOK + 4);\n    y = mix(2.75, 0, a * a); }\n  const on = f <= hit;\n  const r = BIG * (again ? 1.45 *\n    pop(f, FALL - 6) : 1);\n  one.visible = on;\n  one.position.set(0, y + r, 0);\n  one.scale.set(r, r, r);\n  U.drop.value.set(0, y + r, 0, on ? r : 0);\n  U.foam.value = f > PLIP ? .4 : 0;\n  U.ring.value = f > PLIP ? (f - PLIP) / 30 :\n    -1;\n  splash(on ? 0 : (f - hit) / 30, floorY,\n    again ? 2.3 : 1.1);\n  pour(f, part(f, POUR - 4, POUR + 8) *\n    (1 - part(f, DRY - 8, DRY + 4)));\n\n  first.place(540, 345, f < POUR - 1 ? 1 : 0);\n  more.place(540, 335, f < DRY + 4 ?\n    pop(f, POUR) : 0);\n  same.place(540, 345, f < PLIP ?\n    pop(f, AGAIN) : 0);\n  plip.place(540, 880, pop(f, PLIP));\n  const c = f < DRY + 7 ? pop(f, POUR + 13) :\n    0;\n  if (c) drawCard(s);\n  card.place(500, TALL * .77, c);\n\n  gl.autoClear = false;\n  gl.clear();\n  gl.render(scene, eye);\n  gl.clearDepth();\n  gl.render(over, lens);\n  return { storm: s };\n}\n";
+let n = 0;
+function calistir() { document.getElementById('v').srcdoc = SABLON + '<!-- ' + (n++) + ' -->'; }
+function geri() { document.getElementById('k').value = ILK; calistir(); }
+calistir();
+</script>
+<p class="alt">License: 0BSD (use it for anything). Keeping the first line is a kind request, not a condition.
+More: <a href="../">all programs</a>.</p>
+</body></html>

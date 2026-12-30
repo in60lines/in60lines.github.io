@@ -21,7 +21,7 @@ const part = (f, a, b) =>
 
 export const FRAMES = 345; // 11.5 s
 const NIGHTS = 365;
-const TURN = 180; // the first one turns
+const TURN = 72; // the first one turns
 let lit = 0, facing = 0;
 
 // one flame, handed on 364 times
@@ -54,6 +54,7 @@ const EYE = 11; // height of the camera at end
 const TILT = .13; // it looks up a little
 const BACK = 3.35; // from camera to first one
 const WIDE = .345, TALL = .364;
+const WAVE = 300; // frames per unit of view
 const L = [{ x: 0, z: 0, top: EYE - .37,
   at: -7, away: -PI, turn: TURN, face: 0,
   seed: .3 }];
@@ -104,12 +105,14 @@ order.forEach((l, i) => {
   l.away = -PI + (random() < .5 ? -1 : 1) *
     (.75 + .5 * random());
   l.face = Math.atan2(-l.x, BACK - l.z);
-  l.turn = TURN + 52 + 12 * random() +
-    (BACK - l.z) * .3;
+  // then the wish spreads across the sky,
+  // from the first lantern outward
+  l.turn = TURN + 42 + 12 * random() +
+    hypot(l.u, l.v + TILT) * WAVE;
 });
 const last = max(...L.map((l) => l.at));
 for (const l of L) if (l.at > 20) l.at = 20 +
-  (l.at - 20) * 92 / (last - 20);
+  (l.at - 20) * 76 / (last - 20);
 
 // ---- handwriting ----
 // every letter is one or two pen strokes:
@@ -620,14 +623,14 @@ fx.addPass(new OutputPass());
 // with the first lantern
 function look(f) {
   const l = L[0];
-  const up = part(f, 104, 172);
-  const down = part(f, 40, 92) * (1 - up);
+  const up = part(f, 78, 140);
+  const down = part(f, 32, 74) * (1 - up);
   // slope of the view: the snow, then the sky
   const s = .055 - .40 * down +
     (TILT - .055) * up;
-  const d = BACK + .55 * part(f, 40, 100) -
-    .55 * part(f, 150, 232) + .25 *
-    part(f, 236, 300);
+  const d = BACK + .55 * part(f, 32, 78) -
+    .55 * part(f, 78, 128) + .25 *
+    part(f, 128, 325);
   const y = l.y + .5 - d * (s - .09);
   camera.position.set(0, y, d);
   camera.lookAt(0, y + s * d, 0);
@@ -641,7 +644,7 @@ export function frame(f) {
     const go = min(1, l.y);
     const s = l.seed * 60 + f / 30;
     if (!i) l.spin -= 1.15 * (1 -
-      part(f, 45, 150));
+      part(f, 15, 112));
     place.set([l.x + .10 * go * sin(s * .7),
       l.y + .04 * go * sin(s), l.z], 3 * i);
     state.set([l.spin + .10 * go * sin(s *

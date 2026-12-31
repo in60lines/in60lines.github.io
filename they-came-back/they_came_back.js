@@ -1,5 +1,5 @@
 // in60lines
-// Winter. Every leaf is on the ground.
+// One gust, and every leaf is gone.
 // Then one of them remembers it can fly.
 import * as THREE from 'three';
 
@@ -22,7 +22,8 @@ const C = (h) => new THREE.Color(h);
 
 // When things happen, in frames
 export const FRAMES = 294; // 9.8 s
-const FIRST = 9; // the first one goes up
+const GUST = 8; // they all leave
+const FIRST = 22; // the first one goes up
 const WAKE = 74; // the others see it
 const TURN = 118; // and turn for home
 const LATE = 210; // there is always one
@@ -141,6 +142,7 @@ for (let i = 0; i < LEAVES; i++) {
       rnd() - .5) : V3(-.2, .5, 1)),
     seat: s.p.addScaledVector(s.out,
       size * .62),
+    fly: V3(), roll: lie.clone(),
     q: lie.clone(), up: 1e9, turn: 1e9,
     down: 1e9, beat: rnd() * TAU,
     seed: [.043, .02][i] ?? rnd(),
@@ -149,7 +151,7 @@ for (let i = 0; i < LEAVES; i++) {
 // it comes home first, then their neighbours
 { const [one, last, ...rest] = leaves;
   one.up = FIRST; // up, look, and go
-  one.turn = FIRST + 9;
+  one.turn = FIRST + 6;
   last.up = last.turn = LATE;
   rest.sort((a, b) =>
     a.seat.distanceTo(one.seat) -
@@ -215,7 +217,8 @@ function goHome(me) {
     A.y += 5 * (h - p.y) - 2.2 * v.y;
   } else { // home, softly
     D.subVectors(me.seat, p);
-    const k = 6 + 26 * t * t;
+    const k = me.i ? 6 + 26 * t * t :
+      7 + 60 * t * t; // in a hurry
     const calm = clamp(1 - t * .8, .1);
     A.multiplyScalar(calm);
     A.addScaledVector(D, k);
@@ -233,6 +236,27 @@ function goHome(me) {
   if (p.y < .15) { p.y = .15;
     v.y = abs(v.y); }
 }
+
+// ---- how they left ------------------------
+// from its twig to where it lies, tumbling
+const TIP = new THREE.Quaternion();
+function leave(l, f) {
+  const { seed, lap } = l;
+  const u = clamp((f - GUST - 4 * lap) /
+    (8 + 3 * seed));
+  const s = u * u * (2.2 - 1.2 * u);
+  const wave = sin(u * PI);
+  l.fly.lerpVectors(l.seat, l.p, s);
+  l.fly.y += wave * (.2 + .9 * seed);
+  l.fly.x += wave * (lap - .5) * 1.6;
+  // still on the tree: a shiver
+  const w = u ? 0 : .05 + .012 * f;
+  TIP.setFromAxisAngle(A.set(seed - .5,
+    lap - .5, .4).normalize(), u ? TAU *
+    ease(u) : w * sin(f * .8 + seed * 9));
+  l.roll.copy(l.sit).slerp(l.lie, ease(u))
+    .multiply(TIP);
+  return u < 1; }
 
 // ---- film it: where, which way, what -----
 const KEEP = 12;
@@ -289,6 +313,11 @@ for (let f = 0; f <= FRAMES; f++) {
     (l.old ??= V3()).copy(l.v);
     l.beat += (l.i > 1 ? .50 : .54) + .1 *
       l.seed; // about 2.6 beats a second
+    if (l.i && leave(l, f)) { // still falling
+      const { fly: p, roll: q } = l;
+      row.set([p.x, p.y, p.z, q.x, q.y, q.z,
+        q.w, 0, 0, 0, 0, fold], l.i * KEEP);
+      continue; }
     row.set([l.p.x, l.p.y, l.p.z, l.q.x,
       l.q.y, l.q.z, l.q.w, bird, l.beat,
       power, green, fold], l.i * KEEP);
@@ -335,7 +364,8 @@ const dome = new THREE.HemisphereLight();
 scene.add(sun, sun.target, dome);
 scene.fog = new THREE.Fog('#9aa8b8', 8, 40);
 // one number changes the season
-const YEAR = { spring: { value: 0 } };
+const YEAR = { spring: { value: 0 },
+  crown: { value: 1 } };
 const NOISE = `
   float h2(vec2 p) { p = fract(p * vec2(
     .1031, .1130)); p += dot(p, p.yx + 33.3);
@@ -480,13 +510,14 @@ const skin = new THREE.MeshStandardMaterial({
 skin.onBeforeCompile = (s) => {
   bend(s, true);
   s.uniforms.spring = YEAR.spring;
+  s.uniforms.crown = YEAR.crown;
   s.uniforms.fresh = { value: NEW };
   s.fragmentShader = s.fragmentShader
     .replace('#include <common>',
       '#include <common>\n' + NOISE + `
     varying vec3 at; varying vec4 st;
     varying float seed, deep;
-    uniform float spring;
+    uniform float spring, crown;
     uniform vec3 fresh[3];
     vec3 paint() {
       float a = fract(seed * 7.13);
@@ -501,6 +532,9 @@ skin.onBeforeCompile = (s) => {
       young *= mix(vec3(.26, .36, .34),
         vec3(1.04), smoothstep(.30, 1.02,
         deep));
+      old *= mix(vec3(1.), mix(vec3(.42, .32,
+        .36), vec3(1.10), smoothstep(.35,
+        1.02, deep)), crown);
       float s = abs(at.x), leaf = 1. - st.x;
       vec3 c;
       if (at.z < .5) {
@@ -940,6 +974,7 @@ function season(f) {
   const i = floor(k);
   mild = mix(count[i], count[i + 1], k - i) /
     LEAVES;
+  YEAR.crown.value = f < WAKE ? 1 : 0;
   const s = YEAR.spring.value = ease(mild);
   sun.color.lerpColors(COLD[0], WARM[0], s);
   sun.intensity = mix(1.35, 3.6, s);
@@ -991,7 +1026,7 @@ const open = (f) => .5 + .4 *
   part(f, WAKE, WAKE + 6) *
   (1 - part(f, 104, 116));
 const shots = (f) => f < 5 ? 1 :
-  f < 40 ? 6 : f < WAKE ? 2 : f < 112 ? 7 :
+  f < 54 ? 6 : f < WAKE ? 2 : f < 112 ? 7 :
   f < 226 ? 3 : 2;
 export function frame(f) {
   // a phone draws fewer of them

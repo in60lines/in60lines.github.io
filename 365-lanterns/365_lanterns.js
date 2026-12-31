@@ -19,9 +19,11 @@ const ease = (x) => { x = min(1,
 const part = (f, a, b) =>
   ease((f - a) / (b - a));
 
-export const FRAMES = 345; // 11.5 s
+export const FRAMES = 240; // 8 s
 const NIGHTS = 365;
 const TURN = 72; // the first one turns
+const GO = 100, ALL = 142; // the rest: up,
+// then around
 let lit = 0, facing = 0;
 
 // one flame, handed on 364 times
@@ -30,17 +32,17 @@ function light(l, f) {
   if (l.at <= f) lit++;
 }
 
-// hot air is light: up they go
-function rise(l, f) {
-  const a = max(0, f - l.at - 38) / 30;
-  l.y = l.top * (1 - exp(-.24 * a * a));
-}
-
 // now look at the other side
 function turn(l, f) {
-  const k = part(f, l.turn, l.turn + 46);
-  l.spin = l.face + l.away * (1 - k);
-  if (k > .9) facing++;
+  l.k = part(f, l.turn, l.turn + l.slow);
+  l.spin = l.face + l.away * (1 - l.k);
+  if (l.k > .9) facing++;
+}
+
+// hot air is light: up they go
+function rise(l, f) {
+  const a = max(0, f - l.go) / 30;
+  l.y = l.top * (1 - exp(-l.pull * a * a));
 }
 
 // my wish for all 365 nights
@@ -54,10 +56,10 @@ const EYE = 11; // height of the camera at end
 const TILT = .13; // it looks up a little
 const BACK = 3.35; // from camera to first one
 const WIDE = .345, TALL = .364;
-const WAVE = 300; // frames per unit of view
+const WAVE = 60; // frames per unit of view
 const L = [{ x: 0, z: 0, top: EYE - .37,
   at: -7, away: -PI, turn: TURN, face: 0,
-  seed: .3 }];
+  slow: 46, go: 31, pull: .24, seed: .3 }];
 const free = (x, z, u, v, d) => {
   const r = .72 / d;
   if (abs(u) < .17 + r && v > -.36 - r &&
@@ -105,9 +107,13 @@ order.forEach((l, i) => {
   l.away = -PI + (random() < .5 ? -1 : 1) *
     (.75 + .5 * random());
   l.face = Math.atan2(-l.x, BACK - l.z);
-  // then the wish spreads across the sky,
+  // they leave together, near ones first
+  l.go = GO + 5 * l.seed + .3 * (BACK - l.z);
+  l.pull = .9;
+  // then the wish runs across the sky,
   // from the first lantern outward
-  l.turn = TURN + 42 + 12 * random() +
+  l.slow = 22;
+  l.turn = ALL + 5 * random() +
     hypot(l.u, l.v + TILT) * WAVE;
 });
 const last = max(...L.map((l) => l.at));
@@ -629,8 +635,8 @@ function look(f) {
   const s = .055 - .40 * down +
     (TILT - .055) * up;
   const d = BACK + .55 * part(f, 32, 78) -
-    .55 * part(f, 78, 128) + .25 *
-    part(f, 128, 325);
+    .55 * part(f, 78, 128) + .45 *
+    part(f, 128, 260);
   const y = l.y + .5 - d * (s - .09);
   camera.position.set(0, y, d);
   camera.lookAt(0, y + s * d, 0);
@@ -648,7 +654,8 @@ export function frame(f) {
     place.set([l.x + .10 * go * sin(s * .7),
       l.y + .04 * go * sin(s), l.z], 3 * i);
     state.set([l.spin + .10 * go * sin(s *
-      .9) * (i ? 1 : .5), l.on, l.seed, .045 *
+      .9) * (i ? 1 : .5), l.on * (1 + (i ?
+      .6 * sin(PI * l.k) : 0)), l.seed, .045 *
       go * sin(s * 1.1)], 4 * i);
   });
   for (const a of [POS, ST, IP, IS])
@@ -660,5 +667,9 @@ export function frame(f) {
   gl.render(ground, none);
   gl.setRenderTarget(null);
   fx.render();
-  return { lit, facing };
+  const all = f >= ALL;
+  const done = all ? facing : lit;
+  return { lit, facing, done,
+    sign: `${done} / 365 ` + (all ?
+      `say “${WISH}”` : 'nights lit') };
 }

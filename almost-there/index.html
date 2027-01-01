@@ -1,0 +1,1211 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>almost. there. · in60lines</title>
+<style>
+body{background:#0b0a10;color:#d7dae2;font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:24px}
+h1{font-size:22px;margin:0 0 4px} .alt{color:#8a90a2;margin:0 0 18px}
+iframe{width:100%;max-width:400px;aspect-ratio:4/7.11;border:0;border-radius:10px;display:block;background:#0b0a10}
+textarea{width:100%;box-sizing:border-box;min-height:60vh;background:#14131c;color:#d7dae2;border:0;border-radius:8px;
+padding:16px;font:14px/1.45 "JetBrains Mono",Consolas,monospace;tab-size:2}
+button{background:#ffc45c;color:#0b0a10;border:0;border-radius:6px;padding:8px 16px;font-weight:600;cursor:pointer;
+margin:12px 8px 12px 0}
+code{color:#c3e88d} a{color:#82aaff}
+</style></head><body>
+<h1>almost. there.</h1>
+<p class="alt">1179 lines of JavaScript (three.js) · <code>almost_there.js</code> · running live below</p>
+<iframe id="v" title="the program, running"></iframe>
+<p><button onclick="calistir()">▶ Run</button><button onclick="geri()">Reset code</button>
+<button onclick="navigator.clipboard.writeText(document.getElementById('k').value);this.textContent='Copied'">Copy code</button></p>
+<p><b>Change TURN = 137.5 to 137.3 and press Run: it never opens.</b></p>
+<p class="alt">This is the exact program from the reel. Change a number (try the ones in CAPITALS), press Run, and it
+redraws in your browser. Same seed, so the first run is the reel's picture.</p>
+<textarea id="k" spellcheck="false">// in60lines
+// One number decides where every seed goes.
+const TURN = 137.5; // from seed to seed
+const SEEDS = 800;
+const PETALS = &#x27;#ffd21c&#x27;;
+const LETTERS = 60; // a row of sky. 0: off
+
+import * as THREE from &#x27;three&#x27;;
+
+const { sin, cos, sqrt, exp, abs, min, max,
+  round, floor, hypot, PI } = Math;
+const TAU = PI * 2, RAD = PI / 180;
+const clamp = (x, a = 0, b = 1) =&gt;
+  min(b, max(a, x));
+const mix = (a, b, k) =&gt; a + (b - a) * k;
+const ease = (x) =&gt; { x = clamp(x);
+  return x * x * (3 - 2 * x); };
+const part = (f, a, b) =&gt;
+  ease((f - a) / (b - a));
+const V3 = (x = 0, y = 0, z = 0) =&gt;
+  new THREE.Vector3(x, y, z);
+const C = (h) =&gt; new THREE.Color(h);
+const rnd = Math.random;
+// arrives, goes a little too far, settles
+const spring = (t, w = 6.5, d = 4.2) =&gt;
+  t &lt;= 0 ? 0 : 1 - exp(-d * t) * cos(w * t);
+
+// ---- when things happen, in frames -------
+export const FRAMES = 230; // 7.7 s
+const ALMOST = 137.1; // so close
+const CLICK = [7, 27, 47, 77];
+const TRY = 60; // opens, and falls back
+const FITS = 87; // no gaps left
+const BLOOM = 108; // petal after petal
+const DAY = [116, 158];
+const LIFT = 158; // looks up, at you
+const ALL = 168; // and then they all do
+
+// the dial: four small clicks
+const dial = (f) =&gt; ALMOST + (TURN -
+  ALMOST) / 4 * CLICK.reduce((s, c) =&gt;
+  s + part(f, c, c + 11), 0);
+
+// one gap left: it tries anyway
+const hope = (f) =&gt; part(f, TRY, TRY + 9) *
+  (1 - part(f, TRY + 10, TRY + 21));
+
+// ---- the seeds ---------------------------
+// every seed: turn a bit, step out a bit
+const REACH = .95;
+function sow(turn, list = []) {
+  const still = (TURN - turn) * SEEDS / 2;
+  for (let n = 0; n &lt; SEEDS; n++) {
+    const a = (n * turn + still) * RAD;
+    const r = REACH * sqrt((n + .5) / SEEDS);
+    list[n] = [r * cos(a), r * sin(a), r]; }
+  return list; }
+// how much of the flower has no seed on it
+const DOTS = Array.from({ length: 2600 },
+  (_, i) =&gt; { const a = i * 2.39996;
+    const r = REACH * sqrt(.03 + .9 * i /
+      2600);
+    return [r * cos(a), r * sin(a)]; });
+function empty(turn) {
+  const near = 1.15 * REACH / sqrt(SEEDS);
+  const box = new Map();
+  const key = (x, y) =&gt; floor(x / near) * 99
+    + floor(y / near);
+  for (const p of sow(turn)) {
+    const k = key(p[0], p[1]);
+    box.has(k) ? box.get(k).push(p) :
+      box.set(k, [p]); }
+  let bare = 0;
+  for (const [x, y] of DOTS) {
+    let hit = false;
+    for (let i = -1; i &lt; 2 &amp;&amp; !hit; i++)
+      for (let j = -1; j &lt; 2 &amp;&amp; !hit; j++)
+        hit = (box.get(key(x + i * near, y +
+          j * near)) || []).some((p) =&gt;
+          hypot(p[0] - x, p[1] - y) &lt; near);
+    if (!hit) bare++; }
+  return bare / DOTS.length; }
+// it only blooms when they all fit
+const FULL = empty(TURN) &lt; .005 ? 1 : 0;
+
+// ---- shapes ------------------------------
+// a sheet: at(u, v) = [x, y, z, (u, v)]
+function sheet(nu, nv, at) {
+  const g = new THREE.BufferGeometry();
+  const p = [], t = [], q = [];
+  const w = nu + 1;
+  for (let j = 0; j &lt;= nv; j++)
+    for (let i = 0; i &lt;= nu; i++) {
+      const a = at(i / nu, j / nv);
+      p.push(a[0], a[1], a[2]);
+      t.push(a[3] ?? i / nu, a[4] ?? j / nv);
+      if (i &lt; nu &amp;&amp; j &lt; nv) {
+        const k = j * w + i;
+        q.push(k, k + 1, k + w, k + 1,
+          k + w + 1, k + w); } }
+  g.setIndex(q);
+  const f = (a, n) =&gt;
+    new THREE.Float32BufferAttribute(a, n);
+  g.setAttribute(&#x27;position&#x27;, f(p, 3));
+  g.setAttribute(&#x27;uv&#x27;, f(t, 2));
+  g.computeVertexNormals();
+  return g; }
+// many shapes as one, each in its colour
+function join(list) {
+  const p = [], n = [], t = [], c = [],
+    q = [];
+  for (const [g, ink] of list) {
+    const k = p.length / 3, a = g.attributes;
+    const m = a.position.count;
+    for (let i = 0; i &lt; m; i++) {
+      p.push(a.position.getX(i),
+        a.position.getY(i),
+        a.position.getZ(i));
+      n.push(a.normal.getX(i),
+        a.normal.getY(i), a.normal.getZ(i));
+      t.push(a.uv.getX(i), a.uv.getY(i));
+      const h = typeof ink === &#x27;function&#x27; ?
+        ink(a.uv.getX(i), a.uv.getY(i)) :
+        ink || C(&#x27;#ffffff&#x27;);
+      c.push(h.r, h.g, h.b); }
+    for (const i of g.index.array)
+      q.push(i + k); }
+  const g = new THREE.BufferGeometry();
+  const f = (a, m) =&gt;
+    new THREE.Float32BufferAttribute(a, m);
+  g.setAttribute(&#x27;position&#x27;, f(p, 3));
+  g.setAttribute(&#x27;normal&#x27;, f(n, 3));
+  g.setAttribute(&#x27;uv&#x27;, f(t, 2));
+  g.setAttribute(&#x27;color&#x27;, f(c, 3));
+  g.setIndex(q); return g; }
+function paint(w, h, draw, color = true) {
+  const c = document.createElement(&#x27;canvas&#x27;);
+  c.width = w; c.height = h;
+  draw(c.getContext(&#x27;2d&#x27;), w, h);
+  const t = new THREE.CanvasTexture(c);
+  if (color)
+    t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t; }
+// ---- the thread it is woven from ---------
+// the words of the functions that grow it
+const CODE = [sow, face, petals, ray, stalk,
+  leaves, field, shine, look, nod, empty,
+  words, frame].join(&#x27; &#x27;)
+  .replace(/\s+/g, &#x27; &#x27;)
+  .replace(/ ?([^\w ]) ?/g, &#x27;$1&#x27;);
+let read = 0; // where the needle is
+const next = () =&gt; CODE[read++ % CODE.length];
+const MONO = &#x27;&quot;JetBrains Mono&quot;, monospace&#x27;;
+// weaves rows of code into what is drawn
+function knit(c, x, y, w, h, rows, cols, dark,
+  upside) {
+  if (!LETTERS) return;
+  const o = document.createElement(&#x27;canvas&#x27;);
+  o.width = w; o.height = h;
+  const k = o.getContext(&#x27;2d&#x27;);
+  k.fillStyle = dark; k.fillRect(0, 0, w, h);
+  if (upside) { k.translate(w, h);
+    k.rotate(PI); }
+  const a = w / cols, b = h / rows;
+  k.fillStyle = &#x27;#ffffff&#x27;;
+  k.textAlign = &#x27;center&#x27;;
+  k.font = `700 ${b * .95}px ${MONO}`;
+  for (let j = 0; j &lt; rows; j++)
+    for (let i = 0; i &lt; cols; i++)
+      k.fillText(next(), (i + .5) * a, (j +
+        .77) * b, a * 1.05);
+  c.globalCompositeOperation = &#x27;multiply&#x27;;
+  c.drawImage(o, x, y);
+  c.globalCompositeOperation = &#x27;source-over&#x27;;
+}
+// three.js rolls the dice for every new
+// thing: the letters bring their own dice
+const quiet = (make) =&gt; {
+  const dice = Math.random; let d = .1;
+  Math.random = () =&gt; (d += .618034) % 1;
+  const o = make(); Math.random = dice;
+  return o; };
+const stuff = (color, more = {}) =&gt;
+  new THREE.MeshStandardMaterial({ color,
+    roughness: .7, side: THREE.DoubleSide,
+    ...more });
+// light comes through a petal, or a leaf
+const thin = (m, tint, k) =&gt; {
+  m.onBeforeCompile = (s) =&gt; {
+    s.fragmentShader = s.fragmentShader
+      .replace(&#x27;#include &lt;lights_fragment_&#x27; +
+      &#x27;end&gt;&#x27;, `#include &lt;lights_fragment_end&gt;
+      reflectedLight.directDiffuse += ${k} *
+        diffuseColor.rgb * vec3(${tint}) *
+        directionalLights[0].color * max(0.,
+        dot(-normal,
+        directionalLights[0].direction));`);
+  }; return m; };
+
+// ---- the stage ---------------------------
+const W = innerWidth, H = innerHeight;
+const BIG = W &gt; 700;
+const LOOKS = BIG ? 12 : 2; // per frame
+const gl = new THREE.WebGLRenderer(
+  { preserveDrawingBuffer: true });
+// small letters need a phone&#x27;s every pixel
+const FINE = LETTERS ? min(2,
+  devicePixelRatio) : 1;
+gl.setPixelRatio(FINE);
+gl.setSize(W, H);
+gl.shadowMap.enabled = true;
+gl.shadowMap.type = THREE.PCFShadowMap;
+document.body.append(gl.domElement);
+const near = new THREE.Scene(); // sharp
+const wide = new THREE.Scene(); // the field
+const add = (geo, mat, to, x = 0, y = 0,
+  z = 0) =&gt; {
+  const o = new THREE.Mesh(geo, mat);
+  o.position.set(x, y, z);
+  o.castShadow = o.receiveShadow = true;
+  o.frustumCulled = false;
+  to.add(o); return o; };
+const many = (geo, mat, n, to) =&gt; {
+  const o = new THREE.InstancedMesh(geo,
+    mat, n);
+  o.castShadow = o.receiveShadow = true;
+  o.frustumCulled = false;
+  to.add(o); return o; };
+const O = new THREE.Object3D();
+
+// ---- the face of the flower --------------
+const head = new THREE.Group();
+near.add(head);
+const dome = (r) =&gt; .22 * (1 - r * r) - .12 *
+  exp(-r * r / .05);
+// under the seeds: pale, soft, green
+const skin = paint(512, 512, (c, w, h) =&gt; {
+  c.fillStyle = &#x27;#ffffff&#x27;;
+  c.fillRect(0, 0, w, h);
+  for (let i = 0; i &lt; 9000; i++) {
+    const g = floor(170 + rnd() * 85);
+    c.fillStyle = `rgba(${g},${g},${g -
+      30},.5)`;
+    c.beginPath(); c.arc(rnd() * w, rnd() *
+      h, 1 + rnd() * 3, 0, TAU); c.fill(); }
+});
+add(sheet(72, 20, (u, v) =&gt; { const r = v *
+  .985; const a = u * TAU;
+  return [r * cos(a), r * sin(a), dome(r) -
+    .015, r * cos(a), r * sin(a)]; }),
+  stuff(&#x27;#dfe39a&#x27;, { map: skin, bumpMap:
+    skin, bumpScale: 2, roughness: .9 }),
+  head);
+// one seed, standing up
+const SEED = join([[sheet(12, 6, (u, v) =&gt; {
+  const a = u * TAU, c = cos(a), s = sin(a);
+  const k = (abs(c) ** 1.5 + abs(s) ** 1.5)
+    ** (-1 / 1.5);
+  const r = sqrt(1 - v ** 2.4) * k;
+  return [r * c * 1.18 + .25 * v * v, r * s,
+    v * 1.75, u, v]; }), (u, v) =&gt;
+  C(&#x27;#ffffff&#x27;).multiplyScalar(.45 + .9 * v *
+    v)]]);
+const seeds = many(SEED, stuff(&#x27;#ffffff&#x27;, {
+  vertexColors: true, roughness: .5 }),
+  SEEDS, head);
+const HUES = [[0, &#x27;#8d9a35&#x27;], [.2,
+  &#x27;#7c7a2a&#x27;], [.36, &#x27;#5a3514&#x27;], [.6,
+  &#x27;#3a1d0d&#x27;], [.85, &#x27;#47230c&#x27;], [1,
+  &#x27;#6b3a10&#x27;]].map(([a, h]) =&gt; [a, C(h)]);
+const hue = (q) =&gt; { let i = 0;
+  while (i &lt; 4 &amp;&amp; q &gt; HUES[i + 1][0]) i++;
+  const [a, x] = HUES[i], [b, y] =
+    HUES[i + 1];
+  return x.clone().lerp(y, clamp((q - a) /
+    (b - a))); };
+const INK = Array.from({ length: SEEDS },
+  (_, n) =&gt; hue(sqrt(n / SEEDS))
+    .multiplyScalar(.85 + rnd() * .3));
+// the tiny flowers that open on the seeds
+const LOBE = (i) =&gt; sheet(4, 5, (u, v) =&gt; {
+  const a = i / 5 * TAU, k = u * 2 - 1;
+  const w = .42 * sin(PI * min(1, v * .92 +
+    .08)) ** .7;
+  const r = .25 + v * .95;
+  return [cos(a) * r - sin(a) * w * k,
+    sin(a) * r + cos(a) * w * k, .9 + .75 *
+    sin(v * 2.1) - v * v * .5 + k * k * .2,
+    u, v]; });
+const FLORET = join([
+  ...[0, 1, 2, 3, 4].map((i) =&gt; [LOBE(i),
+    (u, v) =&gt; C(&#x27;#e27a00&#x27;).lerp(
+      C(&#x27;#ffdc48&#x27;), v)]),
+  [sheet(7, 5, (u, v) =&gt; { const a = u * TAU;
+    const r = .24 * (1 - .3 * v) * (v &gt; .99 ?
+      0 : 1);
+    return [r * cos(a), r * sin(a), .3 + v *
+      2.1, u, v]; }), (u, v) =&gt;
+    C(&#x27;#5a2408&#x27;).lerp(C(&#x27;#ffa21a&#x27;), v &gt; .7 ?
+      1 : 0)]]);
+const FIRST = floor(SEEDS * .30);
+const florets = many(FLORET, thin(stuff(
+  LETTERS ? &#x27;#c8b8a8&#x27; : &#x27;#ffffff&#x27;, {
+  vertexColors: true,
+  roughness: .6 }), &#x27;1.,.7,.2&#x27;, &#x27;.5&#x27;),
+  SEEDS - FIRST, head);
+
+// and every seed carries one letter
+const ABC = [...new Set(CODE)];
+const letters = quiet(() =&gt; {
+  const GLYPHS = paint(ABC.length * 40, 64,
+    (c) =&gt; { c.fillStyle = &#x27;#ffffff&#x27;;
+      c.textAlign = &#x27;center&#x27;;
+      c.font = `700 60px ${MONO}`;
+      ABC.forEach((a, i) =&gt; c.fillText(a, i *
+        40 + 20, 50, 40)); });
+  const TYPE = stuff(&#x27;#ffffff&#x27;, { map: GLYPHS,
+    alphaTest: .5, roughness: .9 });
+  TYPE.onBeforeCompile = (s) =&gt; {
+    s.vertexShader = `attribute float glyph;
+      ${s.vertexShader.replace(
+      &#x27;#include &lt;uv_vertex&gt;&#x27;,
+      `#include &lt;uv_vertex&gt;
+      vMapUv.x = (glyph + uv.x) /
+        ${ABC.length}.;`)}`; };
+  const TILE = new THREE.PlaneGeometry(1.7,
+    2.72);
+  const TEXT = CODE.replace(/ /g, &#x27;&#x27;);
+  TILE.setAttribute(&#x27;glyph&#x27;, new THREE
+    .InstancedBufferAttribute(Float32Array
+    .from({ length: SEEDS }, (_, n) =&gt;
+      ABC.indexOf(TEXT[n % TEXT.length])),
+    1));
+  return many(TILE, TYPE, LETTERS ? SEEDS : 0,
+  head); });
+letters.castShadow = false;
+
+const at = V3(), out = V3(), side = V3(),
+  up = V3(), M = new THREE.Matrix4();
+const SPIN = Array.from({ length: 97 }, () =&gt;
+  new THREE.Matrix4().makeRotationZ(rnd() *
+    TAU));
+const spot = [], tone = C(&#x27;#000&#x27;);
+const GOLD = C(&#x27;#ffb020&#x27;);
+const CREAM = C(&#x27;#ffdca0&#x27;), SUNNY =
+  C(&#x27;#ffd83a&#x27;), Y = V3(0, 1, 0);
+function letter(n, x, y, z, s, w, g) {
+  out.copy(Y).cross(up).normalize();
+  side.copy(up).cross(out);
+  M.makeBasis(out, side, up);
+  M.scale(at.set(s, s, s));
+  M.setPosition(x + up.x * z, y + up.y * z,
+    dome(hypot(x, y)) + up.z * z);
+  letters.setMatrixAt(n, M);
+  tone.copy(INK[n]).lerp(CREAM, .42)
+    .lerp(GOLD, .75 * w)
+    .lerp(SUNNY, clamp(g));
+  letters.setColorAt(n, tone); }
+function face(f) {
+  sow(dial(f), spot);
+  const wave = (f - FITS) / 11;
+  const c = REACH / sqrt(SEEDS);
+  for (let n = 0; n &lt; SEEDS; n++) {
+    const [x, y, r] = spot[n];
+    out.set(x / r, y / r, 0);
+    // stand up straight on the dome
+    const e = .01, sl = (dome(r + e) -
+      dome(r - e)) / (2 * e) * .8;
+    up.set(-sl * x / r, -sl * y / r, 1)
+      .normalize();
+    side.copy(up).cross(out).normalize();
+    out.copy(side).cross(up);
+    // the good news travels outwards
+    const w = FULL * exp(-(((r - wave) /
+      .16) ** 2)) * (wave &gt; -.2 ? 1 : 0);
+    const s = c * (1.02 + .25 * w);
+    M.makeBasis(out, side, up);
+    M.scale(at.set(s, s, s * (1 + .5 * w)));
+    M.setPosition(x, y, dome(r) - .012 +
+      .05 * w);
+    seeds.setMatrixAt(n, M);
+    tone.copy(INK[n]).lerp(GOLD, .75 * w);
+    if (LETTERS) tone.multiplyScalar(.6);
+    seeds.setColorAt(n, tone);
+    if (LETTERS) letter(n, x, y, s * 1.8 +
+      .05 * w, c * (1 + .2 * w), w, 0);
+    if (n &lt; FIRST) continue;
+    const g = FULL * spring((f - FITS - 10 -
+      30 * (1 - r)) / 12, 4, 3.4);
+    const q = c * max(1e-3, g) * mix(.95,
+      1.3, r);
+    M.makeBasis(out, side, up).multiply(
+      SPIN[n % 97]);
+    M.scale(at.set(q, q, q));
+    M.setPosition(x, y, dome(r) + c * .9);
+    florets.setMatrixAt(n - FIRST, M);
+    if (LETTERS &amp;&amp; g &gt; .3) { M.makeBasis(out,
+        side, up);
+      letter(n, x, y, c * 1.1 + q * 1.5, c *
+        1.1, 0, g); } }
+  if (LETTERS) {
+    letters.instanceMatrix.needsUpdate = true;
+    letters.instanceColor.needsUpdate = true;
+  }
+  seeds.instanceMatrix.needsUpdate = true;
+  seeds.instanceColor.needsUpdate = true;
+  florets.instanceMatrix.needsUpdate = true;
+  florets.visible = f &gt; FITS + 4; }
+
+// ---- petals ------------------------------
+const TEXTS = LETTERS ? 14 : 1; // to share
+const VEINS = paint(512, 128 * TEXTS, (c, w,
+  all) =&gt; {
+  const h = 128;
+  const g = c.createLinearGradient(0, 0, w,
+    0);
+  g.addColorStop(0, &#x27;#e08a10&#x27;);
+  g.addColorStop(.22, &#x27;#ffc23c&#x27;);
+  g.addColorStop(.6, &#x27;#fff2b8&#x27;);
+  g.addColorStop(1, &#x27;#ffffff&#x27;);
+  c.fillStyle = g; c.fillRect(0, 0, w, h);
+  for (let i = 0; i &lt; 26; i++) {
+    const y = (i + .5) / 26 * h;
+    c.strokeStyle = i % 2 ?
+      &#x27;rgba(200,120,0,.22)&#x27; :
+      &#x27;rgba(255,255,225,.22)&#x27;;
+    c.lineWidth = 1.5 + rnd() * 2;
+    c.beginPath(); c.moveTo(0, h / 2 + (y -
+      h / 2) * .7);
+    c.quadraticCurveTo(w * .5, y, w, h / 2 +
+      (y - h / 2) * .8);
+    c.stroke(); }
+  // the left ones are read towards the heart
+  const one = LETTERS &amp;&amp; c.getImageData(0, 0,
+    w, h);
+  for (let i = 0; i &lt; TEXTS &amp;&amp; LETTERS; i++) {
+    c.putImageData(one, 0, i * h);
+    knit(c, 0, i * h, w, h, 2, 12, &#x27;#96805a&#x27;,
+      i % 2); } });
+const NU = 16, NV = 6;
+const LEN = (NU + 1) * (NV + 1);
+// [row, angle, length, width, and moods]
+const RAYS = Array.from({ length: 55 },
+  (_, i) =&gt; { const back = i &lt; 34;
+    const k = back ? i : i - 34;
+    const m = back ? 34 : 21;
+    return { back, a: (k + .28 * (rnd() -
+      .5) + (back ? 0 : .37)) / m * TAU,
+      l: (back ? 1.30 : 1.14) * (.90 + .2 *
+        rnd()),
+      w: (back ? .205 : .19) * (.88 + .24 *
+        rnd()),
+      up: rnd(), bend: rnd(), twist: rnd() -
+        .5, late: rnd() }; });
+const rays = add(join(RAYS.map(({ a }, n) =&gt;
+  [sheet(NU, NV, (u, v) =&gt; [0, 0, 0, u,
+    1 - (n * 2 % TEXTS + (cos(a) &lt; 0 ? 1 : 0)
+    % TEXTS + 1 - v) / TEXTS])])),
+  thin(stuff(PETALS, { map: VEINS, bumpMap:
+    VEINS, bumpScale: 1.2, roughness: .55 }),
+  &#x27;1.,.84,.05&#x27;, &#x27;.55&#x27;), head);
+function ray(p, k, f, put) {
+  const wind = .03 * sin(f * .11 + p.a * 3) +
+    .02 * sin(f * .23 + p.late * 9);
+  const t0 = mix(mix(.25, 1.25, p.up),
+    p.back ? .34 : .62, k) + wind;
+  const b = mix(mix(-2.1, .5, p.bend),
+    p.back ? -.62 : -.85, k);
+  const big = min(k, 1.03);
+  const l = p.l * mix(.70, 1, big);
+  const w = p.w * mix(.60, 1, big);
+  // tired petals hang
+  const sag = -cos(p.a) * mix(.45, .03, k) +
+    p.twist * .2;
+  const roll = p.twist * mix(2.4, .5, k);
+  let r = .93, z = p.back ? -.06 : .0;
+  for (let i = 0; i &lt;= NU; i++) {
+    const u = i / NU, t = t0 + b * u;
+    if (i) { r += cos(t) * l / NU;
+      z += sin(t) * l / NU; }
+    const wu = w * sin(PI * (u * .93 + .07)
+      ** .72) ** .75 * (i === NU ? .04 : 1);
+    const s = sag * u * u * l;
+    const ro = roll * u;
+    for (let j = 0; j &lt;= NV; j++) {
+      const v = j / NV * 2 - 1;
+      // a shallow gutter with two folds
+      const h = wu * (.42 * v * v + .10 *
+        cos(v * PI * 2) * (1 - u));
+      const x = v * wu * cos(ro) - h *
+        sin(ro);
+      const n = h * cos(ro) + v * wu *
+        sin(ro);
+      const d = r - sin(t) * n;
+      const y = s + x;
+      put(j * (NU + 1) + i, d * cos(p.a) - y
+        * sin(p.a), d * sin(p.a) + y *
+        cos(p.a), z + cos(t) * n); } } }
+function petals(f) {
+  const q = rays.geometry.attributes
+    .position;
+  RAYS.forEach((p, n) =&gt; {
+    // round the clock, one by one
+    const turn = (4.4 - p.a + TAU) % TAU;
+    const t = (f - BLOOM - 26 * turn / TAU -
+      3 * p.late - (p.back ? 0 : 4)) / 15;
+    const k = max(FULL * spring(t, 5.2, 3.6),
+      .5 * hope(f - 3 * p.late));
+    ray(p, k, f, (i, x, y, z) =&gt;
+      q.setXYZ(n * LEN + i, x, y, z)); });
+  q.needsUpdate = true;
+  rays.geometry.computeVertexNormals();
+  rays.material.color.set(&#x27;#e0ac3c&#x27;).lerp(
+    C(PETALS), FULL * part(f, BLOOM - 4,
+      BLOOM + 34)).multiplyScalar(
+      LETTERS ? 2.2 : 1); }
+
+// ---- the green parts ---------------------
+const fuzz = paint(256, 256, (c, w, h) =&gt; {
+  c.fillStyle = &#x27;#e8e8e8&#x27;;
+  c.fillRect(0, 0, w, h);
+  for (let i = 0; i &lt; 2600; i++) {
+    const g = floor(120 + rnd() * 135);
+    c.strokeStyle = `rgba(${g},${g},${g},.6)`;
+    c.beginPath(); const x = rnd() * w,
+      y = rnd() * h; c.moveTo(x, y);
+    c.lineTo(x + 3 * rnd(), y + 9);
+    c.stroke(); }
+  knit(c, 0, 0, w, h, 3, 10, &#x27;#707070&#x27;); });
+const GREEN = thin(stuff(&#x27;#6d9a3a&#x27;, { map:
+  fuzz, bumpMap: fuzz, bumpScale: 2,
+  roughness: .8 }), &#x27;.8,1.,.3&#x27;, &#x27;.5&#x27;);
+{ const list = [[sheet(48, 10, (u, v) =&gt; {
+    const a = u * TAU, r = 1.02 * cos(v *
+      1.2) ** .8;
+    return [r * cos(a), r * sin(a), -.02 -
+      .52 * sin(v * 1.2), u * 6, v]; })]];
+  for (let i = 0; i &lt; 34; i++) {
+    const p = { back: true, a: i / 34 * TAU +
+      .1 * rnd(), l: .62 + .2 * rnd(), w: .17,
+      up: 0, bend: 0, twist: rnd() - .5,
+      late: rnd() };
+    const g = sheet(NU, NV, () =&gt; [0, 0, 0]);
+    ray(p, 1, 0, (k, x, y, z) =&gt;
+      g.attributes.position.setXYZ(k, x, y,
+        z - .10));
+    g.computeVertexNormals();
+    list.push([g]); }
+  add(join(list), GREEN, head); }
+// the stem is drawn anew every time
+const RINGS = 44, SIDES = 14;
+const RIB = LETTERS ? quiet(() =&gt; thin(stuff(
+  &#x27;#83b946&#x27;, { map: paint(1024, 320,
+  (c, w, h) =&gt; { c.fillStyle = &#x27;#ffffff&#x27;;
+    c.fillRect(0, 0, w, h);
+    knit(c, 0, 0, w, h, 5, 27, &#x27;#808080&#x27;);
+  }) }), &#x27;.8,1.,.3&#x27;, &#x27;.5&#x27;)) : GREEN;
+const stem = add(sheet(SIDES, RINGS,
+  (u, v) =&gt; LETTERS ? [0, 0, 0, v * 5,
+    1 - u] : [0, 0, 0, u * 3, v * 9]), RIB,
+  near);
+const FOOT = [V3(.9, -15, -1.6), V3(.55, -9,
+  -1.5), V3(.25, -4.4, -1.5)];
+let way;
+function stalk() {
+  const z = V3(0, 0, 1).applyQuaternion(
+    head.quaternion);
+  const b = head.position.clone();
+  way = new THREE.CatmullRomCurve3([...FOOT,
+    b.clone().addScaledVector(z, -1.25)
+      .add(V3(0, -.62, 0)),
+    b.clone().addScaledVector(z, -.36)]);
+  const p = stem.geometry.attributes.position;
+  let k = 0;
+  for (let j = 0; j &lt;= RINGS; j++) {
+    const v = j / RINGS, a = way.getPoint(v);
+    const t = way.getTangent(v);
+    const x = V3(0, 0, 1).cross(t);
+    if (x.length() &lt; .1) x.set(1, 0, 0);
+    x.normalize(); const y = x.clone()
+      .cross(t);
+    const r = .17 + .12 * exp(-((1 - v) *
+      14)) + .05 * (1 - v);
+    for (let i = 0; i &lt;= SIDES; i++, k++) {
+      const c = cos(-i / SIDES * TAU) * r;
+      const s = sin(-i / SIDES * TAU) * r;
+      p.setXYZ(k, a.x + x.x * c + y.x * s,
+        a.y + x.y * c + y.y * s,
+        a.z + x.z * c + y.z * s); } }
+  p.needsUpdate = true;
+  stem.geometry.computeVertexNormals(); }
+// big leaves: hearts with a saw edge
+const TWO = LETTERS ? 2 : 1; // left, right
+const NERVES = paint(512 * TWO, 512, (c, all,
+  h) =&gt; { const w = 512;
+  c.fillStyle = &#x27;#d9e2cc&#x27;;
+  c.fillRect(0, 0, w, h);
+  for (let i = 0; i &lt; 5000; i++) {
+    const g = floor(150 + rnd() * 105);
+    c.fillStyle = `rgba(${g - 20},${g},${g -
+      50},.25)`;
+    c.fillRect(rnd() * w, rnd() * h, 6, 6); }
+  c.strokeStyle = &#x27;#f7ffd8&#x27;;
+  const l = (k, ...p) =&gt; { c.lineWidth = k;
+    c.beginPath(); c.moveTo(p[0], p[1]);
+    c.quadraticCurveTo(...p.slice(2));
+    c.stroke(); };
+  l(9, 0, h / 2, w / 2, h / 2, w, h / 2);
+  for (const s of [-1, 1]) for (let i = 0;
+    i &lt; 8; i++) { const x = w * (.02 + i *
+      .115);
+    l(5 - i * .4, x, h / 2, x + w * .10,
+      h / 2 + s * h * .22, x + w * .24,
+      h / 2 + s * h * .5); }
+  c.drawImage(c.canvas, 0, 0, w, h, w, 0, w,
+    h);
+  knit(c, 0, 0, w, h, 13, 26, &#x27;#808080&#x27;);
+  knit(c, w, 0, w, h, 13, 26, &#x27;#808080&#x27;, 1);
+});
+const blade = (half) =&gt; sheet(78, 16,
+  (u, v) =&gt; {
+  const k = v * 2 - 1;
+  const saw = 1 - .10 * (u * 13 % 1);
+  const w = .46 * sin(PI * u ** .55) ** .8 *
+    (u &gt; .99 ? 0 : 1) * (abs(k) &gt; .8 ? saw :
+    1);
+  const x = u + .10 * abs(k) * w - .26 *
+    (abs(k) ** 1.5) * exp(-u * 9);
+  return [x, .34 * u - .62 * u * u + abs(k) *
+    w * .35 + .025 * sin(u * 21 + k * 2) *
+    abs(k), k * w, (u + half) / TWO,
+    LETTERS ? 1 - v : v]; });
+const BLADES = [blade(0),
+  quiet(() =&gt; blade(1))];
+const LEAF = thin(stuff(LETTERS ?
+  &#x27;#72b940&#x27; : &#x27;#5f9a35&#x27;, { map:
+  NERVES, bumpMap: NERVES, bumpScale: 3 }),
+  &#x27;.75,1.,.2&#x27;, &#x27;.7&#x27;);
+// place on the stem, direction, size
+const LEAVES = [[.63, 222, 2.1], [.60, -12,
+  2.6], [.52, 160, 3.0], [.45, 20, 3.1],
+  [.38, 250, 3], [.33, 190, 3.2], [.28, -30,
+  3.2]].map(([p, a, s]) =&gt; ({ p, a: a * RAD,
+  s, o: add(BLADES[cos(a * RAD) &lt; 0 ? 1 : 0],
+  LEAF, near) }));
+function leaves(f) {
+  LEAVES.forEach(({ p, a, s, o }, i) =&gt; {
+    const k = mix(.35, 1, FULL * part(f,
+      BLOOM + 8 + i * 3, BLOOM + 42 + i *
+      3));
+    o.position.copy(way.getPoint(p));
+    o.rotation.set(0, a, 0);
+    o.rotateZ(mix(-.7, .30, k) + .03 *
+      sin(f * .09 + i * 2));
+    o.rotateX(.35 * sin(i * 5) + .04 *
+      sin(f * .13 + i));
+    o.scale.setScalar(s * mix(.8, 1, k)); });
+}
+
+// ---- the field ---------------------------
+const PLANT = (() =&gt; { const l = [];
+  const dark = C(&#x27;#3a1d0b&#x27;), hot =
+    C(&#x27;#ffc414&#x27;), leaf = C(&#x27;#4f8a2c&#x27;);
+  l.push([sheet(12, 3, (u, v) =&gt; {
+    const a = u * TAU; return [v * cos(a),
+      v * sin(a), dome(v), u, v]; }),
+    (u, v) =&gt; v &gt; .7 ? C(&#x27;#a05a10&#x27;) : dark]);
+  l.push([sheet(12, 2, (u, v) =&gt; {
+    const a = -u * TAU, r = 1.1 * (1 - v *
+      .8); return [r * cos(a), r * sin(a),
+      -.03 - .45 * v, u, v]; }), leaf]);
+  for (let i = 0; i &lt; 24; i++) {
+    const a = i / 24 * TAU + rnd() * .1;
+    const n = 1.05 + rnd() * .3;
+    l.push([sheet(2, 3, (u, v) =&gt; {
+      const k = u * 2 - 1, r = .9 + v * n;
+      const w = .20 * sin(PI * min(1, v *
+        .9 + .12)) * k;
+      return [r * cos(a) - w * sin(a), r *
+        sin(a) + w * cos(a), .3 * sin(v * 2)
+        - .1 * (i % 2), u, v]; }), (u, v) =&gt;
+      hot.clone().lerp(C(&#x27;#e07800&#x27;), .75 *
+        (1 - v) ** 1.5).multiplyScalar(i % 2
+        ? .72 : 1 - .25 * abs(u - .5))]); }
+  return join(l); })();
+const BUSH = (() =&gt; { const l = [];
+  const leaf = C(&#x27;#4c8430&#x27;);
+  l.push([sheet(5, 3, (u, v) =&gt; { const a =
+    u * TAU; return [.2 * cos(a), -v * 14,
+    .2 * sin(a) - .5, u, v]; }), leaf]);
+  for (let i = 0; i &lt; 9; i++) {
+    const a = i * 2.4, y = -1.9 - i * 1.0;
+    const s = 2.3 + i * .16;
+    const g = sheet(4, 2, (u, v) =&gt; {
+      const k = v * 2 - 1, w = .5 * sin(PI *
+        u ** .6) * k;
+      const x = u * s, h = .3 * u - .7 * u *
+        u + abs(w) * .3;
+      return [x * cos(a) - w * s * sin(a), y
+        + h * s, x * sin(a) + w * s *
+        cos(a) - .5, u, v]; });
+    l.push([g, leaf.clone().multiplyScalar(
+      1 - i * .07)]); }
+  return join(l); })();
+const land = (x, z) =&gt; -4.2 + 3.4 * ease((-z -
+  30) / 200) + .9 * sin(x * .035 + z * .02);
+const SUN = V3();
+const FAR = { day: { value: 0 }, sun: {
+  value: SUN }, haze: { value: C(&#x27;#fff&#x27;) },
+  deep: { value: 1 } };
+const HAZE = (m) =&gt; { m.onBeforeCompile =
+  (s) =&gt; { Object.assign(s.uniforms, FAR);
+  s.fragmentShader = `uniform vec3 haze;
+    uniform float day;
+    ${s.fragmentShader.replace(
+    &#x27;#include &lt;opaque_fragment&gt;&#x27;,
+    `outgoingLight += diffuseColor.rgb *
+      vec3(1., .82, .2) * mix(.05, .35, day);
+    float far = 1. - exp(-max(0.,
+      vViewPosition.z - 14.) * .0028);
+    outgoingLight = mix(outgoingLight, haze,
+      far);
+    #include &lt;opaque_fragment&gt;`)}`; };
+  return m; };
+const crop = HAZE(new THREE
+  .MeshLambertMaterial({ vertexColors: true,
+  side: THREE.DoubleSide }));
+// the others: shut, until they are not
+const herd = HAZE(new THREE
+  .MeshLambertMaterial({ vertexColors: true,
+  side: THREE.DoubleSide }));
+{ const haze = herd.onBeforeCompile;
+  herd.onBeforeCompile = (s) =&gt; { haze(s);
+    s.vertexShader = `attribute float open;
+      ${s.vertexShader.replace(
+      &#x27;#include &lt;begin_vertex&gt;&#x27;,
+      `#include &lt;begin_vertex&gt;
+      float r = length(position.xy);
+      float tip = max(0., r - .9);
+      float shut = 1. - open;
+      transformed.xy *= mix(1., (.9 - .42 *
+        tip) / max(r, .9), shut *
+        step(.9, r));
+      transformed.z += tip * .8 * shut;
+      vColor.rgb = mix(vColor.rgb, vec3(.13,
+        .20, .035), shut * .93 * smoothstep(
+        .5, .66, r));`)}`; }; }
+const spots = [];
+{ for (let z = -7; z &gt; -230; z -= mix(3.3, 7,
+    clamp(-z / 200))) {
+    const wide = 16 - z * .52;
+    const gap = mix(3.7, 5.2, clamp(-z /
+      200));
+    for (let x = -wide; x &lt; wide; x += gap) {
+      const a = x + (rnd() - .5) * 2.2;
+      const b = z + (rnd() - .5) * 2.2;
+      if (z &gt; -9 &amp;&amp; abs(a) &lt; 4.5) continue;
+      spots.push([a, b]); } }
+  const low = many(BUSH, crop, spots.length,
+    wide);
+  spots.forEach((p, i) =&gt; {
+    const [x, z] = p;
+    O.position.set(x, land(x, z) + (rnd() -
+      .5) * 2.4, z);
+    p.push(O.position.y, -48 + (rnd() - .5) *
+      34, 44 + rnd() * 22, .82 + rnd() * .3,
+      rnd());
+    O.rotation.set(0, p[3] * RAD, 0);
+    O.scale.setScalar(p[5]);
+    O.updateMatrix(); low.setMatrixAt(i,
+      O.matrix); });
+  add(sheet(20, 40, (u, v) =&gt; { const z = 20
+    - v * 330, x = (u - .5) * 420;
+    return [x, land(x, z) - 6.5, z]; }), HAZE(
+    new THREE.MeshLambertMaterial({ color:
+    &#x27;#23451a&#x27;, side: THREE.DoubleSide })),
+    wide); }
+const tops = many(PLANT, herd, spots.length,
+  wide);
+const OPEN = new THREE
+  .InstancedBufferAttribute(new Float32Array(
+  spots.length), 1);
+PLANT.setAttribute(&#x27;open&#x27;, OPEN);
+function field(f) {
+  spots.forEach(([x, z, y, a, e, s, q], i) =&gt;
+  { // from the first one to the horizon
+    const t = f - ALL - 4 * q - 28 * sqrt(
+      clamp(-z / 170)) + 4;
+    const k = FULL * spring(t / 15, 3.4, 3.4);
+    OPEN.array[i] = clamp(k, 0, 1.1);
+    const you = Math.atan2(eye.position.x - x,
+      eye.position.z - z) / RAD;
+    O.position.set(x, y, z);
+    O.rotation.set(0, 0, 0);
+    O.rotateY((mix(a, you, k) + 3 * sin(f *
+      .08 + x * .3)) * RAD);
+    O.rotateX((mix(e, -5, k) + 2 * sin(f *
+      .11 + z * .4)) * RAD);
+    O.scale.setScalar(s);
+    O.updateMatrix(); tops.setMatrixAt(i,
+      O.matrix); });
+  OPEN.needsUpdate = true;
+  tops.instanceMatrix.needsUpdate = true; }
+const air = add(new THREE.SphereGeometry(900,
+  48, 32), new THREE.ShaderMaterial({
+  uniforms: FAR, side: THREE.BackSide,
+  depthWrite: false,
+  vertexShader: `varying vec3 d;
+    void main() { d = position;
+    gl_Position = projectionMatrix *
+      modelViewMatrix * vec4(position, 1.);
+    }`,
+  fragmentShader: `varying vec3 d;
+    uniform float day; uniform vec3 sun;
+    float h(vec2 p) { return fract(sin(dot(
+      p, vec2(41.3, 289.1))) * 43758.5); }
+    float n(vec2 p) { vec2 i = floor(p),
+      f = fract(p); f *= f * (3. - 2. * f);
+      return mix(mix(h(i), h(i + vec2(1, 0)),
+        f.x), mix(h(i + vec2(0, 1)), h(i +
+        1.), f.x), f.y); }
+    float fbm(vec2 p) { float s = 0., a =
+      .5; for (int i = 0; i &lt; 5; i++) { s +=
+      a * n(p); p = p * 2.03 + 7.; a *= .5;
+      } return s; }
+    vec3 c(float r, float g, float b) {
+      return pow(vec3(r, g, b) / 255.,
+        vec3(2.2)); }
+    void main() {
+      vec3 v = normalize(d);
+      float y = max(v.y, 0.);
+      vec3 a = mix(c(196., 176., 190.),
+        mix(c(112., 138., 180.), c(52., 84.,
+        140.), smoothstep(.12, .6, y)),
+        smoothstep(.0, .2, y));
+      vec3 b = mix(c(255., 214., 150.),
+        mix(c(126., 190., 226.), c(40., 118.,
+        190.), smoothstep(.12, .7, y)),
+        smoothstep(-.02, .085, y));
+      vec3 o = mix(a, b, day);
+      float g = max(dot(v, sun), 0.);
+      o += c(255., 190., 100.) * (pow(g, 5.)
+        * .55 + pow(g, 40.) * 1.5) * day;
+      vec2 q = v.xz / (v.y + .16);
+      float w = smoothstep(.48, .78, fbm(q *
+        vec2(.8, 1.7) + 3.)) * smoothstep(
+        .02, .2, y);
+      o = mix(o, mix(c(120., 130., 165.),
+        c(255., 236., 208.) * 1.15, day),
+        w * .6);
+      gl_FragColor = vec4(o, 1.); }` }),
+  wide);
+air.castShadow = air.receiveShadow = false;
+air.renderOrder = -9;
+
+// ---- light: one sun, and all of the sky --
+const sun = new THREE.DirectionalLight(
+  &#x27;#ffffff&#x27;, 1);
+const sky = new THREE.DirectionalLight(
+  &#x27;#ffffff&#x27;, 1);
+for (const l of [sun, sky]) {
+  l.castShadow = true;
+  const n = (l === sun ? 2048 : 1024) /
+    (BIG ? 1 : 2);
+  l.shadow.mapSize.set(n, n);
+  const c = l.shadow.camera;
+  c.left = c.bottom = -3.4;
+  c.right = c.top = 3.4;
+  c.near = 1; c.far = 40;
+  l.shadow.normalBias = .012;
+  l.shadow.bias = -.0005;
+  l.shadow.radius = l === sky ? 3 : 1.2;
+  l.target.position.set(0, -.7, 0);
+  near.add(l, l.target); }
+const soft = new THREE.HemisphereLight(
+  &#x27;#ffffff&#x27;, &#x27;#6f8a3a&#x27;, 1);
+near.add(soft);
+const sun2 = sun.clone(), soft2 =
+  soft.clone();
+sun2.castShadow = false;
+wide.add(sun2, soft2);
+const DOME = Array.from({ length: LOOKS },
+  (_, i) =&gt; { const u = (i + .5) / LOOKS;
+    const a = i * 2.39996 + .6;
+    const y = 1 - u * 1.15;
+    const r = sqrt(1 - y * y);
+    const v = V3(cos(a) * r, y, sin(a) * r);
+    v.z = abs(v.z) + .35;
+    return v.normalize(); });
+function shine(f, i) {
+  const k = FULL * part(f, ...DAY);
+  FAR.day.value = k;
+  const a = -64 * RAD, e = mix(9, 25, k) *
+    RAD;
+  SUN.set(sin(a) * cos(e), sin(e), cos(a) *
+    cos(e));
+  const r = .03 * sqrt((i + .5) / LOOKS);
+  sun.position.copy(SUN);
+  sun.position.x += r * cos(i * 2.4);
+  sun.position.y += r * sin(i * 2.4);
+  sun.position.multiplyScalar(18).add(
+    sun.target.position);
+  sun.color.set(&#x27;#c9d4f2&#x27;).lerp(
+    C(&#x27;#ffe6b4&#x27;), k);
+  sun.intensity = mix(2.2, 3.7, k);
+  const d = DOME[(i * 5) % LOOKS];
+  sky.position.copy(d).multiplyScalar(18)
+    .add(sky.target.position);
+  sky.color.set(&#x27;#a9bfe6&#x27;).lerp(
+    C(&#x27;#dcebff&#x27;), k);
+  sky.intensity = mix(1.9, 1.7, k);
+  soft.color.set(&#x27;#8fa6d0&#x27;).lerp(
+    C(&#x27;#cfe4ff&#x27;), k);
+  soft.intensity = mix(.9, .85, k);
+  FAR.haze.value.set(&#x27;#7f86a6&#x27;).lerp(
+    C(&#x27;#ffe3a0&#x27;), k);
+  sun2.position.copy(sun.position);
+  sun2.color.copy(sun.color);
+  sun2.intensity = sun.intensity * .8;
+  soft2.color.copy(soft.color);
+  soft2.intensity = soft.intensity * 1.6; }
+
+// ---- the camera, and where it looks ------
+const eye = new THREE.PerspectiveCamera(30,
+  W / H, .5, 2000);
+// frame, side, height, distance, look at y
+const PATH = [[0, -27, -13, 13.2, -.42],
+  [FITS, -25, -11, 12.2, -.36],
+  [112, -20, -8, 12.6, -.4],
+  [156, 2, 2, 17.4, -.8],
+  [206, 0, 5.4, 23.6, -1.75],
+  [FRAMES, 0, 5.6, 24, -1.8]];
+let away = 1;
+function look(f) {
+  const n = FULL ? f : min(f, FITS);
+  let i = PATH.findIndex((k) =&gt; k[0] &gt; n);
+  if (i &lt; 0) i = PATH.length - 1;
+  const p = PATH[i - 1], q = PATH[i];
+  let u = clamp((n - p[0]) / (q[0] - p[0]));
+  u = i === 1 || i &gt; 4 ? u * (2 - u) :
+    ease(u);
+  const [, a, e, d, y] = p.map((x, j) =&gt;
+    mix(x, q[j], u));
+  away = d;
+  eye.position.set(sin(a * RAD) * cos(e *
+    RAD) * d, sin(e * RAD) * d, cos(a * RAD)
+    * cos(e * RAD) * d);
+  eye.lookAt(0, y, 0);
+  return FULL * part(f, 112, 170); }
+function nod(f) {
+  const k = FULL * spring((f - LIFT) / 17,
+    3.6, 3.0) + .24 * hope(f);
+  const w = sin(f * .07) * 1.2;
+  head.rotation.set(0, 0, 0);
+  head.rotateY((mix(-37, 0, k) + w) * RAD);
+  head.rotateX((mix(20, -5, k) + .8 *
+    sin(f * .09 + 1)) * RAD);
+  head.rotateZ(mix(-7, 0, k) * RAD);
+  head.position.set(mix(-.12, 0, k),
+    mix(-.12, 0, k), mix(.1, 0, k)); }
+
+// ---- the words ---------------------------
+const over = new THREE.Scene();
+const PX = 1080 / W, TALL = H * PX;
+const lens = new THREE.OrthographicCamera(
+  0, 1080, 0, -TALL, -1, 1);
+const board = (w, h, draw) =&gt; {
+  const c = document.createElement(&#x27;canvas&#x27;);
+  c.width = w; c.height = h;
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  const o = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, h),
+    new THREE.MeshBasicMaterial({ map: t,
+      transparent: true, depthTest: false,
+      toneMapped: false }));
+  o.draw = (v) =&gt; { if (v === o.v) return;
+    o.v = v; const x = c.getContext(&#x27;2d&#x27;);
+    x.clearRect(0, 0, w, h); draw(x, v);
+    t.needsUpdate = true; };
+  o.place = (x, y, s = 1, a = 1) =&gt; {
+    o.position.set(x, -y, 0);
+    o.scale.setScalar(max(s, 1e-4));
+    o.material.opacity = a;
+    o.visible = s &gt; .01 &amp;&amp; a &gt; .01; };
+  over.add(o); return o; };
+const say = (text) =&gt; { const o = board(1080,
+  190, (c) =&gt; { c.textAlign = &#x27;center&#x27;;
+  c.font = &#x27;800 104px Inter, sans-serif&#x27;;
+  c.shadowColor = &#x27;rgba(8,18,40,.7)&#x27;;
+  c.shadowBlur = 28;
+  c.fillStyle = &#x27;#ffffff&#x27;;
+  for (const _ of [0, 1])
+    c.fillText(text, 540, 126, 960); });
+  o.draw(1); return o; };
+const first = say(&#x27;almost.&#x27;);
+const last = say(&#x27;there.&#x27;);
+const card = board(700, 200, (c, v) =&gt; {
+  const [turn, bare] = v.split(&#x27;|&#x27;);
+  c.fillStyle = &#x27;#14131c&#x27;;
+  c.beginPath();
+  c.roundRect(0, 0, 700, 200, 36); c.fill();
+  c.font = &#x27;700 66px &quot;JetBrains Mono&quot;, &#x27; +
+    &#x27;monospace&#x27;;
+  let x = 46;
+  for (const [t, k] of [[&#x27;turn&#x27;, &#x27;#82aaff&#x27;],
+    [&#x27; = &#x27;, &#x27;#d7dae2&#x27;], [turn + &#x27;°&#x27;,
+    &#x27;#ffc83a&#x27;]]) { c.fillStyle = k;
+    c.fillText(t, x, 90);
+    x += c.measureText(t).width; }
+  c.fillStyle = bare === &#x27;0&#x27; ? &#x27;#c3e88d&#x27; :
+    &#x27;#d7dae2&#x27;;
+  c.font = &#x27;700 44px Inter, sans-serif&#x27;;
+  c.fillText(bare === &#x27;0&#x27; ? &#x27;no gaps&#x27; :
+    bare + &#x27;% empty&#x27;, 48, 160); });
+const pop = (f, a) =&gt; {
+  const t = (f - a) / 9;
+  return t &lt;= 0 ? 0 : t &gt;= 1.6 ? 1 :
+    1 - .45 * exp(-5 * t) * cos(t * 7); };
+function words(f) {
+  const t = dial(f), e = empty(t);
+  const pct = round(e * 100);
+  first.place(540, 290, 1, 1 - part(f,
+    FITS - 6, FITS + 2) * FULL);
+  last.place(540, 290, FULL * pop(f, ALL -
+    2));
+  card.draw((floor(t * 10 + .001) / 10)
+    .toFixed(1) + &#x27;|&#x27; + pct);
+  card.place(540, 1440, 1, 1 - FULL * part(f,
+    BLOOM + 14, BLOOM + 24));
+  return { turn: t, empty: pct }; }
+
+// ---- many looks make one frame -----------
+const flat = new THREE.Camera();
+const full = (shader, uniforms, more) =&gt; {
+  const s = new THREE.Scene();
+  const o = new THREE.Mesh(
+    new THREE.PlaneGeometry(2, 2),
+    new THREE.ShaderMaterial({ uniforms,
+      depthTest: false, depthWrite: false,
+      vertexShader: `varying vec2 p;
+      void main() { p = uv; gl_Position =
+        vec4(position.xy, 0., 1.); }`,
+      fragmentShader: `varying vec2 p;
+        uniform sampler2D t; uniform float k;
+        ${shader}`, ...more }));
+  o.frustumCulled = false; s.add(o);
+  s.u = uniforms; return s; };
+const film = (samples, s = 1, more = {}) =&gt;
+  new THREE.WebGLRenderTarget(round(W * s),
+    round(H * s), { type:
+    THREE.HalfFloatType, samples, ...more });
+const back = film(0, 1, { depthTexture:
+  new THREE.DepthTexture(W, H,
+    THREE.UnsignedIntType) });
+const haze = film(0, BIG ? .5 : 1);
+const shot = film(BIG ? 0 : 4, FINE);
+const sum = film(0, FINE);
+const g1 = film(0, .25), g2 = film(0, .25);
+// far things go soft, like in a real lens
+const TAPS = 56;
+const lensBlur = full(`uniform sampler2D z;
+  uniform vec2 px; uniform float at, open;
+  float coc(vec2 q) { float d = texture2D(z,
+    q).x; float n = .5, f = 2000.;
+    float w = n * f / (f - d * (f - n));
+    return min(open * abs(1. - at / w),
+      open); }
+  void main() { float c = coc(p);
+    vec3 s = min(texture2D(t, p).rgb,
+      vec3(5.)); float m = 1.;
+    for (int i = 1; i &lt; ${TAPS}; i++) {
+      float r = open * sqrt(float(i) /
+        ${TAPS}.); float a = float(i) *
+        2.39996;
+      vec2 q = p + px * r * vec2(cos(a),
+        sin(a));
+      float w = smoothstep(r - 1.5, r + 1.5,
+        min(coc(q), c + 4.));
+      s += w * min(texture2D(t, q).rgb,
+        vec3(5.)); m += w; }
+    gl_FragColor = vec4(s / m, 1.); }`, {
+  t: { value: back.texture }, k: { value: 1 },
+  z: { value: back.depthTexture }, px: {
+  value: new THREE.Vector2(1 / W, 1 / H) },
+  at: { value: 10 }, open: { value: 10 } });
+near.background = haze.texture;
+const layer = full(`void main() {
+  gl_FragColor = vec4(min(texture2D(t, p)
+    .rgb, vec3(6.)), 1.) * k; }`, { t: {
+  value: shot.texture }, k: { value: 1 } },
+  { transparent: true,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneFactor });
+const glow = full(`uniform vec2 d;
+  void main() { vec3 s = vec3(0.);
+    for (int i = -8; i &lt;= 8; i++) {
+      vec3 c = texture2D(t, p + d * float(i))
+        .rgb; if (k &gt; .5) c = max(c - .85,
+        0.);
+      s += c * exp(-float(i * i) / 28.); }
+    gl_FragColor = vec4(s / 9.4, 1.); }`, {
+  t: { value: null }, k: { value: 1 },
+  d: { value: new THREE.Vector2() } });
+// far away, the sky and the field: more code
+const COLS = LETTERS || 1;
+const ROWS = round(COLS * H / W * .6);
+const page = paint(COLS * 18, ROWS * 30,
+  (c, w, h) =&gt; { c.fillStyle = &#x27;#ffffff&#x27;;
+    c.fillRect(0, 0, w, h);
+    knit(c, 0, 0, w, h, ROWS, COLS,
+      &#x27;#000000&#x27;); }, false);
+const woven = film(0, FINE);
+const weave = full(`uniform sampler2D page;
+  void main() { vec3 c = texture2D(t, p).rgb;
+    float w = texture2D(page, p).r;
+    gl_FragColor = vec4(c * mix(k, 1.2, w),
+      1.); }`, { t: { value: haze.texture },
+  k: { value: .6 }, page: { value: page } });
+if (LETTERS) near.background = woven.texture;
+const print = full(`uniform sampler2D g;
+  void main() {
+  vec3 c = texture2D(t, p).rgb +
+    texture2D(g, p).rgb * k;
+  vec2 q = p - vec2(.5, .54);
+  c *= .92 - .6 * dot(q, q);
+  // bright yellow stays yellow
+  c = c * (2.51 * c + .03) / (c * (2.43 * c +
+    .59) + .14);
+  c = mix(vec3(dot(c, vec3(.3, .6, .1))), c,
+    1.08);
+  gl_FragColor = vec4(clamp(c, 0., 1.), 1.);
+  #include &lt;colorspace_fragment&gt;
+  }`, { t: { value: sum.texture }, g: {
+  value: g2.texture }, k: { value: .35 } });
+
+export function frame(f) {
+  gl.autoClear = false;
+  gl.toneMapping = THREE.NoToneMapping;
+  const draw = (s, c, to) =&gt; {
+    gl.setRenderTarget(to); gl.clear();
+    gl.render(s, c); };
+  shine(f, 0);
+  const u = look(f + .25);
+  field(f); draw(wide, eye, back);
+  lensBlur.u.at.value = away;
+  lensBlur.u.open.value = W * mix(.030, .0105,
+    u);
+  draw(lensBlur, flat, haze);
+  if (LETTERS) draw(weave, flat, woven);
+  gl.setRenderTarget(sum); gl.clear();
+  for (let i = 0; i &lt; LOOKS; i++) {
+    const n = (i * 5 % LOOKS + .5) / LOOKS;
+    const t = f + .5 * n;
+    face(t); petals(t); nod(t); stalk();
+    leaves(t); shine(t, i); look(t);
+    eye.setViewOffset(W, H, (i * .618 % 1) -
+      .5, n - .5, W, H);
+    draw(near, eye, shot);
+    eye.clearViewOffset();
+    layer.u.k.value = 1 / LOOKS;
+    gl.setRenderTarget(sum);
+    gl.render(layer, flat); }
+  const blur = (from, to, x, y, k) =&gt; {
+    glow.u.t.value = from.texture;
+    glow.u.d.value.set(x, y);
+    glow.u.k.value = k;
+    draw(glow, flat, to); };
+  blur(sum, g1, 5 / W, 0, 1);
+  blur(g1, g2, 0, 5 / H, 0);
+  draw(print, flat, null);
+  const now = words(f);
+  gl.render(over, lens);
+  return now;
+}
+</textarea>
+<script>
+const SABLON = "<!DOCTYPE html><html><head><meta charset=\"utf-8\">\n<style>html,body{margin:0;height:100%;background:#0b0a10;overflow:hidden}canvas{display:block}\n#h{position:fixed;left:8px;bottom:8px;color:#ff8a8a;font:12px monospace;white-space:pre-wrap}\n#b{position:fixed;inset:0;display:grid;place-items:center;color:#8a90a2;font:15px system-ui,sans-serif}<\/style>\n<style>@font-face{font-family:Inter;font-weight:100 900;src:url('https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5/files/inter-latin-wght-normal.woff2')}<\/style>\n<style>@font-face{font-family:Inter;font-weight:100 900;src:url('https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5/files/inter-latin-ext-wght-normal.woff2');unicode-range:U+0100-02BA,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20C0,U+2C60-2C7F,U+A720-A7FF}<\/style>\n<style>@font-face{font-family:'JetBrains Mono';font-weight:100 800;src:url('https://cdn.jsdelivr.net/npm/@fontsource-variable/jetbrains-mono@5/files/jetbrains-mono-latin-wght-normal.woff2')}<\/style>\n<script type=\"importmap\">{\"imports\": {\"three\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js\", \"three/addons/\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/\", \"post/\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/postprocessing/\"}}<\/script>\n<script>(function(){let s=60>>>0;Math.random=function(){s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);\nt=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}})();<\/script>\n<script type=\"module\">\ntry {\n  const kod = parent.document.getElementById('k').value;\n  if (kod.includes('px Inter')) await Promise.race([document.fonts.load('900 100px Inter', kod), new Promise((r) => setTimeout(r, 3000))]).catch(() => 0);\n  await Promise.race([document.fonts.load('700 42px \"JetBrains Mono\"'), new Promise((r) => setTimeout(r, 3000))]).catch(() => 0);\n  const m = await import(URL.createObjectURL(new Blob([kod], {type: 'text/javascript'})));\n  let f = 0, t0 = null;                       // 30 kare/sn: reelle ayn\u0131 h\u0131z\n  const adim = (t) => {\n    if (t0 === null) t0 = t;\n    let n = 0;                                // yava\u015f telefonda yeti\u015fmeye \u00e7al\u0131\u015f\u0131p donmas\u0131n: yava\u015f ama ak\u0131c\u0131\n    while (f < m.FRAMES && f <= (t - t0) * 0.03 && n++ < 2) { m.frame(f); f++; }\n    if (f <= (t - t0) * 0.03) t0 = t - f / 0.03;\n    if (f < m.FRAMES) requestAnimationFrame(adim);\n    document.getElementById('b')?.remove();   // ilk kare \u00e7izildi (a\u011f\u0131r sahne telefonda saniyelerce kurulur)\n  };\n  requestAnimationFrame(adim);\n  // kod sayfas\u0131n\u0131n s\u00fcrg\u00fcleri (reel.json `surgu`): program\u0131n d\u0131\u015fa a\u00e7t\u0131\u011f\u0131 i\u015flevi \u00e7a\u011f\u0131r\u0131r, son kareyi yeniden \u00e7izer\n  addEventListener('message', (e) => {\n    const d = e.data;\n    if (!d || typeof m[d.islev] !== 'function') return;\n    m[d.islev](...d.args);\n    if (f >= m.FRAMES) m.frame(m.FRAMES - 1);\n  });\n} catch (e) { document.getElementById('b')?.remove();\n  document.body.insertAdjacentHTML('beforeend', '<div id=h><\/div>'); h.textContent = String(e); }\n<\/script><\/head><body><div id=\"b\">building the scene\u2026<\/div><\/body><\/html>", ILK = "// in60lines\n// One number decides where every seed goes.\nconst TURN = 137.5; // from seed to seed\nconst SEEDS = 800;\nconst PETALS = '#ffd21c';\nconst LETTERS = 60; // a row of sky. 0: off\n\nimport * as THREE from 'three';\n\nconst { sin, cos, sqrt, exp, abs, min, max,\n  round, floor, hypot, PI } = Math;\nconst TAU = PI * 2, RAD = PI / 180;\nconst clamp = (x, a = 0, b = 1) =>\n  min(b, max(a, x));\nconst mix = (a, b, k) => a + (b - a) * k;\nconst ease = (x) => { x = clamp(x);\n  return x * x * (3 - 2 * x); };\nconst part = (f, a, b) =>\n  ease((f - a) / (b - a));\nconst V3 = (x = 0, y = 0, z = 0) =>\n  new THREE.Vector3(x, y, z);\nconst C = (h) => new THREE.Color(h);\nconst rnd = Math.random;\n// arrives, goes a little too far, settles\nconst spring = (t, w = 6.5, d = 4.2) =>\n  t <= 0 ? 0 : 1 - exp(-d * t) * cos(w * t);\n\n// ---- when things happen, in frames -------\nexport const FRAMES = 230; // 7.7 s\nconst ALMOST = 137.1; // so close\nconst CLICK = [7, 27, 47, 77];\nconst TRY = 60; // opens, and falls back\nconst FITS = 87; // no gaps left\nconst BLOOM = 108; // petal after petal\nconst DAY = [116, 158];\nconst LIFT = 158; // looks up, at you\nconst ALL = 168; // and then they all do\n\n// the dial: four small clicks\nconst dial = (f) => ALMOST + (TURN -\n  ALMOST) / 4 * CLICK.reduce((s, c) =>\n  s + part(f, c, c + 11), 0);\n\n// one gap left: it tries anyway\nconst hope = (f) => part(f, TRY, TRY + 9) *\n  (1 - part(f, TRY + 10, TRY + 21));\n\n// ---- the seeds ---------------------------\n// every seed: turn a bit, step out a bit\nconst REACH = .95;\nfunction sow(turn, list = []) {\n  const still = (TURN - turn) * SEEDS / 2;\n  for (let n = 0; n < SEEDS; n++) {\n    const a = (n * turn + still) * RAD;\n    const r = REACH * sqrt((n + .5) / SEEDS);\n    list[n] = [r * cos(a), r * sin(a), r]; }\n  return list; }\n// how much of the flower has no seed on it\nconst DOTS = Array.from({ length: 2600 },\n  (_, i) => { const a = i * 2.39996;\n    const r = REACH * sqrt(.03 + .9 * i /\n      2600);\n    return [r * cos(a), r * sin(a)]; });\nfunction empty(turn) {\n  const near = 1.15 * REACH / sqrt(SEEDS);\n  const box = new Map();\n  const key = (x, y) => floor(x / near) * 99\n    + floor(y / near);\n  for (const p of sow(turn)) {\n    const k = key(p[0], p[1]);\n    box.has(k) ? box.get(k).push(p) :\n      box.set(k, [p]); }\n  let bare = 0;\n  for (const [x, y] of DOTS) {\n    let hit = false;\n    for (let i = -1; i < 2 && !hit; i++)\n      for (let j = -1; j < 2 && !hit; j++)\n        hit = (box.get(key(x + i * near, y +\n          j * near)) || []).some((p) =>\n          hypot(p[0] - x, p[1] - y) < near);\n    if (!hit) bare++; }\n  return bare / DOTS.length; }\n// it only blooms when they all fit\nconst FULL = empty(TURN) < .005 ? 1 : 0;\n\n// ---- shapes ------------------------------\n// a sheet: at(u, v) = [x, y, z, (u, v)]\nfunction sheet(nu, nv, at) {\n  const g = new THREE.BufferGeometry();\n  const p = [], t = [], q = [];\n  const w = nu + 1;\n  for (let j = 0; j <= nv; j++)\n    for (let i = 0; i <= nu; i++) {\n      const a = at(i / nu, j / nv);\n      p.push(a[0], a[1], a[2]);\n      t.push(a[3] ?? i / nu, a[4] ?? j / nv);\n      if (i < nu && j < nv) {\n        const k = j * w + i;\n        q.push(k, k + 1, k + w, k + 1,\n          k + w + 1, k + w); } }\n  g.setIndex(q);\n  const f = (a, n) =>\n    new THREE.Float32BufferAttribute(a, n);\n  g.setAttribute('position', f(p, 3));\n  g.setAttribute('uv', f(t, 2));\n  g.computeVertexNormals();\n  return g; }\n// many shapes as one, each in its colour\nfunction join(list) {\n  const p = [], n = [], t = [], c = [],\n    q = [];\n  for (const [g, ink] of list) {\n    const k = p.length / 3, a = g.attributes;\n    const m = a.position.count;\n    for (let i = 0; i < m; i++) {\n      p.push(a.position.getX(i),\n        a.position.getY(i),\n        a.position.getZ(i));\n      n.push(a.normal.getX(i),\n        a.normal.getY(i), a.normal.getZ(i));\n      t.push(a.uv.getX(i), a.uv.getY(i));\n      const h = typeof ink === 'function' ?\n        ink(a.uv.getX(i), a.uv.getY(i)) :\n        ink || C('#ffffff');\n      c.push(h.r, h.g, h.b); }\n    for (const i of g.index.array)\n      q.push(i + k); }\n  const g = new THREE.BufferGeometry();\n  const f = (a, m) =>\n    new THREE.Float32BufferAttribute(a, m);\n  g.setAttribute('position', f(p, 3));\n  g.setAttribute('normal', f(n, 3));\n  g.setAttribute('uv', f(t, 2));\n  g.setAttribute('color', f(c, 3));\n  g.setIndex(q); return g; }\nfunction paint(w, h, draw, color = true) {\n  const c = document.createElement('canvas');\n  c.width = w; c.height = h;\n  draw(c.getContext('2d'), w, h);\n  const t = new THREE.CanvasTexture(c);\n  if (color)\n    t.colorSpace = THREE.SRGBColorSpace;\n  t.anisotropy = 8;\n  t.wrapS = t.wrapT = THREE.RepeatWrapping;\n  return t; }\n// ---- the thread it is woven from ---------\n// the words of the functions that grow it\nconst CODE = [sow, face, petals, ray, stalk,\n  leaves, field, shine, look, nod, empty,\n  words, frame].join(' ')\n  .replace(/\\s+/g, ' ')\n  .replace(/ ?([^\\w ]) ?/g, '$1');\nlet read = 0; // where the needle is\nconst next = () => CODE[read++ % CODE.length];\nconst MONO = '\"JetBrains Mono\", monospace';\n// weaves rows of code into what is drawn\nfunction knit(c, x, y, w, h, rows, cols, dark,\n  upside) {\n  if (!LETTERS) return;\n  const o = document.createElement('canvas');\n  o.width = w; o.height = h;\n  const k = o.getContext('2d');\n  k.fillStyle = dark; k.fillRect(0, 0, w, h);\n  if (upside) { k.translate(w, h);\n    k.rotate(PI); }\n  const a = w / cols, b = h / rows;\n  k.fillStyle = '#ffffff';\n  k.textAlign = 'center';\n  k.font = `700 ${b * .95}px ${MONO}`;\n  for (let j = 0; j < rows; j++)\n    for (let i = 0; i < cols; i++)\n      k.fillText(next(), (i + .5) * a, (j +\n        .77) * b, a * 1.05);\n  c.globalCompositeOperation = 'multiply';\n  c.drawImage(o, x, y);\n  c.globalCompositeOperation = 'source-over';\n}\n// three.js rolls the dice for every new\n// thing: the letters bring their own dice\nconst quiet = (make) => {\n  const dice = Math.random; let d = .1;\n  Math.random = () => (d += .618034) % 1;\n  const o = make(); Math.random = dice;\n  return o; };\nconst stuff = (color, more = {}) =>\n  new THREE.MeshStandardMaterial({ color,\n    roughness: .7, side: THREE.DoubleSide,\n    ...more });\n// light comes through a petal, or a leaf\nconst thin = (m, tint, k) => {\n  m.onBeforeCompile = (s) => {\n    s.fragmentShader = s.fragmentShader\n      .replace('#include <lights_fragment_' +\n      'end>', `#include <lights_fragment_end>\n      reflectedLight.directDiffuse += ${k} *\n        diffuseColor.rgb * vec3(${tint}) *\n        directionalLights[0].color * max(0.,\n        dot(-normal,\n        directionalLights[0].direction));`);\n  }; return m; };\n\n// ---- the stage ---------------------------\nconst W = innerWidth, H = innerHeight;\nconst BIG = W > 700;\nconst LOOKS = BIG ? 12 : 2; // per frame\nconst gl = new THREE.WebGLRenderer(\n  { preserveDrawingBuffer: true });\n// small letters need a phone's every pixel\nconst FINE = LETTERS ? min(2,\n  devicePixelRatio) : 1;\ngl.setPixelRatio(FINE);\ngl.setSize(W, H);\ngl.shadowMap.enabled = true;\ngl.shadowMap.type = THREE.PCFShadowMap;\ndocument.body.append(gl.domElement);\nconst near = new THREE.Scene(); // sharp\nconst wide = new THREE.Scene(); // the field\nconst add = (geo, mat, to, x = 0, y = 0,\n  z = 0) => {\n  const o = new THREE.Mesh(geo, mat);\n  o.position.set(x, y, z);\n  o.castShadow = o.receiveShadow = true;\n  o.frustumCulled = false;\n  to.add(o); return o; };\nconst many = (geo, mat, n, to) => {\n  const o = new THREE.InstancedMesh(geo,\n    mat, n);\n  o.castShadow = o.receiveShadow = true;\n  o.frustumCulled = false;\n  to.add(o); return o; };\nconst O = new THREE.Object3D();\n\n// ---- the face of the flower --------------\nconst head = new THREE.Group();\nnear.add(head);\nconst dome = (r) => .22 * (1 - r * r) - .12 *\n  exp(-r * r / .05);\n// under the seeds: pale, soft, green\nconst skin = paint(512, 512, (c, w, h) => {\n  c.fillStyle = '#ffffff';\n  c.fillRect(0, 0, w, h);\n  for (let i = 0; i < 9000; i++) {\n    const g = floor(170 + rnd() * 85);\n    c.fillStyle = `rgba(${g},${g},${g -\n      30},.5)`;\n    c.beginPath(); c.arc(rnd() * w, rnd() *\n      h, 1 + rnd() * 3, 0, TAU); c.fill(); }\n});\nadd(sheet(72, 20, (u, v) => { const r = v *\n  .985; const a = u * TAU;\n  return [r * cos(a), r * sin(a), dome(r) -\n    .015, r * cos(a), r * sin(a)]; }),\n  stuff('#dfe39a', { map: skin, bumpMap:\n    skin, bumpScale: 2, roughness: .9 }),\n  head);\n// one seed, standing up\nconst SEED = join([[sheet(12, 6, (u, v) => {\n  const a = u * TAU, c = cos(a), s = sin(a);\n  const k = (abs(c) ** 1.5 + abs(s) ** 1.5)\n    ** (-1 / 1.5);\n  const r = sqrt(1 - v ** 2.4) * k;\n  return [r * c * 1.18 + .25 * v * v, r * s,\n    v * 1.75, u, v]; }), (u, v) =>\n  C('#ffffff').multiplyScalar(.45 + .9 * v *\n    v)]]);\nconst seeds = many(SEED, stuff('#ffffff', {\n  vertexColors: true, roughness: .5 }),\n  SEEDS, head);\nconst HUES = [[0, '#8d9a35'], [.2,\n  '#7c7a2a'], [.36, '#5a3514'], [.6,\n  '#3a1d0d'], [.85, '#47230c'], [1,\n  '#6b3a10']].map(([a, h]) => [a, C(h)]);\nconst hue = (q) => { let i = 0;\n  while (i < 4 && q > HUES[i + 1][0]) i++;\n  const [a, x] = HUES[i], [b, y] =\n    HUES[i + 1];\n  return x.clone().lerp(y, clamp((q - a) /\n    (b - a))); };\nconst INK = Array.from({ length: SEEDS },\n  (_, n) => hue(sqrt(n / SEEDS))\n    .multiplyScalar(.85 + rnd() * .3));\n// the tiny flowers that open on the seeds\nconst LOBE = (i) => sheet(4, 5, (u, v) => {\n  const a = i / 5 * TAU, k = u * 2 - 1;\n  const w = .42 * sin(PI * min(1, v * .92 +\n    .08)) ** .7;\n  const r = .25 + v * .95;\n  return [cos(a) * r - sin(a) * w * k,\n    sin(a) * r + cos(a) * w * k, .9 + .75 *\n    sin(v * 2.1) - v * v * .5 + k * k * .2,\n    u, v]; });\nconst FLORET = join([\n  ...[0, 1, 2, 3, 4].map((i) => [LOBE(i),\n    (u, v) => C('#e27a00').lerp(\n      C('#ffdc48'), v)]),\n  [sheet(7, 5, (u, v) => { const a = u * TAU;\n    const r = .24 * (1 - .3 * v) * (v > .99 ?\n      0 : 1);\n    return [r * cos(a), r * sin(a), .3 + v *\n      2.1, u, v]; }), (u, v) =>\n    C('#5a2408').lerp(C('#ffa21a'), v > .7 ?\n      1 : 0)]]);\nconst FIRST = floor(SEEDS * .30);\nconst florets = many(FLORET, thin(stuff(\n  LETTERS ? '#c8b8a8' : '#ffffff', {\n  vertexColors: true,\n  roughness: .6 }), '1.,.7,.2', '.5'),\n  SEEDS - FIRST, head);\n\n// and every seed carries one letter\nconst ABC = [...new Set(CODE)];\nconst letters = quiet(() => {\n  const GLYPHS = paint(ABC.length * 40, 64,\n    (c) => { c.fillStyle = '#ffffff';\n      c.textAlign = 'center';\n      c.font = `700 60px ${MONO}`;\n      ABC.forEach((a, i) => c.fillText(a, i *\n        40 + 20, 50, 40)); });\n  const TYPE = stuff('#ffffff', { map: GLYPHS,\n    alphaTest: .5, roughness: .9 });\n  TYPE.onBeforeCompile = (s) => {\n    s.vertexShader = `attribute float glyph;\n      ${s.vertexShader.replace(\n      '#include <uv_vertex>',\n      `#include <uv_vertex>\n      vMapUv.x = (glyph + uv.x) /\n        ${ABC.length}.;`)}`; };\n  const TILE = new THREE.PlaneGeometry(1.7,\n    2.72);\n  const TEXT = CODE.replace(/ /g, '');\n  TILE.setAttribute('glyph', new THREE\n    .InstancedBufferAttribute(Float32Array\n    .from({ length: SEEDS }, (_, n) =>\n      ABC.indexOf(TEXT[n % TEXT.length])),\n    1));\n  return many(TILE, TYPE, LETTERS ? SEEDS : 0,\n  head); });\nletters.castShadow = false;\n\nconst at = V3(), out = V3(), side = V3(),\n  up = V3(), M = new THREE.Matrix4();\nconst SPIN = Array.from({ length: 97 }, () =>\n  new THREE.Matrix4().makeRotationZ(rnd() *\n    TAU));\nconst spot = [], tone = C('#000');\nconst GOLD = C('#ffb020');\nconst CREAM = C('#ffdca0'), SUNNY =\n  C('#ffd83a'), Y = V3(0, 1, 0);\nfunction letter(n, x, y, z, s, w, g) {\n  out.copy(Y).cross(up).normalize();\n  side.copy(up).cross(out);\n  M.makeBasis(out, side, up);\n  M.scale(at.set(s, s, s));\n  M.setPosition(x + up.x * z, y + up.y * z,\n    dome(hypot(x, y)) + up.z * z);\n  letters.setMatrixAt(n, M);\n  tone.copy(INK[n]).lerp(CREAM, .42)\n    .lerp(GOLD, .75 * w)\n    .lerp(SUNNY, clamp(g));\n  letters.setColorAt(n, tone); }\nfunction face(f) {\n  sow(dial(f), spot);\n  const wave = (f - FITS) / 11;\n  const c = REACH / sqrt(SEEDS);\n  for (let n = 0; n < SEEDS; n++) {\n    const [x, y, r] = spot[n];\n    out.set(x / r, y / r, 0);\n    // stand up straight on the dome\n    const e = .01, sl = (dome(r + e) -\n      dome(r - e)) / (2 * e) * .8;\n    up.set(-sl * x / r, -sl * y / r, 1)\n      .normalize();\n    side.copy(up).cross(out).normalize();\n    out.copy(side).cross(up);\n    // the good news travels outwards\n    const w = FULL * exp(-(((r - wave) /\n      .16) ** 2)) * (wave > -.2 ? 1 : 0);\n    const s = c * (1.02 + .25 * w);\n    M.makeBasis(out, side, up);\n    M.scale(at.set(s, s, s * (1 + .5 * w)));\n    M.setPosition(x, y, dome(r) - .012 +\n      .05 * w);\n    seeds.setMatrixAt(n, M);\n    tone.copy(INK[n]).lerp(GOLD, .75 * w);\n    if (LETTERS) tone.multiplyScalar(.6);\n    seeds.setColorAt(n, tone);\n    if (LETTERS) letter(n, x, y, s * 1.8 +\n      .05 * w, c * (1 + .2 * w), w, 0);\n    if (n < FIRST) continue;\n    const g = FULL * spring((f - FITS - 10 -\n      30 * (1 - r)) / 12, 4, 3.4);\n    const q = c * max(1e-3, g) * mix(.95,\n      1.3, r);\n    M.makeBasis(out, side, up).multiply(\n      SPIN[n % 97]);\n    M.scale(at.set(q, q, q));\n    M.setPosition(x, y, dome(r) + c * .9);\n    florets.setMatrixAt(n - FIRST, M);\n    if (LETTERS && g > .3) { M.makeBasis(out,\n        side, up);\n      letter(n, x, y, c * 1.1 + q * 1.5, c *\n        1.1, 0, g); } }\n  if (LETTERS) {\n    letters.instanceMatrix.needsUpdate = true;\n    letters.instanceColor.needsUpdate = true;\n  }\n  seeds.instanceMatrix.needsUpdate = true;\n  seeds.instanceColor.needsUpdate = true;\n  florets.instanceMatrix.needsUpdate = true;\n  florets.visible = f > FITS + 4; }\n\n// ---- petals ------------------------------\nconst TEXTS = LETTERS ? 14 : 1; // to share\nconst VEINS = paint(512, 128 * TEXTS, (c, w,\n  all) => {\n  const h = 128;\n  const g = c.createLinearGradient(0, 0, w,\n    0);\n  g.addColorStop(0, '#e08a10');\n  g.addColorStop(.22, '#ffc23c');\n  g.addColorStop(.6, '#fff2b8');\n  g.addColorStop(1, '#ffffff');\n  c.fillStyle = g; c.fillRect(0, 0, w, h);\n  for (let i = 0; i < 26; i++) {\n    const y = (i + .5) / 26 * h;\n    c.strokeStyle = i % 2 ?\n      'rgba(200,120,0,.22)' :\n      'rgba(255,255,225,.22)';\n    c.lineWidth = 1.5 + rnd() * 2;\n    c.beginPath(); c.moveTo(0, h / 2 + (y -\n      h / 2) * .7);\n    c.quadraticCurveTo(w * .5, y, w, h / 2 +\n      (y - h / 2) * .8);\n    c.stroke(); }\n  // the left ones are read towards the heart\n  const one = LETTERS && c.getImageData(0, 0,\n    w, h);\n  for (let i = 0; i < TEXTS && LETTERS; i++) {\n    c.putImageData(one, 0, i * h);\n    knit(c, 0, i * h, w, h, 2, 12, '#96805a',\n      i % 2); } });\nconst NU = 16, NV = 6;\nconst LEN = (NU + 1) * (NV + 1);\n// [row, angle, length, width, and moods]\nconst RAYS = Array.from({ length: 55 },\n  (_, i) => { const back = i < 34;\n    const k = back ? i : i - 34;\n    const m = back ? 34 : 21;\n    return { back, a: (k + .28 * (rnd() -\n      .5) + (back ? 0 : .37)) / m * TAU,\n      l: (back ? 1.30 : 1.14) * (.90 + .2 *\n        rnd()),\n      w: (back ? .205 : .19) * (.88 + .24 *\n        rnd()),\n      up: rnd(), bend: rnd(), twist: rnd() -\n        .5, late: rnd() }; });\nconst rays = add(join(RAYS.map(({ a }, n) =>\n  [sheet(NU, NV, (u, v) => [0, 0, 0, u,\n    1 - (n * 2 % TEXTS + (cos(a) < 0 ? 1 : 0)\n    % TEXTS + 1 - v) / TEXTS])])),\n  thin(stuff(PETALS, { map: VEINS, bumpMap:\n    VEINS, bumpScale: 1.2, roughness: .55 }),\n  '1.,.84,.05', '.55'), head);\nfunction ray(p, k, f, put) {\n  const wind = .03 * sin(f * .11 + p.a * 3) +\n    .02 * sin(f * .23 + p.late * 9);\n  const t0 = mix(mix(.25, 1.25, p.up),\n    p.back ? .34 : .62, k) + wind;\n  const b = mix(mix(-2.1, .5, p.bend),\n    p.back ? -.62 : -.85, k);\n  const big = min(k, 1.03);\n  const l = p.l * mix(.70, 1, big);\n  const w = p.w * mix(.60, 1, big);\n  // tired petals hang\n  const sag = -cos(p.a) * mix(.45, .03, k) +\n    p.twist * .2;\n  const roll = p.twist * mix(2.4, .5, k);\n  let r = .93, z = p.back ? -.06 : .0;\n  for (let i = 0; i <= NU; i++) {\n    const u = i / NU, t = t0 + b * u;\n    if (i) { r += cos(t) * l / NU;\n      z += sin(t) * l / NU; }\n    const wu = w * sin(PI * (u * .93 + .07)\n      ** .72) ** .75 * (i === NU ? .04 : 1);\n    const s = sag * u * u * l;\n    const ro = roll * u;\n    for (let j = 0; j <= NV; j++) {\n      const v = j / NV * 2 - 1;\n      // a shallow gutter with two folds\n      const h = wu * (.42 * v * v + .10 *\n        cos(v * PI * 2) * (1 - u));\n      const x = v * wu * cos(ro) - h *\n        sin(ro);\n      const n = h * cos(ro) + v * wu *\n        sin(ro);\n      const d = r - sin(t) * n;\n      const y = s + x;\n      put(j * (NU + 1) + i, d * cos(p.a) - y\n        * sin(p.a), d * sin(p.a) + y *\n        cos(p.a), z + cos(t) * n); } } }\nfunction petals(f) {\n  const q = rays.geometry.attributes\n    .position;\n  RAYS.forEach((p, n) => {\n    // round the clock, one by one\n    const turn = (4.4 - p.a + TAU) % TAU;\n    const t = (f - BLOOM - 26 * turn / TAU -\n      3 * p.late - (p.back ? 0 : 4)) / 15;\n    const k = max(FULL * spring(t, 5.2, 3.6),\n      .5 * hope(f - 3 * p.late));\n    ray(p, k, f, (i, x, y, z) =>\n      q.setXYZ(n * LEN + i, x, y, z)); });\n  q.needsUpdate = true;\n  rays.geometry.computeVertexNormals();\n  rays.material.color.set('#e0ac3c').lerp(\n    C(PETALS), FULL * part(f, BLOOM - 4,\n      BLOOM + 34)).multiplyScalar(\n      LETTERS ? 2.2 : 1); }\n\n// ---- the green parts ---------------------\nconst fuzz = paint(256, 256, (c, w, h) => {\n  c.fillStyle = '#e8e8e8';\n  c.fillRect(0, 0, w, h);\n  for (let i = 0; i < 2600; i++) {\n    const g = floor(120 + rnd() * 135);\n    c.strokeStyle = `rgba(${g},${g},${g},.6)`;\n    c.beginPath(); const x = rnd() * w,\n      y = rnd() * h; c.moveTo(x, y);\n    c.lineTo(x + 3 * rnd(), y + 9);\n    c.stroke(); }\n  knit(c, 0, 0, w, h, 3, 10, '#707070'); });\nconst GREEN = thin(stuff('#6d9a3a', { map:\n  fuzz, bumpMap: fuzz, bumpScale: 2,\n  roughness: .8 }), '.8,1.,.3', '.5');\n{ const list = [[sheet(48, 10, (u, v) => {\n    const a = u * TAU, r = 1.02 * cos(v *\n      1.2) ** .8;\n    return [r * cos(a), r * sin(a), -.02 -\n      .52 * sin(v * 1.2), u * 6, v]; })]];\n  for (let i = 0; i < 34; i++) {\n    const p = { back: true, a: i / 34 * TAU +\n      .1 * rnd(), l: .62 + .2 * rnd(), w: .17,\n      up: 0, bend: 0, twist: rnd() - .5,\n      late: rnd() };\n    const g = sheet(NU, NV, () => [0, 0, 0]);\n    ray(p, 1, 0, (k, x, y, z) =>\n      g.attributes.position.setXYZ(k, x, y,\n        z - .10));\n    g.computeVertexNormals();\n    list.push([g]); }\n  add(join(list), GREEN, head); }\n// the stem is drawn anew every time\nconst RINGS = 44, SIDES = 14;\nconst RIB = LETTERS ? quiet(() => thin(stuff(\n  '#83b946', { map: paint(1024, 320,\n  (c, w, h) => { c.fillStyle = '#ffffff';\n    c.fillRect(0, 0, w, h);\n    knit(c, 0, 0, w, h, 5, 27, '#808080');\n  }) }), '.8,1.,.3', '.5')) : GREEN;\nconst stem = add(sheet(SIDES, RINGS,\n  (u, v) => LETTERS ? [0, 0, 0, v * 5,\n    1 - u] : [0, 0, 0, u * 3, v * 9]), RIB,\n  near);\nconst FOOT = [V3(.9, -15, -1.6), V3(.55, -9,\n  -1.5), V3(.25, -4.4, -1.5)];\nlet way;\nfunction stalk() {\n  const z = V3(0, 0, 1).applyQuaternion(\n    head.quaternion);\n  const b = head.position.clone();\n  way = new THREE.CatmullRomCurve3([...FOOT,\n    b.clone().addScaledVector(z, -1.25)\n      .add(V3(0, -.62, 0)),\n    b.clone().addScaledVector(z, -.36)]);\n  const p = stem.geometry.attributes.position;\n  let k = 0;\n  for (let j = 0; j <= RINGS; j++) {\n    const v = j / RINGS, a = way.getPoint(v);\n    const t = way.getTangent(v);\n    const x = V3(0, 0, 1).cross(t);\n    if (x.length() < .1) x.set(1, 0, 0);\n    x.normalize(); const y = x.clone()\n      .cross(t);\n    const r = .17 + .12 * exp(-((1 - v) *\n      14)) + .05 * (1 - v);\n    for (let i = 0; i <= SIDES; i++, k++) {\n      const c = cos(-i / SIDES * TAU) * r;\n      const s = sin(-i / SIDES * TAU) * r;\n      p.setXYZ(k, a.x + x.x * c + y.x * s,\n        a.y + x.y * c + y.y * s,\n        a.z + x.z * c + y.z * s); } }\n  p.needsUpdate = true;\n  stem.geometry.computeVertexNormals(); }\n// big leaves: hearts with a saw edge\nconst TWO = LETTERS ? 2 : 1; // left, right\nconst NERVES = paint(512 * TWO, 512, (c, all,\n  h) => { const w = 512;\n  c.fillStyle = '#d9e2cc';\n  c.fillRect(0, 0, w, h);\n  for (let i = 0; i < 5000; i++) {\n    const g = floor(150 + rnd() * 105);\n    c.fillStyle = `rgba(${g - 20},${g},${g -\n      50},.25)`;\n    c.fillRect(rnd() * w, rnd() * h, 6, 6); }\n  c.strokeStyle = '#f7ffd8';\n  const l = (k, ...p) => { c.lineWidth = k;\n    c.beginPath(); c.moveTo(p[0], p[1]);\n    c.quadraticCurveTo(...p.slice(2));\n    c.stroke(); };\n  l(9, 0, h / 2, w / 2, h / 2, w, h / 2);\n  for (const s of [-1, 1]) for (let i = 0;\n    i < 8; i++) { const x = w * (.02 + i *\n      .115);\n    l(5 - i * .4, x, h / 2, x + w * .10,\n      h / 2 + s * h * .22, x + w * .24,\n      h / 2 + s * h * .5); }\n  c.drawImage(c.canvas, 0, 0, w, h, w, 0, w,\n    h);\n  knit(c, 0, 0, w, h, 13, 26, '#808080');\n  knit(c, w, 0, w, h, 13, 26, '#808080', 1);\n});\nconst blade = (half) => sheet(78, 16,\n  (u, v) => {\n  const k = v * 2 - 1;\n  const saw = 1 - .10 * (u * 13 % 1);\n  const w = .46 * sin(PI * u ** .55) ** .8 *\n    (u > .99 ? 0 : 1) * (abs(k) > .8 ? saw :\n    1);\n  const x = u + .10 * abs(k) * w - .26 *\n    (abs(k) ** 1.5) * exp(-u * 9);\n  return [x, .34 * u - .62 * u * u + abs(k) *\n    w * .35 + .025 * sin(u * 21 + k * 2) *\n    abs(k), k * w, (u + half) / TWO,\n    LETTERS ? 1 - v : v]; });\nconst BLADES = [blade(0),\n  quiet(() => blade(1))];\nconst LEAF = thin(stuff(LETTERS ?\n  '#72b940' : '#5f9a35', { map:\n  NERVES, bumpMap: NERVES, bumpScale: 3 }),\n  '.75,1.,.2', '.7');\n// place on the stem, direction, size\nconst LEAVES = [[.63, 222, 2.1], [.60, -12,\n  2.6], [.52, 160, 3.0], [.45, 20, 3.1],\n  [.38, 250, 3], [.33, 190, 3.2], [.28, -30,\n  3.2]].map(([p, a, s]) => ({ p, a: a * RAD,\n  s, o: add(BLADES[cos(a * RAD) < 0 ? 1 : 0],\n  LEAF, near) }));\nfunction leaves(f) {\n  LEAVES.forEach(({ p, a, s, o }, i) => {\n    const k = mix(.35, 1, FULL * part(f,\n      BLOOM + 8 + i * 3, BLOOM + 42 + i *\n      3));\n    o.position.copy(way.getPoint(p));\n    o.rotation.set(0, a, 0);\n    o.rotateZ(mix(-.7, .30, k) + .03 *\n      sin(f * .09 + i * 2));\n    o.rotateX(.35 * sin(i * 5) + .04 *\n      sin(f * .13 + i));\n    o.scale.setScalar(s * mix(.8, 1, k)); });\n}\n\n// ---- the field ---------------------------\nconst PLANT = (() => { const l = [];\n  const dark = C('#3a1d0b'), hot =\n    C('#ffc414'), leaf = C('#4f8a2c');\n  l.push([sheet(12, 3, (u, v) => {\n    const a = u * TAU; return [v * cos(a),\n      v * sin(a), dome(v), u, v]; }),\n    (u, v) => v > .7 ? C('#a05a10') : dark]);\n  l.push([sheet(12, 2, (u, v) => {\n    const a = -u * TAU, r = 1.1 * (1 - v *\n      .8); return [r * cos(a), r * sin(a),\n      -.03 - .45 * v, u, v]; }), leaf]);\n  for (let i = 0; i < 24; i++) {\n    const a = i / 24 * TAU + rnd() * .1;\n    const n = 1.05 + rnd() * .3;\n    l.push([sheet(2, 3, (u, v) => {\n      const k = u * 2 - 1, r = .9 + v * n;\n      const w = .20 * sin(PI * min(1, v *\n        .9 + .12)) * k;\n      return [r * cos(a) - w * sin(a), r *\n        sin(a) + w * cos(a), .3 * sin(v * 2)\n        - .1 * (i % 2), u, v]; }), (u, v) =>\n      hot.clone().lerp(C('#e07800'), .75 *\n        (1 - v) ** 1.5).multiplyScalar(i % 2\n        ? .72 : 1 - .25 * abs(u - .5))]); }\n  return join(l); })();\nconst BUSH = (() => { const l = [];\n  const leaf = C('#4c8430');\n  l.push([sheet(5, 3, (u, v) => { const a =\n    u * TAU; return [.2 * cos(a), -v * 14,\n    .2 * sin(a) - .5, u, v]; }), leaf]);\n  for (let i = 0; i < 9; i++) {\n    const a = i * 2.4, y = -1.9 - i * 1.0;\n    const s = 2.3 + i * .16;\n    const g = sheet(4, 2, (u, v) => {\n      const k = v * 2 - 1, w = .5 * sin(PI *\n        u ** .6) * k;\n      const x = u * s, h = .3 * u - .7 * u *\n        u + abs(w) * .3;\n      return [x * cos(a) - w * s * sin(a), y\n        + h * s, x * sin(a) + w * s *\n        cos(a) - .5, u, v]; });\n    l.push([g, leaf.clone().multiplyScalar(\n      1 - i * .07)]); }\n  return join(l); })();\nconst land = (x, z) => -4.2 + 3.4 * ease((-z -\n  30) / 200) + .9 * sin(x * .035 + z * .02);\nconst SUN = V3();\nconst FAR = { day: { value: 0 }, sun: {\n  value: SUN }, haze: { value: C('#fff') },\n  deep: { value: 1 } };\nconst HAZE = (m) => { m.onBeforeCompile =\n  (s) => { Object.assign(s.uniforms, FAR);\n  s.fragmentShader = `uniform vec3 haze;\n    uniform float day;\n    ${s.fragmentShader.replace(\n    '#include <opaque_fragment>',\n    `outgoingLight += diffuseColor.rgb *\n      vec3(1., .82, .2) * mix(.05, .35, day);\n    float far = 1. - exp(-max(0.,\n      vViewPosition.z - 14.) * .0028);\n    outgoingLight = mix(outgoingLight, haze,\n      far);\n    #include <opaque_fragment>`)}`; };\n  return m; };\nconst crop = HAZE(new THREE\n  .MeshLambertMaterial({ vertexColors: true,\n  side: THREE.DoubleSide }));\n// the others: shut, until they are not\nconst herd = HAZE(new THREE\n  .MeshLambertMaterial({ vertexColors: true,\n  side: THREE.DoubleSide }));\n{ const haze = herd.onBeforeCompile;\n  herd.onBeforeCompile = (s) => { haze(s);\n    s.vertexShader = `attribute float open;\n      ${s.vertexShader.replace(\n      '#include <begin_vertex>',\n      `#include <begin_vertex>\n      float r = length(position.xy);\n      float tip = max(0., r - .9);\n      float shut = 1. - open;\n      transformed.xy *= mix(1., (.9 - .42 *\n        tip) / max(r, .9), shut *\n        step(.9, r));\n      transformed.z += tip * .8 * shut;\n      vColor.rgb = mix(vColor.rgb, vec3(.13,\n        .20, .035), shut * .93 * smoothstep(\n        .5, .66, r));`)}`; }; }\nconst spots = [];\n{ for (let z = -7; z > -230; z -= mix(3.3, 7,\n    clamp(-z / 200))) {\n    const wide = 16 - z * .52;\n    const gap = mix(3.7, 5.2, clamp(-z /\n      200));\n    for (let x = -wide; x < wide; x += gap) {\n      const a = x + (rnd() - .5) * 2.2;\n      const b = z + (rnd() - .5) * 2.2;\n      if (z > -9 && abs(a) < 4.5) continue;\n      spots.push([a, b]); } }\n  const low = many(BUSH, crop, spots.length,\n    wide);\n  spots.forEach((p, i) => {\n    const [x, z] = p;\n    O.position.set(x, land(x, z) + (rnd() -\n      .5) * 2.4, z);\n    p.push(O.position.y, -48 + (rnd() - .5) *\n      34, 44 + rnd() * 22, .82 + rnd() * .3,\n      rnd());\n    O.rotation.set(0, p[3] * RAD, 0);\n    O.scale.setScalar(p[5]);\n    O.updateMatrix(); low.setMatrixAt(i,\n      O.matrix); });\n  add(sheet(20, 40, (u, v) => { const z = 20\n    - v * 330, x = (u - .5) * 420;\n    return [x, land(x, z) - 6.5, z]; }), HAZE(\n    new THREE.MeshLambertMaterial({ color:\n    '#23451a', side: THREE.DoubleSide })),\n    wide); }\nconst tops = many(PLANT, herd, spots.length,\n  wide);\nconst OPEN = new THREE\n  .InstancedBufferAttribute(new Float32Array(\n  spots.length), 1);\nPLANT.setAttribute('open', OPEN);\nfunction field(f) {\n  spots.forEach(([x, z, y, a, e, s, q], i) =>\n  { // from the first one to the horizon\n    const t = f - ALL - 4 * q - 28 * sqrt(\n      clamp(-z / 170)) + 4;\n    const k = FULL * spring(t / 15, 3.4, 3.4);\n    OPEN.array[i] = clamp(k, 0, 1.1);\n    const you = Math.atan2(eye.position.x - x,\n      eye.position.z - z) / RAD;\n    O.position.set(x, y, z);\n    O.rotation.set(0, 0, 0);\n    O.rotateY((mix(a, you, k) + 3 * sin(f *\n      .08 + x * .3)) * RAD);\n    O.rotateX((mix(e, -5, k) + 2 * sin(f *\n      .11 + z * .4)) * RAD);\n    O.scale.setScalar(s);\n    O.updateMatrix(); tops.setMatrixAt(i,\n      O.matrix); });\n  OPEN.needsUpdate = true;\n  tops.instanceMatrix.needsUpdate = true; }\nconst air = add(new THREE.SphereGeometry(900,\n  48, 32), new THREE.ShaderMaterial({\n  uniforms: FAR, side: THREE.BackSide,\n  depthWrite: false,\n  vertexShader: `varying vec3 d;\n    void main() { d = position;\n    gl_Position = projectionMatrix *\n      modelViewMatrix * vec4(position, 1.);\n    }`,\n  fragmentShader: `varying vec3 d;\n    uniform float day; uniform vec3 sun;\n    float h(vec2 p) { return fract(sin(dot(\n      p, vec2(41.3, 289.1))) * 43758.5); }\n    float n(vec2 p) { vec2 i = floor(p),\n      f = fract(p); f *= f * (3. - 2. * f);\n      return mix(mix(h(i), h(i + vec2(1, 0)),\n        f.x), mix(h(i + vec2(0, 1)), h(i +\n        1.), f.x), f.y); }\n    float fbm(vec2 p) { float s = 0., a =\n      .5; for (int i = 0; i < 5; i++) { s +=\n      a * n(p); p = p * 2.03 + 7.; a *= .5;\n      } return s; }\n    vec3 c(float r, float g, float b) {\n      return pow(vec3(r, g, b) / 255.,\n        vec3(2.2)); }\n    void main() {\n      vec3 v = normalize(d);\n      float y = max(v.y, 0.);\n      vec3 a = mix(c(196., 176., 190.),\n        mix(c(112., 138., 180.), c(52., 84.,\n        140.), smoothstep(.12, .6, y)),\n        smoothstep(.0, .2, y));\n      vec3 b = mix(c(255., 214., 150.),\n        mix(c(126., 190., 226.), c(40., 118.,\n        190.), smoothstep(.12, .7, y)),\n        smoothstep(-.02, .085, y));\n      vec3 o = mix(a, b, day);\n      float g = max(dot(v, sun), 0.);\n      o += c(255., 190., 100.) * (pow(g, 5.)\n        * .55 + pow(g, 40.) * 1.5) * day;\n      vec2 q = v.xz / (v.y + .16);\n      float w = smoothstep(.48, .78, fbm(q *\n        vec2(.8, 1.7) + 3.)) * smoothstep(\n        .02, .2, y);\n      o = mix(o, mix(c(120., 130., 165.),\n        c(255., 236., 208.) * 1.15, day),\n        w * .6);\n      gl_FragColor = vec4(o, 1.); }` }),\n  wide);\nair.castShadow = air.receiveShadow = false;\nair.renderOrder = -9;\n\n// ---- light: one sun, and all of the sky --\nconst sun = new THREE.DirectionalLight(\n  '#ffffff', 1);\nconst sky = new THREE.DirectionalLight(\n  '#ffffff', 1);\nfor (const l of [sun, sky]) {\n  l.castShadow = true;\n  const n = (l === sun ? 2048 : 1024) /\n    (BIG ? 1 : 2);\n  l.shadow.mapSize.set(n, n);\n  const c = l.shadow.camera;\n  c.left = c.bottom = -3.4;\n  c.right = c.top = 3.4;\n  c.near = 1; c.far = 40;\n  l.shadow.normalBias = .012;\n  l.shadow.bias = -.0005;\n  l.shadow.radius = l === sky ? 3 : 1.2;\n  l.target.position.set(0, -.7, 0);\n  near.add(l, l.target); }\nconst soft = new THREE.HemisphereLight(\n  '#ffffff', '#6f8a3a', 1);\nnear.add(soft);\nconst sun2 = sun.clone(), soft2 =\n  soft.clone();\nsun2.castShadow = false;\nwide.add(sun2, soft2);\nconst DOME = Array.from({ length: LOOKS },\n  (_, i) => { const u = (i + .5) / LOOKS;\n    const a = i * 2.39996 + .6;\n    const y = 1 - u * 1.15;\n    const r = sqrt(1 - y * y);\n    const v = V3(cos(a) * r, y, sin(a) * r);\n    v.z = abs(v.z) + .35;\n    return v.normalize(); });\nfunction shine(f, i) {\n  const k = FULL * part(f, ...DAY);\n  FAR.day.value = k;\n  const a = -64 * RAD, e = mix(9, 25, k) *\n    RAD;\n  SUN.set(sin(a) * cos(e), sin(e), cos(a) *\n    cos(e));\n  const r = .03 * sqrt((i + .5) / LOOKS);\n  sun.position.copy(SUN);\n  sun.position.x += r * cos(i * 2.4);\n  sun.position.y += r * sin(i * 2.4);\n  sun.position.multiplyScalar(18).add(\n    sun.target.position);\n  sun.color.set('#c9d4f2').lerp(\n    C('#ffe6b4'), k);\n  sun.intensity = mix(2.2, 3.7, k);\n  const d = DOME[(i * 5) % LOOKS];\n  sky.position.copy(d).multiplyScalar(18)\n    .add(sky.target.position);\n  sky.color.set('#a9bfe6').lerp(\n    C('#dcebff'), k);\n  sky.intensity = mix(1.9, 1.7, k);\n  soft.color.set('#8fa6d0').lerp(\n    C('#cfe4ff'), k);\n  soft.intensity = mix(.9, .85, k);\n  FAR.haze.value.set('#7f86a6').lerp(\n    C('#ffe3a0'), k);\n  sun2.position.copy(sun.position);\n  sun2.color.copy(sun.color);\n  sun2.intensity = sun.intensity * .8;\n  soft2.color.copy(soft.color);\n  soft2.intensity = soft.intensity * 1.6; }\n\n// ---- the camera, and where it looks ------\nconst eye = new THREE.PerspectiveCamera(30,\n  W / H, .5, 2000);\n// frame, side, height, distance, look at y\nconst PATH = [[0, -27, -13, 13.2, -.42],\n  [FITS, -25, -11, 12.2, -.36],\n  [112, -20, -8, 12.6, -.4],\n  [156, 2, 2, 17.4, -.8],\n  [206, 0, 5.4, 23.6, -1.75],\n  [FRAMES, 0, 5.6, 24, -1.8]];\nlet away = 1;\nfunction look(f) {\n  const n = FULL ? f : min(f, FITS);\n  let i = PATH.findIndex((k) => k[0] > n);\n  if (i < 0) i = PATH.length - 1;\n  const p = PATH[i - 1], q = PATH[i];\n  let u = clamp((n - p[0]) / (q[0] - p[0]));\n  u = i === 1 || i > 4 ? u * (2 - u) :\n    ease(u);\n  const [, a, e, d, y] = p.map((x, j) =>\n    mix(x, q[j], u));\n  away = d;\n  eye.position.set(sin(a * RAD) * cos(e *\n    RAD) * d, sin(e * RAD) * d, cos(a * RAD)\n    * cos(e * RAD) * d);\n  eye.lookAt(0, y, 0);\n  return FULL * part(f, 112, 170); }\nfunction nod(f) {\n  const k = FULL * spring((f - LIFT) / 17,\n    3.6, 3.0) + .24 * hope(f);\n  const w = sin(f * .07) * 1.2;\n  head.rotation.set(0, 0, 0);\n  head.rotateY((mix(-37, 0, k) + w) * RAD);\n  head.rotateX((mix(20, -5, k) + .8 *\n    sin(f * .09 + 1)) * RAD);\n  head.rotateZ(mix(-7, 0, k) * RAD);\n  head.position.set(mix(-.12, 0, k),\n    mix(-.12, 0, k), mix(.1, 0, k)); }\n\n// ---- the words ---------------------------\nconst over = new THREE.Scene();\nconst PX = 1080 / W, TALL = H * PX;\nconst lens = new THREE.OrthographicCamera(\n  0, 1080, 0, -TALL, -1, 1);\nconst board = (w, h, draw) => {\n  const c = document.createElement('canvas');\n  c.width = w; c.height = h;\n  const t = new THREE.CanvasTexture(c);\n  t.colorSpace = THREE.SRGBColorSpace;\n  t.anisotropy = 4;\n  const o = new THREE.Mesh(\n    new THREE.PlaneGeometry(w, h),\n    new THREE.MeshBasicMaterial({ map: t,\n      transparent: true, depthTest: false,\n      toneMapped: false }));\n  o.draw = (v) => { if (v === o.v) return;\n    o.v = v; const x = c.getContext('2d');\n    x.clearRect(0, 0, w, h); draw(x, v);\n    t.needsUpdate = true; };\n  o.place = (x, y, s = 1, a = 1) => {\n    o.position.set(x, -y, 0);\n    o.scale.setScalar(max(s, 1e-4));\n    o.material.opacity = a;\n    o.visible = s > .01 && a > .01; };\n  over.add(o); return o; };\nconst say = (text) => { const o = board(1080,\n  190, (c) => { c.textAlign = 'center';\n  c.font = '800 104px Inter, sans-serif';\n  c.shadowColor = 'rgba(8,18,40,.7)';\n  c.shadowBlur = 28;\n  c.fillStyle = '#ffffff';\n  for (const _ of [0, 1])\n    c.fillText(text, 540, 126, 960); });\n  o.draw(1); return o; };\nconst first = say('almost.');\nconst last = say('there.');\nconst card = board(700, 200, (c, v) => {\n  const [turn, bare] = v.split('|');\n  c.fillStyle = '#14131c';\n  c.beginPath();\n  c.roundRect(0, 0, 700, 200, 36); c.fill();\n  c.font = '700 66px \"JetBrains Mono\", ' +\n    'monospace';\n  let x = 46;\n  for (const [t, k] of [['turn', '#82aaff'],\n    [' = ', '#d7dae2'], [turn + '\u00b0',\n    '#ffc83a']]) { c.fillStyle = k;\n    c.fillText(t, x, 90);\n    x += c.measureText(t).width; }\n  c.fillStyle = bare === '0' ? '#c3e88d' :\n    '#d7dae2';\n  c.font = '700 44px Inter, sans-serif';\n  c.fillText(bare === '0' ? 'no gaps' :\n    bare + '% empty', 48, 160); });\nconst pop = (f, a) => {\n  const t = (f - a) / 9;\n  return t <= 0 ? 0 : t >= 1.6 ? 1 :\n    1 - .45 * exp(-5 * t) * cos(t * 7); };\nfunction words(f) {\n  const t = dial(f), e = empty(t);\n  const pct = round(e * 100);\n  first.place(540, 290, 1, 1 - part(f,\n    FITS - 6, FITS + 2) * FULL);\n  last.place(540, 290, FULL * pop(f, ALL -\n    2));\n  card.draw((floor(t * 10 + .001) / 10)\n    .toFixed(1) + '|' + pct);\n  card.place(540, 1440, 1, 1 - FULL * part(f,\n    BLOOM + 14, BLOOM + 24));\n  return { turn: t, empty: pct }; }\n\n// ---- many looks make one frame -----------\nconst flat = new THREE.Camera();\nconst full = (shader, uniforms, more) => {\n  const s = new THREE.Scene();\n  const o = new THREE.Mesh(\n    new THREE.PlaneGeometry(2, 2),\n    new THREE.ShaderMaterial({ uniforms,\n      depthTest: false, depthWrite: false,\n      vertexShader: `varying vec2 p;\n      void main() { p = uv; gl_Position =\n        vec4(position.xy, 0., 1.); }`,\n      fragmentShader: `varying vec2 p;\n        uniform sampler2D t; uniform float k;\n        ${shader}`, ...more }));\n  o.frustumCulled = false; s.add(o);\n  s.u = uniforms; return s; };\nconst film = (samples, s = 1, more = {}) =>\n  new THREE.WebGLRenderTarget(round(W * s),\n    round(H * s), { type:\n    THREE.HalfFloatType, samples, ...more });\nconst back = film(0, 1, { depthTexture:\n  new THREE.DepthTexture(W, H,\n    THREE.UnsignedIntType) });\nconst haze = film(0, BIG ? .5 : 1);\nconst shot = film(BIG ? 0 : 4, FINE);\nconst sum = film(0, FINE);\nconst g1 = film(0, .25), g2 = film(0, .25);\n// far things go soft, like in a real lens\nconst TAPS = 56;\nconst lensBlur = full(`uniform sampler2D z;\n  uniform vec2 px; uniform float at, open;\n  float coc(vec2 q) { float d = texture2D(z,\n    q).x; float n = .5, f = 2000.;\n    float w = n * f / (f - d * (f - n));\n    return min(open * abs(1. - at / w),\n      open); }\n  void main() { float c = coc(p);\n    vec3 s = min(texture2D(t, p).rgb,\n      vec3(5.)); float m = 1.;\n    for (int i = 1; i < ${TAPS}; i++) {\n      float r = open * sqrt(float(i) /\n        ${TAPS}.); float a = float(i) *\n        2.39996;\n      vec2 q = p + px * r * vec2(cos(a),\n        sin(a));\n      float w = smoothstep(r - 1.5, r + 1.5,\n        min(coc(q), c + 4.));\n      s += w * min(texture2D(t, q).rgb,\n        vec3(5.)); m += w; }\n    gl_FragColor = vec4(s / m, 1.); }`, {\n  t: { value: back.texture }, k: { value: 1 },\n  z: { value: back.depthTexture }, px: {\n  value: new THREE.Vector2(1 / W, 1 / H) },\n  at: { value: 10 }, open: { value: 10 } });\nnear.background = haze.texture;\nconst layer = full(`void main() {\n  gl_FragColor = vec4(min(texture2D(t, p)\n    .rgb, vec3(6.)), 1.) * k; }`, { t: {\n  value: shot.texture }, k: { value: 1 } },\n  { transparent: true,\n    blending: THREE.CustomBlending,\n    blendSrc: THREE.OneFactor,\n    blendDst: THREE.OneFactor });\nconst glow = full(`uniform vec2 d;\n  void main() { vec3 s = vec3(0.);\n    for (int i = -8; i <= 8; i++) {\n      vec3 c = texture2D(t, p + d * float(i))\n        .rgb; if (k > .5) c = max(c - .85,\n        0.);\n      s += c * exp(-float(i * i) / 28.); }\n    gl_FragColor = vec4(s / 9.4, 1.); }`, {\n  t: { value: null }, k: { value: 1 },\n  d: { value: new THREE.Vector2() } });\n// far away, the sky and the field: more code\nconst COLS = LETTERS || 1;\nconst ROWS = round(COLS * H / W * .6);\nconst page = paint(COLS * 18, ROWS * 30,\n  (c, w, h) => { c.fillStyle = '#ffffff';\n    c.fillRect(0, 0, w, h);\n    knit(c, 0, 0, w, h, ROWS, COLS,\n      '#000000'); }, false);\nconst woven = film(0, FINE);\nconst weave = full(`uniform sampler2D page;\n  void main() { vec3 c = texture2D(t, p).rgb;\n    float w = texture2D(page, p).r;\n    gl_FragColor = vec4(c * mix(k, 1.2, w),\n      1.); }`, { t: { value: haze.texture },\n  k: { value: .6 }, page: { value: page } });\nif (LETTERS) near.background = woven.texture;\nconst print = full(`uniform sampler2D g;\n  void main() {\n  vec3 c = texture2D(t, p).rgb +\n    texture2D(g, p).rgb * k;\n  vec2 q = p - vec2(.5, .54);\n  c *= .92 - .6 * dot(q, q);\n  // bright yellow stays yellow\n  c = c * (2.51 * c + .03) / (c * (2.43 * c +\n    .59) + .14);\n  c = mix(vec3(dot(c, vec3(.3, .6, .1))), c,\n    1.08);\n  gl_FragColor = vec4(clamp(c, 0., 1.), 1.);\n  #include <colorspace_fragment>\n  }`, { t: { value: sum.texture }, g: {\n  value: g2.texture }, k: { value: .35 } });\n\nexport function frame(f) {\n  gl.autoClear = false;\n  gl.toneMapping = THREE.NoToneMapping;\n  const draw = (s, c, to) => {\n    gl.setRenderTarget(to); gl.clear();\n    gl.render(s, c); };\n  shine(f, 0);\n  const u = look(f + .25);\n  field(f); draw(wide, eye, back);\n  lensBlur.u.at.value = away;\n  lensBlur.u.open.value = W * mix(.030, .0105,\n    u);\n  draw(lensBlur, flat, haze);\n  if (LETTERS) draw(weave, flat, woven);\n  gl.setRenderTarget(sum); gl.clear();\n  for (let i = 0; i < LOOKS; i++) {\n    const n = (i * 5 % LOOKS + .5) / LOOKS;\n    const t = f + .5 * n;\n    face(t); petals(t); nod(t); stalk();\n    leaves(t); shine(t, i); look(t);\n    eye.setViewOffset(W, H, (i * .618 % 1) -\n      .5, n - .5, W, H);\n    draw(near, eye, shot);\n    eye.clearViewOffset();\n    layer.u.k.value = 1 / LOOKS;\n    gl.setRenderTarget(sum);\n    gl.render(layer, flat); }\n  const blur = (from, to, x, y, k) => {\n    glow.u.t.value = from.texture;\n    glow.u.d.value.set(x, y);\n    glow.u.k.value = k;\n    draw(glow, flat, to); };\n  blur(sum, g1, 5 / W, 0, 1);\n  blur(g1, g2, 0, 5 / H, 0);\n  draw(print, flat, null);\n  const now = words(f);\n  gl.render(over, lens);\n  return now;\n}\n";
+let n = 0;
+function calistir() { document.getElementById('v').srcdoc = SABLON + '<!-- ' + (n++) + ' -->'; }
+function geri() { document.getElementById('k').value = ILK; calistir(); }
+calistir();
+</script>
+<p class="alt">License: 0BSD (use it for anything). Keeping the first line is a kind request, not a condition.
+More: <a href="../">all programs</a>.</p>
+</body></html>

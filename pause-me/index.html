@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>the butterfly you can&#x27;t pause · in60lines</title>
+<style>
+body{background:#0b0a10;color:#d7dae2;font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:24px}
+h1{font-size:22px;margin:0 0 4px} .alt{color:#8a90a2;margin:0 0 18px}
+iframe{width:100%;max-width:400px;aspect-ratio:4/7.11;border:0;border-radius:10px;display:block;background:#0b0a10}
+textarea{width:100%;box-sizing:border-box;min-height:60vh;background:#14131c;color:#d7dae2;border:0;border-radius:8px;
+padding:16px;font:14px/1.45 "JetBrains Mono",Consolas,monospace;tab-size:2}
+button{background:#ffc45c;color:#0b0a10;border:0;border-radius:6px;padding:8px 16px;font-weight:600;cursor:pointer;
+margin:12px 8px 12px 0}
+code{color:#c3e88d} a{color:#82aaff}
+</style></head><body>
+<h1>the butterfly you can&#x27;t pause</h1>
+<p class="alt">224 lines of JavaScript (three.js) · <code>pause_me.js</code> · running live below</p>
+<iframe id="v" title="the program, running"></iframe>
+<form class="n" onsubmit="adYaz(event)"><input id="ad" maxlength="14" autocomplete="off" placeholder="your word" aria-label="Type a name"> <button>Hide it in the dust</button></form>
+<p style="margin:0"><button onclick="adGonder(this)">Send it with this word</button></p>
+<style>.n{display:flex;gap:8px;align-items:center;max-width:520px}.n input{flex:1;min-width:0;background:#14131c;color:#d7dae2;border:1px solid #3a3850;border-radius:6px;padding:9px 12px;font-size:16px}</style>
+<p><button onclick="calistir()">▶ Run</button><button onclick="geri()">Reset code</button>
+<button onclick="navigator.clipboard.writeText(document.getElementById('k').value);this.textContent='Copied'">Copy code</button></p>
+<p><b>Type a word and send the link: it is only there while it moves. Tap the dust to pause it.</b></p>
+<p class="alt">This is the exact program from the reel. Change a number (try the ones in CAPITALS), press Run, and it
+redraws in your browser. Same seed, so the first run is the reel's picture.</p>
+<textarea id="k" spellcheck="false">// in60lines
+// Every frame is random dust. The butterfly
+// is only in the way the dust moves.
+// Pause it and there is nothing to see.
+const WORD = &#x27;miss you&#x27;; // hide your own
+
+import * as THREE from &#x27;three&#x27;;
+const { sin, cos, abs, min, max, ceil, PI,
+  random, round } = Math;
+
+const DOTS = 90; // across the screen
+const SIZE = innerWidth / DOTS;
+const ROWS = ceil(innerHeight / SIZE);
+
+// ---- when things happen, in frames ----
+const STOP = 78, GO = 110; // stands still
+const SPELL = 184; // wings turn into a word
+export const FRAMES = 284;
+const MOVES = FRAMES - (GO - STOP);
+
+// ---- two sheets of dust ----
+const sheet = () =&gt; Array.from(
+  { length: max(MOVES, ROWS) }, () =&gt;
+    Array.from({ length: DOTS }, random));
+const rising = sheet(), falling = sheet();
+const at = (dust, x, y) =&gt;
+  dust[(y % dust.length + dust.length) %
+    dust.length][x];
+
+// ---- a shape nobody gets to see ----
+const pen = document.createElement(&#x27;canvas&#x27;)
+  .getContext(&#x27;2d&#x27;, {
+    willReadFrequently: true });
+pen.canvas.width = DOTS;
+pen.canvas.height = ROWS;
+const MID = ROWS * .335;
+
+function butterfly(f) {
+  const open = .5 + .5 *
+    abs(cos((f - 8) * PI / 26));
+  pen.translate(
+    DOTS / 2 + 4 * sin(f / 23),
+    MID + 2.5 * sin(f / 14));
+  pen.rotate(.1 * sin(f / 19));
+  pen.scale(.92, .92);
+  for (const side of [-1, 1]) {
+    pen.save();
+    pen.scale(side * open, 1);
+    pen.beginPath(); // upper wing
+    pen.moveTo(0, -4);
+    pen.bezierCurveTo(6, -22, 24, -37,
+      37, -31);
+    pen.bezierCurveTo(43, -27, 37, 1, 22, 3);
+    pen.lineTo(0, 4);
+    pen.fill();
+    pen.beginPath(); // lower wing
+    pen.moveTo(0, 0);
+    pen.lineTo(21, 5);
+    pen.bezierCurveTo(33, 9, 31, 24, 21, 30);
+    pen.bezierCurveTo(13, 33, 5, 22, 0, 10);
+    pen.fill();
+    pen.restore();
+  }
+  pen.beginPath();
+  pen.ellipse(0, -1, 3, 16, 0, 0, 2 * PI);
+  pen.fill();
+}
+
+function word(f) {
+  const lines = WORD.trim().split(/\s+/);
+  pen.font = &#x27;900 100px Inter&#x27;;
+  pen.letterSpacing = &#x27;5px&#x27;;
+  const wide = max(...lines.map((s) =&gt;
+    pen.measureText(s).width));
+  const px = min(8000 / wide, ROWS * .4 /
+    lines.length, 46);
+  const k = min(1, (f - SPELL + 1) / 7,
+    (FRAMES - f) / 6); // opens like wings
+  pen.translate(DOTS / 2, MID);
+  pen.scale(k, 1);
+  pen.font = `900 ${px}px Inter`;
+  pen.letterSpacing = `${px / 20}px`;
+  pen.textAlign = &#x27;center&#x27;;
+  lines.forEach((s, i) =&gt; pen.fillText(s, 0,
+    px * (.34 + .84 *
+      (i - (lines.length - 1) / 2))));
+}
+
+// ---- the whole trick ----
+const grain = new Float32Array(DOTS * ROWS);
+function draw(n, hidden) {
+  for (let y = 0; y &lt; ROWS; y++)
+    for (let x = 0; x &lt; DOTS; x++)
+      grain[y * DOTS + x] = hidden(x, y)
+        ? at(rising, x, y + n)
+        : at(falling, x, y - n);
+}
+
+// ---- the screen ----
+const renderer = new THREE.WebGLRenderer({
+  preserveDrawingBuffer: true });
+renderer.setPixelRatio(
+  min(2, devicePixelRatio));
+renderer.setSize(innerWidth, innerHeight);
+document.body.append(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(
+  &#x27;#0b0a10&#x27;);
+const camera = new THREE.OrthographicCamera(
+  0, innerWidth, 0, -innerHeight, -9, 9);
+
+// colour belongs to the place, not the dust,
+// so it gives nothing away
+const SKY = [&#x27;#9a72ff&#x27;, &#x27;#ff6aa2&#x27;,
+  &#x27;#ffbe72&#x27;].map((c) =&gt; new THREE.Color(c));
+const place = [], paint = [];
+for (let y = 0; y &lt; ROWS; y++)
+  for (let x = 0; x &lt; DOTS; x++) {
+    place.push((x + .5) * SIZE,
+      -(y + .5) * SIZE, 0);
+    const h = 2 * y / ROWS, i = h &lt; 1 ? 0 : 1;
+    paint.push(...SKY[i].clone()
+      .lerp(SKY[i + 1], h - i));
+  }
+const dots = new THREE.BufferGeometry();
+const size = new THREE.BufferAttribute(
+  grain, 1);
+dots.setAttribute(&#x27;position&#x27;, new THREE
+  .Float32BufferAttribute(place, 3));
+dots.setAttribute(&#x27;color&#x27;, new THREE
+  .Float32BufferAttribute(paint, 3));
+dots.setAttribute(&#x27;grain&#x27;, size);
+scene.add(new THREE.Points(dots,
+  new THREE.ShaderMaterial({
+    transparent: true, depthTest: false,
+    uniforms: { px: { value: SIZE *
+      renderer.getPixelRatio() } },
+    vertexShader: `
+      attribute float grain;
+      attribute vec3 color;
+      uniform float px;
+      varying vec3 c; varying float r;
+      void main() {
+        c = color;
+        r = max(0., grain - .45) * 1.1 * px;
+        gl_Position = projectionMatrix *
+          modelViewMatrix *
+          vec4(position, 1.);
+        gl_PointSize = px + 2.;
+      }`,
+    fragmentShader: `
+      uniform float px;
+      varying vec3 c; varying float r;
+      void main() {
+        float d = length(gl_PointCoord - .5)
+          * (px + 2.);
+        float a = clamp(r - d + .5, 0., 1.);
+        if (r &lt;= 0.) discard;
+        gl_FragColor = vec4(c, a);
+        #include &lt;colorspace_fragment&gt;
+      }` })));
+
+// ---- what it says ----
+const SAY = [
+  [0, &#x27;pause this video.&#x27;, &#x27;it disappears.&#x27;],
+  [STOP, &#x27;see? just dust.&#x27;],
+  [GO, &#x27;no frame has a&#x27;, &#x27;butterfly in it.&#x27;],
+  [SPELL, &#x27;now screenshot this.&#x27;],
+];
+const U = innerWidth / 1080;
+const page = document.createElement(&#x27;canvas&#x27;)
+  .getContext(&#x27;2d&#x27;);
+page.canvas.width = 1000;
+page.canvas.height = 260;
+const print = new THREE.CanvasTexture(
+  page.canvas);
+print.colorSpace = THREE.SRGBColorSpace;
+const note = new THREE.Mesh(
+  new THREE.PlaneGeometry(1000 * U, 260 * U),
+  new THREE.MeshBasicMaterial({ map: print,
+    transparent: true, depthTest: false }));
+note.position.set(innerWidth / 2,
+  -innerHeight * .59, 1);
+scene.add(note);
+let said = &#x27;&#x27;;
+function say(f) {
+  const [, ...lines] = SAY.findLast(
+    ([when]) =&gt; f &gt;= when);
+  if (said === lines.join()) return;
+  said = lines.join();
+  page.clearRect(0, 0, 1000, 260);
+  page.font = &#x27;700 64px Inter&#x27;;
+  page.textAlign = &#x27;center&#x27;;
+  const w = 88 + max(...lines.map((s) =&gt;
+    page.measureText(s).width));
+  const h = 50 + 80 * lines.length;
+  page.fillStyle = &#x27;#0b0a10&#x27;;
+  page.beginPath();
+  page.roundRect(500 - w / 2, 130 - h / 2,
+    w, h, 30);
+  page.fill();
+  page.fillStyle = &#x27;#ffffff&#x27;;
+  lines.forEach((s, i) =&gt; page.fillText(s,
+    500, 153 + 80 *
+      (i - (lines.length - 1) / 2)));
+  print.needsUpdate = true;
+}
+
+export function frame(f) {
+  // n counts the frames that moved
+  const n = f &lt; STOP ? f : f &lt; GO ? STOP :
+    f - (GO - STOP);
+  pen.resetTransform();
+  pen.clearRect(0, 0, DOTS, ROWS);
+  if (f &lt; SPELL) butterfly(n); else word(f);
+  const ink = pen.getImageData(0, 0, DOTS,
+    ROWS).data;
+  draw(n, (x, y) =&gt;
+    ink[4 * (y * DOTS + x) + 3] &gt; 127);
+  size.needsUpdate = true;
+  say(f);
+  renderer.render(scene, camera);
+  return { n };
+}
+</textarea>
+<script>
+const SABLON = "<!DOCTYPE html><html><head><meta charset=\"utf-8\">\n<style>html,body{margin:0;height:100%;background:#0b0a10;overflow:hidden}canvas{display:block}\n#h{position:fixed;left:8px;bottom:8px;color:#ff8a8a;font:12px monospace;white-space:pre-wrap}\n#b{position:fixed;inset:0;display:grid;place-items:center;color:#8a90a2;font:15px system-ui,sans-serif}<\/style>\n<style>@font-face{font-family:Inter;font-weight:100 900;src:url('https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5/files/inter-latin-wght-normal.woff2')}<\/style>\n<style>@font-face{font-family:Inter;font-weight:100 900;src:url('https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5/files/inter-latin-ext-wght-normal.woff2');unicode-range:U+0100-02BA,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20C0,U+2C60-2C7F,U+A720-A7FF}<\/style>\n<script type=\"importmap\">{\"imports\": {\"three\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js\", \"three/addons/\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/\", \"post/\": \"https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/postprocessing/\"}}<\/script>\n<script>(function(){let s=60>>>0;Math.random=function(){s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);\nt=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}})();<\/script>\n<script type=\"module\">\ntry {\n  const kod = parent.document.getElementById('k').value;\n  if (kod.includes('px Inter')) await Promise.race([document.fonts.load('900 100px Inter', kod), new Promise((r) => setTimeout(r, 3000))]).catch(() => 0);\n  const m = await import(URL.createObjectURL(new Blob([kod], {type: 'text/javascript'})));\n  let f = 0, t0 = null;                       // 30 kare/sn: reelle ayn\u0131 h\u0131z\n  let dur = false;\n  addEventListener('pointerdown', () => { dur = !dur; });\n  const adim = (t) => {\n    if (t0 === null) t0 = t;\n    if (dur) { t0 = t - f / 0.03; return requestAnimationFrame(adim); }\n    if (f >= m.FRAMES) { f = 0; t0 = t; }\n    let n = 0;                                // yava\u015f telefonda yeti\u015fmeye \u00e7al\u0131\u015f\u0131p donmas\u0131n: yava\u015f ama ak\u0131c\u0131\n    while (f < m.FRAMES && f <= (t - t0) * 0.03 && n++ < 2) { m.frame(f); f++; }\n    if (f <= (t - t0) * 0.03) t0 = t - f / 0.03;\n    requestAnimationFrame(adim);\n    document.getElementById('b')?.remove();   // ilk kare \u00e7izildi (a\u011f\u0131r sahne telefonda saniyelerce kurulur)\n  };\n  requestAnimationFrame(adim);\n  // kod sayfas\u0131n\u0131n s\u00fcrg\u00fcleri (reel.json `surgu`): program\u0131n d\u0131\u015fa a\u00e7t\u0131\u011f\u0131 i\u015flevi \u00e7a\u011f\u0131r\u0131r, son kareyi yeniden \u00e7izer\n  addEventListener('message', (e) => {\n    const d = e.data;\n    if (!d || typeof m[d.islev] !== 'function') return;\n    m[d.islev](...d.args);\n    if (f >= m.FRAMES) m.frame(m.FRAMES - 1);\n  });\n} catch (e) { document.getElementById('b')?.remove();\n  document.body.insertAdjacentHTML('beforeend', '<div id=h><\/div>'); h.textContent = String(e); }\n<\/script><\/head><body><div id=\"b\">building the scene\u2026<\/div><\/body><\/html>", ILK = "// in60lines\n// Every frame is random dust. The butterfly\n// is only in the way the dust moves.\n// Pause it and there is nothing to see.\nconst WORD = 'miss you'; // hide your own\n\nimport * as THREE from 'three';\nconst { sin, cos, abs, min, max, ceil, PI,\n  random, round } = Math;\n\nconst DOTS = 90; // across the screen\nconst SIZE = innerWidth / DOTS;\nconst ROWS = ceil(innerHeight / SIZE);\n\n// ---- when things happen, in frames ----\nconst STOP = 78, GO = 110; // stands still\nconst SPELL = 184; // wings turn into a word\nexport const FRAMES = 284;\nconst MOVES = FRAMES - (GO - STOP);\n\n// ---- two sheets of dust ----\nconst sheet = () => Array.from(\n  { length: max(MOVES, ROWS) }, () =>\n    Array.from({ length: DOTS }, random));\nconst rising = sheet(), falling = sheet();\nconst at = (dust, x, y) =>\n  dust[(y % dust.length + dust.length) %\n    dust.length][x];\n\n// ---- a shape nobody gets to see ----\nconst pen = document.createElement('canvas')\n  .getContext('2d', {\n    willReadFrequently: true });\npen.canvas.width = DOTS;\npen.canvas.height = ROWS;\nconst MID = ROWS * .335;\n\nfunction butterfly(f) {\n  const open = .5 + .5 *\n    abs(cos((f - 8) * PI / 26));\n  pen.translate(\n    DOTS / 2 + 4 * sin(f / 23),\n    MID + 2.5 * sin(f / 14));\n  pen.rotate(.1 * sin(f / 19));\n  pen.scale(.92, .92);\n  for (const side of [-1, 1]) {\n    pen.save();\n    pen.scale(side * open, 1);\n    pen.beginPath(); // upper wing\n    pen.moveTo(0, -4);\n    pen.bezierCurveTo(6, -22, 24, -37,\n      37, -31);\n    pen.bezierCurveTo(43, -27, 37, 1, 22, 3);\n    pen.lineTo(0, 4);\n    pen.fill();\n    pen.beginPath(); // lower wing\n    pen.moveTo(0, 0);\n    pen.lineTo(21, 5);\n    pen.bezierCurveTo(33, 9, 31, 24, 21, 30);\n    pen.bezierCurveTo(13, 33, 5, 22, 0, 10);\n    pen.fill();\n    pen.restore();\n  }\n  pen.beginPath();\n  pen.ellipse(0, -1, 3, 16, 0, 0, 2 * PI);\n  pen.fill();\n}\n\nfunction word(f) {\n  const lines = WORD.trim().split(/\\s+/);\n  pen.font = '900 100px Inter';\n  pen.letterSpacing = '5px';\n  const wide = max(...lines.map((s) =>\n    pen.measureText(s).width));\n  const px = min(8000 / wide, ROWS * .4 /\n    lines.length, 46);\n  const k = min(1, (f - SPELL + 1) / 7,\n    (FRAMES - f) / 6); // opens like wings\n  pen.translate(DOTS / 2, MID);\n  pen.scale(k, 1);\n  pen.font = `900 ${px}px Inter`;\n  pen.letterSpacing = `${px / 20}px`;\n  pen.textAlign = 'center';\n  lines.forEach((s, i) => pen.fillText(s, 0,\n    px * (.34 + .84 *\n      (i - (lines.length - 1) / 2))));\n}\n\n// ---- the whole trick ----\nconst grain = new Float32Array(DOTS * ROWS);\nfunction draw(n, hidden) {\n  for (let y = 0; y < ROWS; y++)\n    for (let x = 0; x < DOTS; x++)\n      grain[y * DOTS + x] = hidden(x, y)\n        ? at(rising, x, y + n)\n        : at(falling, x, y - n);\n}\n\n// ---- the screen ----\nconst renderer = new THREE.WebGLRenderer({\n  preserveDrawingBuffer: true });\nrenderer.setPixelRatio(\n  min(2, devicePixelRatio));\nrenderer.setSize(innerWidth, innerHeight);\ndocument.body.append(renderer.domElement);\nconst scene = new THREE.Scene();\nscene.background = new THREE.Color(\n  '#0b0a10');\nconst camera = new THREE.OrthographicCamera(\n  0, innerWidth, 0, -innerHeight, -9, 9);\n\n// colour belongs to the place, not the dust,\n// so it gives nothing away\nconst SKY = ['#9a72ff', '#ff6aa2',\n  '#ffbe72'].map((c) => new THREE.Color(c));\nconst place = [], paint = [];\nfor (let y = 0; y < ROWS; y++)\n  for (let x = 0; x < DOTS; x++) {\n    place.push((x + .5) * SIZE,\n      -(y + .5) * SIZE, 0);\n    const h = 2 * y / ROWS, i = h < 1 ? 0 : 1;\n    paint.push(...SKY[i].clone()\n      .lerp(SKY[i + 1], h - i));\n  }\nconst dots = new THREE.BufferGeometry();\nconst size = new THREE.BufferAttribute(\n  grain, 1);\ndots.setAttribute('position', new THREE\n  .Float32BufferAttribute(place, 3));\ndots.setAttribute('color', new THREE\n  .Float32BufferAttribute(paint, 3));\ndots.setAttribute('grain', size);\nscene.add(new THREE.Points(dots,\n  new THREE.ShaderMaterial({\n    transparent: true, depthTest: false,\n    uniforms: { px: { value: SIZE *\n      renderer.getPixelRatio() } },\n    vertexShader: `\n      attribute float grain;\n      attribute vec3 color;\n      uniform float px;\n      varying vec3 c; varying float r;\n      void main() {\n        c = color;\n        r = max(0., grain - .45) * 1.1 * px;\n        gl_Position = projectionMatrix *\n          modelViewMatrix *\n          vec4(position, 1.);\n        gl_PointSize = px + 2.;\n      }`,\n    fragmentShader: `\n      uniform float px;\n      varying vec3 c; varying float r;\n      void main() {\n        float d = length(gl_PointCoord - .5)\n          * (px + 2.);\n        float a = clamp(r - d + .5, 0., 1.);\n        if (r <= 0.) discard;\n        gl_FragColor = vec4(c, a);\n        #include <colorspace_fragment>\n      }` })));\n\n// ---- what it says ----\nconst SAY = [\n  [0, 'pause this video.', 'it disappears.'],\n  [STOP, 'see? just dust.'],\n  [GO, 'no frame has a', 'butterfly in it.'],\n  [SPELL, 'now screenshot this.'],\n];\nconst U = innerWidth / 1080;\nconst page = document.createElement('canvas')\n  .getContext('2d');\npage.canvas.width = 1000;\npage.canvas.height = 260;\nconst print = new THREE.CanvasTexture(\n  page.canvas);\nprint.colorSpace = THREE.SRGBColorSpace;\nconst note = new THREE.Mesh(\n  new THREE.PlaneGeometry(1000 * U, 260 * U),\n  new THREE.MeshBasicMaterial({ map: print,\n    transparent: true, depthTest: false }));\nnote.position.set(innerWidth / 2,\n  -innerHeight * .59, 1);\nscene.add(note);\nlet said = '';\nfunction say(f) {\n  const [, ...lines] = SAY.findLast(\n    ([when]) => f >= when);\n  if (said === lines.join()) return;\n  said = lines.join();\n  page.clearRect(0, 0, 1000, 260);\n  page.font = '700 64px Inter';\n  page.textAlign = 'center';\n  const w = 88 + max(...lines.map((s) =>\n    page.measureText(s).width));\n  const h = 50 + 80 * lines.length;\n  page.fillStyle = '#0b0a10';\n  page.beginPath();\n  page.roundRect(500 - w / 2, 130 - h / 2,\n    w, h, 30);\n  page.fill();\n  page.fillStyle = '#ffffff';\n  lines.forEach((s, i) => page.fillText(s,\n    500, 153 + 80 *\n      (i - (lines.length - 1) / 2)));\n  print.needsUpdate = true;\n}\n\nexport function frame(f) {\n  // n counts the frames that moved\n  const n = f < STOP ? f : f < GO ? STOP :\n    f - (GO - STOP);\n  pen.resetTransform();\n  pen.clearRect(0, 0, DOTS, ROWS);\n  if (f < SPELL) butterfly(n); else word(f);\n  const ink = pen.getImageData(0, 0, DOTS,\n    ROWS).data;\n  draw(n, (x, y) =>\n    ink[4 * (y * DOTS + x) + 3] > 127);\n  size.needsUpdate = true;\n  say(f);\n  renderer.render(scene, camera);\n  return { n };\n}\n";
+let n = 0;
+function calistir() { document.getElementById('v').srcdoc = SABLON + '<!-- ' + (n++) + ' -->'; }
+function adKoy(yazi) { const k = document.getElementById('k');
+  const ad = [...yazi.replace(/['"`\\<>$\u0000-\u001f\u2028\u2029]/g, '')].slice(0, 14).join('').trim(); if (!ad) return false;
+  k.value = k.value.replace(/const WORD = '[^']*'/, () => "const WORD = '" + ad + "'");
+  document.getElementById('ad').value = ad; history.replaceState(null, '', '#' + encodeURIComponent(ad)); return true; }
+function adYaz(e) { e.preventDefault(); if (adKoy(document.getElementById('ad').value)) calistir(); }
+function adGonder(d) { adKoy(document.getElementById('ad').value); const url = location.href;
+  if (navigator.share) navigator.share({ url }).catch(() => {});
+  else navigator.clipboard.writeText(url).then(() => { d.textContent = 'Link copied'; }); }
+try { adKoy(decodeURIComponent(location.hash.slice(1))); } catch (e) {}
+function geri() { document.getElementById('k').value = ILK; calistir(); }
+calistir();
+</script>
+<p class="alt">License: 0BSD (use it for anything). Keeping the first line is a kind request, not a condition.
+More: <a href="../">all programs</a>.</p>
+</body></html>
